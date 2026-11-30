@@ -11,16 +11,34 @@
   let origin = $state('');
   // The menu is being browsed from the keyboard: the item that has the focus shows it. The mouse takes over again by moving.
   let keyboard = $state(false);
+  /** The item that has the focus, by its place in the menu. */
+  let current = $state(-1);
 
   const open = $derived(menu.current);
   // The checkable items of a drop-down menu follow their state while it is open.
   const items = $derived(!open ? [] : typeof open.items === 'function' ? open.items() : open.items);
+  // A disabled item reached from the keyboard says why at the foot of the menu: its tooltip only
+  // comes on hover (guidelines, 9.9).
+  const why = $derived.by(() => {
+    const item = keyboard ? items[current] : undefined;
+    return item && !('separator' in item) && item.disabled ? (item.hint ?? '') : '';
+  });
+  // The line of the reason makes the menu taller: it stays inside the window.
+  $effect(() => {
+    if (!why) return;
+    queueMicrotask(() => {
+      if (!element) return;
+      const bottom = window.innerHeight - 6;
+      if (position.y + element.offsetHeight > bottom) position = { ...position, y: Math.max(4, bottom - element.offsetHeight) };
+    });
+  });
 
   // The menu opens under the pointer, or under its button and aligned on its right edge, then is
   // brought back inside the window if it overflows it.
   $effect(() => {
     if (!open) return;
     keyboard = !!open.keyboard;
+    current = -1;
     position = { x: open.x, y: open.y };
     queueMicrotask(() => {
       if (!element) return;
@@ -148,7 +166,10 @@
     style:top="{position.y}px"
     style:transform-origin={origin || undefined}
     onkeydown={onKey}
-    onpointermove={() => (keyboard = false)}
+    onpointermove={(e) => {
+      // A move of the pointer, not one WebKit simulates when the menu changes under it.
+      if (e.movementX || e.movementY) keyboard = false;
+    }}
   >
     {#each items as item, i (i)}
       {#if 'separator' in item}
@@ -163,6 +184,7 @@
           aria-describedby={item.disabled && item.hint ? `menu-why-${i}` : undefined}
           title={item.hint}
           onclick={(e) => pick(item, e.detail > 0)}
+          onfocus={() => (current = i)}
           onpointerenter={(event) => {
             if (!item.disabled) event.currentTarget.focus();
           }}
@@ -180,6 +202,8 @@
         {#if item.disabled && item.hint}<span hidden id="menu-why-{i}">{item.hint}</span>{/if}
       {/if}
     {/each}
+    <!-- Seen only: a screen reader reads it as the description of the item. -->
+    {#if why}<p class="why" aria-hidden="true">{why}</p>{/if}
   </div>
 {/if}
 
@@ -286,5 +310,17 @@
     margin: 4px 6px;
     border: 0;
     border-top: 1px solid var(--line);
+  }
+  /* The reason of a disabled item reached from the keyboard, under a rule: aligned on the labels
+     (32 px, derived: the 6 px of an item, its 18 px glyph and the 8 px gap), never wider than the
+     menu, whose width it does not change (9.9). */
+  .why {
+    width: 0;
+    min-width: calc(100% - 12px);
+    margin: 4px 6px 0;
+    padding: 6px 4px 2px 26px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: var(--fs-label);
   }
 </style>

@@ -7,6 +7,7 @@
   import Select from '../ui/Select.svelte';
   import { ssh } from './ssh.svelte';
   import { focusWithRing } from '../ui/focus';
+  import { announcer } from '../ui/announce.svelte';
   import { veil } from '../ui/veil';
   import { explain } from './reasons';
   import { forgetSecret, keyringAvailable, NO_KEYRING, secretsHeld, type SecretRef } from './secrets';
@@ -129,6 +130,8 @@
       // The connection uses the private key, kept beside it under the same name.
       picked = picked.slice(0, -'.pub'.length);
       keyNote = 'You chose the public key: the field points to the private key of the same name, which is the one used to connect.';
+      // Said as it comes, each time: a status created already filled is often not read (11).
+      announcer.say(keyNote);
     }
     // In the home folder, the path is written `~/…`, like the keys the field suggests.
     if (home && picked.startsWith(home) && /^[\\/]/.test(picked.slice(home.length))) picked = `~${picked.slice(home.length)}`;
@@ -483,7 +486,7 @@
             {#if keyError}
               <small class="bad" role="alert">{keyError}</small>
             {:else if keyNote}
-              <small class="note" role="status">{keyNote}</small>
+              <small class="note">{keyNote}</small>
             {:else if held.passphrase}
               <div class="kept">
                 <small>The passphrase of this key is kept in the system keyring.</small>

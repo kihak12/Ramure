@@ -9,6 +9,7 @@ import { focusBack, focusSoon, usable as visibleOne } from '../ui/focus';
 import { besideList } from './fileLists';
 import { focusWithRing } from '../ui/focus';
 import { toasts } from '../ui/toasts.svelte';
+import { announcer } from '../ui/announce.svelte';
 import { revealDetail } from './layout.svelte';
 import { prefs, type Settings } from './prefs.svelte';
 import { RepoTerminals } from './terminals.svelte';
@@ -650,8 +651,11 @@ export class Repo {
     const commit = this.current;
     revealDetail();
     if (!commit || this.locked) return false;
-    if (this.rewordCheck(commit).reason) {
+    const refusal = this.rewordCheck(commit).reason;
+    if (refusal) {
       this.rewordRefused++;
+      // Said each time, the detail panel shown or not (guidelines, 9.25 and 11).
+      announcer.say(refusal);
       return false;
     }
     const from = document.activeElement;
