@@ -724,9 +724,9 @@
   .c-add .sign {
     color: var(--ok);
   }
-  /* Side with no matching line. */
+  /* A side with no line facing a line of the other: a hatch, which says "nothing here" (9.14). */
   .c-void {
-    background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 9%, transparent) 6px 12px);
+    background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) var(--tint-void), transparent) 6px 12px);
   }
   mark {
     border-radius: var(--radius-xs);

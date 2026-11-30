@@ -91,7 +91,8 @@ What it forbids:
   that the user gives an SSH host is the one exception (9.21): it names the host, never a state;
 - a pill for an element that can be clicked, the switch of a setting apart (9.3);
 - an element that changes size when it is clicked, other than a button;
-- a decorative gradient;
+- a decorative gradient: the hatch of a side of a diff with no line (9.14) is a pattern that
+  says something, not a decoration;
 - text in all capitals;
 - a looping animation, apart from the two cases of [section 8](#8-motion).
 
@@ -213,7 +214,8 @@ Every theme must meet them, in light and in dark.
 A hover has to be seen, and the selection has to stand apart from its background and from the
 hover. The second table gives the minimum distance between each hover and its background,
 between the selection and its background (a card, or what floats, such as the command palette),
-between the selection and the hover, and between the states of a line of a diff. The distance is the ΔE CIE76, in CIELAB, from sRGB with
+between the selection and the hover, between the states of a line of a diff, and between the
+hatch of a side of a diff with no line and the card. The distance is the ΔE CIE76, in CIELAB, from sRGB with
 a D65 white: below 2 it cannot be seen, around 10 it is plain.
 
 Each minimum is the lowest value of the four themes, rounded down to a whole number: a later
@@ -237,6 +239,7 @@ closer to the hover: there, a hover at 7 was seen, discreet but visible.
 | A line of a diff, added or removed, from `--panel` (9.14) | 14 | 18 |
 | A line of a diff from the same line hovered to be picked | 7 | 6 |
 | A hovered line of a diff from the same line picked | 5 | 5 |
+| The hatch of a side of a diff with no line, from `--panel` (9.14): seen, and far quieter than a line | 4 | 5 |
 
 `npm run check` checks the contrasts and the distances of every theme, in light and in dark
 (`scripts/check-contrasts.mjs`).
@@ -340,6 +343,7 @@ not change them: they hold for the four, which `npm run check` checks.
 | `--tint-current-line` | A line of the current conflict in the common ancestor, `--muted` over `--bg` | 30% | 30% |
 | `--tint-caret-line` | The line of the caret in an editor of text, `--accent`, only while it has the keyboard | 6% | 6% |
 | `--tint-text-sel` | Text selected, `--accent` | 30% | 30% |
+| `--tint-void` | The hatch of a side of a diff with no line (9.14), `--muted` over the card | 9% | 9% |
 
 - The steps of a line are shorter in dark: the picked line keeps `--ink` at 7:1, and the line at
   rest can be as strong as in light. A line, hovered or picked, stays apart from the one before
@@ -538,7 +542,9 @@ The interface has four levels. Each is recognized by its background.
   an edit or a change, the trash for a deletion, the square for stopping or aborting, the
   circling arrows for doing again or waiting to: reload, reconnect, a tunnel waiting for its
   connection, the arrows up and down for the previous and the next, or for moving up and down,
-  the arrow up also for a change that waits to be sent to a server (9.24),
+  the arrow up also for a change that waits to be sent to a server (9.24), the arrows up and
+  down also for the commits a branch has to push and to pull, in its chips (9.6), where "Push"
+  and "Pull", whose drawing carries a bar, are the actions,
   the frame with an arrow that leaves it toward the top right for a window of its own. An icon that stands for a git
   command (pull, push, stash) is never borrowed for something else.
 - A button made of an icon alone has a tooltip and an accessible name (`aria-label`). One
@@ -888,7 +894,9 @@ buttons.
 
 ### 9.5 Counters
 
-- A pill on a `--sel` background, 10.5 px text in tabular figures.
+- A pill on a `--sel` background, 10.5 px text in tabular figures. On a row that can be
+  selected, where `--sel` would vanish, it is on `--panel` with a `--line` border: the chips of a
+  branch (9.6).
 - A counter informs: it cannot be clicked.
 
 ### 9.6 Rows and lists
@@ -926,7 +934,10 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   names the current branch. When the current row goes away (deleted, renamed, filtered out), the
   next row of its section takes its place, or else the one before it, or else its title, and the
   focus stays on the list. From the filter above it, ↓ goes to the list, and during a search to
-  the first row found.
+  the first row found. A branch that tracks a remote says, after its name, what it has to push and
+  to pull: a counter each (9.5), on `--panel` with a `--line` border, an arrow at 14 px, the size
+  of a counter (7), then the count; "gone" when its remote branch no longer exists. The name gives
+  way, cut with an ellipsis; the chips stay whole.
 - The actions of a row (stage, discard) appear on hover and on keyboard focus, on the right.
 - An area that scrolls (a list, a card, a dialog) has the thin scrollbar of `src/app.css`, its
   thumb in `--muted` at 45%. On Linux it is always visible and takes its room from the area: the
@@ -1256,6 +1267,10 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
 - The header is a band 28 px high, its text and its button centered in it, with its button or
   without. Side by side, a long header wraps as the lines do; in one column, it scrolls sideways
   with them, its button after it.
+- Side by side, a side with no line facing a line of the other is hatched: lines at 45°, 6 px of
+  `--muted` at `--tint-void` (2.7) every 12 px, over the card. It says "nothing here", far quieter
+  than a line, which keeps the eye (2.4). Its strength is a token; its angle and its pitch are the
+  pattern itself, written in the component as here.
 - In the diff of a modified file, in the working tree or in the index, the header carries, 12 px
   after its text, "Stage hunk" or "Unstage hunk": a small standard button (9.1) in the interface
   font and `--ink`, always shown, since a hunk is staged whole without picking its lines. It is disabled

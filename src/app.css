@@ -81,6 +81,7 @@
   --tint-current-line: 30%;
   --tint-caret-line: 6%;
   --tint-text-sel: 30%;
+  --tint-void: 9%;
 
   /* Brand colors (section 13): those of the icon. They change neither in dark nor with the color
      theme. */
@@ -200,6 +201,7 @@
     --tint-current-line: 30%;
     --tint-caret-line: 6%;
     --tint-text-sel: 30%;
+    --tint-void: 9%;
     --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3);
     --shadow-pop: 0 22px 50px -14px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.4);
   }
@@ -276,6 +278,7 @@
   --tint-current-line: 30%;
   --tint-caret-line: 6%;
   --tint-text-sel: 30%;
+  --tint-void: 9%;
   --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-pop: 0 22px 50px -14px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.4);
 }
