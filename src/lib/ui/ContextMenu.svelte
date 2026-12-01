@@ -13,6 +13,8 @@
   let keyboard = $state(false);
   /** The item that has the focus, by its place in the menu. */
   let current = $state(-1);
+  // The pointer has not moved since the menu opened: the item under it, if any, is not hovered.
+  let still = $state(true);
 
   const open = $derived(menu.current);
   // The checkable items of a drop-down menu follow their state while it is open.
@@ -39,6 +41,7 @@
     if (!open) return;
     keyboard = !!open.keyboard;
     current = -1;
+    still = true;
     position = { x: open.x, y: open.y };
     queueMicrotask(() => {
       if (!element) return;
@@ -159,6 +162,7 @@
     class="menu"
     class:under={!!open.anchor}
     class:keyboard
+    class:still
     role="menu"
     tabindex="-1"
     bind:this={element}
@@ -167,8 +171,15 @@
     style:transform-origin={origin || undefined}
     onkeydown={onKey}
     onpointermove={(e) => {
-      // A move of the pointer, not one WebKit simulates when the menu changes under it.
-      if (e.movementX || e.movementY) keyboard = false;
+      // A move of the pointer, not one WebKit simulates when the menu appears or changes under a
+      // pointer at rest: that one gives no focus, and a menu opened from the keyboard keeps its
+      // first item (guidelines, 9.9).
+      if (!e.movementX && !e.movementY) return;
+      keyboard = false;
+      still = false;
+      // The item under the pointer takes the focus: Space and Enter act on the one seen highlighted.
+      const button = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('button') : null;
+      if (button && button.getAttribute('aria-disabled') !== 'true' && document.activeElement !== button) button.focus();
     }}
   >
     {#each items as item, i (i)}
@@ -185,9 +196,6 @@
           title={item.hint}
           onclick={(e) => pick(item, e.detail > 0)}
           onfocus={() => (current = i)}
-          onpointerenter={(event) => {
-            if (!item.disabled) event.currentTarget.focus();
-          }}
         >
           <span class="glyph">{#if item.icon}<Icon name={item.icon} size={16} />{/if}</span>
           <span class="text">{item.label}</span>
@@ -272,8 +280,10 @@
   .keyboard button.danger:focus {
     background: var(--bad-soft);
   }
-  /* From the keyboard, only the item that has the focus is highlighted: the pointer left on another no longer counts. */
-  .keyboard button:hover:not(:focus) {
+  /* From the keyboard, only the item that has the focus is highlighted: the pointer left on another
+     no longer counts; and until the pointer moves, the item under it is not hovered (9.9). */
+  .keyboard button:hover:not(:focus),
+  .still button:hover:not(:focus) {
     background: none;
   }
   .glyph {
