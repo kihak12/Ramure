@@ -368,7 +368,7 @@ not change them: they hold for the four, which `npm run check` checks.
   content (diff, conflict editor), the terminal, the name of the current branch in the toolbar.
   The detail of a notification is in it too, whatever it says (9.11).
 - In a list of files, the path is in the interface font: the folder in `--muted`, the file name
-  in `--ink`.
+  in `--ink`. In a tree, the folder is a row of its own, in `--muted` too (9.6).
 - DM Mono stops at weight 500. Emphasized code text is rendered at 500; the browser does not
   synthesize a fake bold.
 
@@ -975,6 +975,39 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   current row in the tab order, so that every action has a way from the keyboard (11): that list
   is one stop for its rows, then one per button of its current row. The list scrolls and would
   cut the ring of such a button: it is drawn inside it.
+- **List or tree.** The files of the changes, unstaged and staged, and those of a commit (9.27)
+  show as a list, by default, or as a tree. One choice for all of them, kept for every
+  repository: "Tree", a toggle (9.1) in the header of "Unstaged" and in the heading line of the
+  files of a commit; the setting "Changed files" of the Git page, "List" or "Tree"; and the
+  palette, "Show changed files as a tree" or "… as a list". The files in conflict stay a list:
+  each asks for a decision, and the buttons of its row are stops.
+- **A tree** groups the files under their folders. A folder row: a 14 px chevron, turned down
+  when it is open, the folder icon at 14 px and its name, both in `--muted` (3.1), then the
+  count of its files at the right, in `--muted` at 11.5 px, tabular figures, before the buttons
+  of the row, which keep their place: the counts line up within a list. Its tooltip says its path
+  whole, the count of its files, and in a commit the lines they change: "src · 8 files · +12 −3". A file row is that of the list, its name alone, its path in its tooltip. Each is
+  24 px high; a level is indented by 20 px, the chevron and its gap (a derived value, not a gap
+  of 4.1). A folder that holds one folder and no file is one row with it, "src/lib/git", its
+  name cut at its start as a folder is. Folders first, then files, each from A to Z, case
+  ignored.
+- **The folds.** A folder folds and unfolds with a click on its row, Enter or the arrows. A
+  folded folder stays folded across a refresh, a stage, a commit, and a turn through the list,
+  as long as it stays in its list; one that leaves its list, and one that comes into it, open unfolded: what will be
+  committed is never hidden by a fold made elsewhere. The lists of the changes keep their folds
+  for the tab; the files of a commit open unfolded, and their folds go with the commit, however
+  many they are. Opening a diff unfolds the folders of its file; folded again, the folder takes
+  the selection of the file whose diff is open, which is never lost behind a fold.
+- **The keyboard in a tree** is that of a list of files, with that of the branch list: ↑ and ↓
+  go from row to row, folders included, Home and End to the ends, Page Up and Page Down by a
+  page of rows, the current row staying in view (in a list too); → unfolds a folder, or goes to
+  its first row; ← folds it, or goes up to its folder, from a file too; Enter opens a file,
+  folds or unfolds a folder. Space and Delete act on a folder as on a file, on all its files:
+  stage, unstage, discard after the confirmation (9.10); where no action has the key (a
+  commit), Space folds or unfolds it. A folder row shows the buttons of its files, on hover and
+  on keyboard focus, their tooltips saying what they take: "Stage 5 files in src/lib/git
+  (Space)". A folder that leaves with its last file gives the keyboard to the row that takes
+  its place, as a file does; a fold that hides the current row gives the ring to the folder. A
+  folder says whether it is open (`aria-expanded`).
 - **A list inside a dialog** (the keys of "Manage keys…", the commits of an interactive
   rebase) is made of plain rows: no border and no background of their own, since a framed row
   inside a dialog would be a card in a card (6). The rows are separated by a `--line` line: on
@@ -1109,7 +1142,12 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
 - A 15 px title, weight 650: the name of the action ("New branch"). A file is named by its
   name, never its path: "Discard changes to InfraConfig.java?", its folder on a line of the
   text, "In src/main/java/com/araxxe/infra.", which wraps anywhere, a path having no space. A
-  word longer than the line wraps anywhere: a title never makes the dialog wider.
+  word longer than the line wraps anywhere: a title never makes the dialog wider. Several files
+  are named by their count, "Discard changes to 7 files?": they are the items of the dialog
+  (below), each by its path from the folder they share, which the text names, "In src/lib/git.";
+  the warning says what is lost, a line each: "The unstaged changes to 5 files will be lost for
+  good.", "2 new files will be deleted: git cannot restore them." All new, they are deleted:
+  "Delete 7 files?", and "Delete".
 - The dialog names itself by its title and describes itself by what it says, its facts, its
   text, its warning (`aria-labelledby`, `aria-describedby`): a screen reader that lands on
   "Cancel" hears what is asked (11).
@@ -3120,7 +3158,7 @@ from the size and the weight of the subject, not from a grey.
 - Why the commit cannot be reworded comes last in this zone (9.25).
 
 **The files**, the last zone: one heading line, "Changed files · 14" at 12 px, `--fw-strong`,
-`--ink`, never cut, and at the right the totals of the commit, "+320" in `--ok` and "−41" in
+`--ink`, never cut, then the toggle "Tree" (9.6), and at the right the totals of the commit, "+320" in `--ok` and "−41" in
 `--bad`, tabular figures. For a merge, "(against the first parent)" goes on a line of its own
 under it, in `--muted` at 11.5 px. Then the list, its first row 6 px under the heading, each file
 with its counts of lines (9.6).

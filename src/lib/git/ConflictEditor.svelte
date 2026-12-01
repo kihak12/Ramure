@@ -1036,13 +1036,8 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  /* A toggle (9.1): pressed, on --accent-soft with an --accent border. */
+  /* The toggle of the common ancestor, at the right; its pressed look is shared (app.css, 9.1). */
   .toggle {
     margin-left: auto;
-  }
-  .toggle[aria-pressed='true'],
-  .toggle[aria-pressed='true']:hover {
-    background: var(--accent-soft);
-    border-color: var(--accent);
   }
 </style>

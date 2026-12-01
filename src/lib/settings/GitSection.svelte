@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AUTO_FETCH, DEFAULTS, prefs, savePrefs, type DiffMode, type GraphStyle, type PullMode, type Settings } from '../git/prefs.svelte';
+  import { AUTO_FETCH, DEFAULTS, prefs, savePrefs, type ChangesView, type DiffMode, type GraphStyle, type PullMode, type Settings } from '../git/prefs.svelte';
   import { workspace } from '../git/workspace.svelte';
   import Choice from '../ui/Choice.svelte';
   import Select from '../ui/Select.svelte';
@@ -8,7 +8,7 @@
   import SectionHeader from './SectionHeader.svelte';
   import SettingRow from './SettingRow.svelte';
 
-  const FIELDS = ['autoFetch', 'pullMode', 'graphStyle', 'limit', 'diffMode'] as const satisfies readonly (keyof Settings)[];
+  const FIELDS = ['autoFetch', 'pullMode', 'graphStyle', 'limit', 'diffMode', 'changesView'] as const satisfies readonly (keyof Settings)[];
   const changed = $derived(FIELDS.some((field) => prefs[field] !== DEFAULTS[field]));
 
   // Each option says what it entails: they are compared without opening anything (guidelines, section 9.19).
@@ -25,6 +25,10 @@
     { value: 'unified', label: 'Unified', help: 'In one column.' },
     { value: 'split', label: 'Side by side', help: 'The old version on the left, the new one on the right.' },
   ] as const satisfies readonly { value: DiffMode; label: string; help: string }[];
+  const CHANGES_VIEWS = [
+    { value: 'list', label: 'List' },
+    { value: 'tree', label: 'Tree' },
+  ] as const satisfies readonly { value: ChangesView; label: string }[];
 
   // Automatic fetch: the field keeps what is typed in it; the value is applied only when it is valid.
   let minutes = $state(String(prefs.autoFetch));
@@ -64,6 +68,7 @@
     graphStyle: all.graphStyle,
     limit: all.limit,
     diffMode: all.diffMode,
+    changesView: all.changesView,
   });
 
   /** Applies the settings of the section at once, and reads the repositories again if their size changes. */
@@ -135,6 +140,21 @@
     <Choice name="set-diff" layout="tiles" labelledby="set-diff-name" describedby="set-diff-help" value={prefs.diffMode} options={DIFF_MODES} onchange={(diffMode) => savePrefs({ diffMode })}>
       {#snippet preview(mode: DiffMode)}<DiffPreview {mode} />{/snippet}
     </Choice>
+  </SettingRow>
+</section>
+
+<section class="group" aria-labelledby="group-changes">
+  <h3 id="group-changes">Changes</h3>
+  <SettingRow id="set-changes" name="Changed files" help="Can also be changed from the lists themselves." named>
+    <Choice
+      name="set-changes"
+      layout="segments"
+      labelledby="set-changes-name"
+      describedby="set-changes-help"
+      value={prefs.changesView}
+      options={CHANGES_VIEWS}
+      onchange={(changesView: ChangesView) => savePrefs({ changesView })}
+    />
   </SettingRow>
 </section>
 

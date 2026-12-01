@@ -8,6 +8,7 @@ import { layout, toggleSide, toggleSides } from './layout.svelte';
 import { recallEditor, showEditorWindow } from './editorWindow.svelte';
 import { OPERATION } from './repo.svelte';
 import { workspace } from './workspace.svelte';
+import { prefs, savePrefs } from './prefs.svelte';
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
@@ -66,6 +67,9 @@ export function gitCommands(): Command[] {
     // The title says what the command will do: it follows the state of the card.
     add({ id: 'toggle-sidebar', group: 'View', icon: 'panel-left', title: layout.sidebarHidden ? 'Show branch list' : 'Hide branch list', keywords: 'panel sidebar collapse', run: () => toggleSide('sidebar') });
     add({ id: 'toggle-detail', group: 'View', icon: 'panel-right', title: layout.detailHidden ? 'Show detail panel' : 'Hide detail panel', keywords: 'panel commit collapse', run: () => toggleSide('detail') });
+    // The changed files as a list or as a tree, for every list (guidelines, 9.6).
+    const tree = prefs.changesView === 'tree';
+    add({ id: 'changes-view', group: 'View', icon: 'file', title: tree ? 'Show changed files as a list' : 'Show changed files as a tree', keywords: 'files folders tree list unstaged staged commit', run: () => savePrefs({ changesView: tree ? 'list' : 'tree' }) });
     // The terminal of the repository (guidelines, section 9.20). The shortcut does more than the
     // palette: it also gives the keyboard to the terminal, and hides it if the keyboard is already there.
     const terminals = repo.terminals;

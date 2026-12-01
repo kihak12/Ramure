@@ -10,6 +10,7 @@
   import type { CommitRow } from './types';
   import { dateTime, fullDateTime } from '../ui/dates';
   import { focusBack } from '../ui/focus';
+  import { prefs, savePrefs } from './prefs.svelte';
 
   let { repo, commit }: { repo: Repo; commit: CommitRow } = $props();
 
@@ -220,6 +221,15 @@
     {:else if detail}
       <div class="files-head">
         <span class="heading">Changed files · {detail.files.length}</span>
+        <!-- Lists or trees, for every list of changed files (guidelines, 9.6 and 9.27). -->
+        <button
+          class="btn ghost small toggle"
+          type="button"
+          aria-pressed={prefs.changesView === 'tree'}
+          aria-label="Changed files as a tree"
+          title={prefs.changesView === 'tree' ? 'Show changed files as a list' : 'Show changed files as a tree'}
+          onclick={() => savePrefs({ changesView: prefs.changesView === 'tree' ? 'list' : 'tree' })}>Tree</button
+        >
         {#if commit.parents.length > 1}<span class="against">(against the first parent)</span>{/if}
         {#if totals}
           <span class="totals">
@@ -230,11 +240,15 @@
       </div>
       {#if detail.files.length}
         <div class="files">
-          <FileList
-            files={detail.files}
-            active={repo.openFile?.key.startsWith('c:') ? repo.openFile.key.slice(2) : null}
-            onopen={(f) => repo.openCommitDiff(f)}
-          />
+          <!-- A commit is a new list: its folders open unfolded, and its folds go with it (9.6). -->
+          {#key commit.sha}
+            <FileList
+              files={detail.files}
+              tree={prefs.changesView === 'tree'}
+              active={repo.openFile?.key.startsWith('c:') ? repo.openFile.key.slice(2) : null}
+              onopen={(f) => repo.openCommitDiff(f)}
+            />
+          {/key}
         </div>
       {:else}
         <p class="muted">This commit changes no files.</p>

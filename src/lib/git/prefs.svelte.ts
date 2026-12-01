@@ -7,6 +7,8 @@ export type PullMode = 'ff-only' | 'rebase' | 'merge';
 /** `ribbon`: author dots and colored ribbons. `classic`: points and curves, more compact. */
 export type GraphStyle = 'ribbon' | 'classic';
 export type DiffMode = 'unified' | 'split';
+/** The changed files of the Git module, as a list or as a tree (guidelines, 9.6). */
+export type ChangesView = 'list' | 'tree';
 /** `system`: light or dark, as the system says. */
 export type ThemeChoice = 'system' | 'light' | 'dark';
 /** Color theme (guidelines, section 2.5). */
@@ -32,6 +34,8 @@ export interface Settings {
   graphStyle: GraphStyle;
   /** Diff in one column, or old and new side by side. */
   diffMode: DiffMode;
+  /** The changed files, unstaged, staged and of a commit, as a list or as a tree (guidelines, 9.6). */
+  changesView: ChangesView;
   theme: ThemeChoice;
   palette: Palette;
   /** A lost SSH connection opens again on its own (guidelines, section 9.15). */
@@ -49,7 +53,7 @@ export interface Settings {
   openWith: OpenWith[];
 }
 
-export const DEFAULTS: Readonly<Settings> = { limit: 10000, autoFetch: 5, pullMode: 'ff-only', graphStyle: 'ribbon', diffMode: 'unified', theme: 'system', palette: 'slate', sshReconnect: true, journalDir: '', updateCheck: true, dateFormat: 'mdy', clock: '24', textEditor: '', openWith: [] };
+export const DEFAULTS: Readonly<Settings> = { limit: 10000, autoFetch: 5, pullMode: 'ff-only', graphStyle: 'ribbon', diffMode: 'unified', changesView: 'list', theme: 'system', palette: 'slate', sshReconnect: true, journalDir: '', updateCheck: true, dateFormat: 'mdy', clock: '24', textEditor: '', openWith: [] };
 
 /** Bounds of the automatic fetch, in minutes. */
 export const AUTO_FETCH = { min: 0, max: 60 } as const;
