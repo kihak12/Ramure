@@ -86,7 +86,7 @@ for (const palette of PALETTES.filter((p) => p !== 'slate')) {
   }
 }
 for (const [mode, values] of Object.entries(STRENGTHS)) {
-  for (const name of ['--tint-veil', '--tint-sel-quiet', '--tint-lane', '--tint-lane-veil', '--tint-label', '--tint-label-soft', '--tint-label-hover', '--tint-letter', '--tint-added', '--tint-removed', '--tint-line-hover', '--tint-line-pick', '--tint-side', '--tint-side-kept', '--tint-side-chip', '--tint-keep', '--tint-keep-hover', '--tint-keep-border', '--tint-current-line', '--tint-caret-line', '--tint-text-sel']) {
+  for (const name of ['--tint-veil', '--tint-sel-quiet', '--tint-lane', '--tint-lane-veil', '--tint-label', '--tint-label-soft', '--tint-label-hover', '--tint-letter', '--tint-added', '--tint-removed', '--tint-line-hover', '--tint-line-pick', '--tint-side', '--tint-side-kept', '--tint-side-chip', '--tint-keep', '--tint-keep-hover', '--tint-keep-border', '--tint-current-line', '--tint-caret-line', '--tint-text-sel', '--tint-void']) {
     if (!(name in values)) findings.push(`slate, ${mode}: ${name} is missing`);
   }
 }
@@ -226,6 +226,9 @@ function check(name, t, dark) {
   need('--ink on a line of the conflict in the common ancestor', contrast(t['--ink'], mix(t['--muted'], s['--tint-current-line'], t['--bg'])), 7);
   need('--ink on the line of the caret', contrast(t['--ink'], mix(t['--accent'], s['--tint-caret-line'], t['--bg'])), 7);
   need('--ink on text selected', contrast(t['--ink'], mix(t['--accent'], s['--tint-text-sel'], t['--bg'])), 7);
+  // The hatch of a side of a diff with no line (9.14) shows on the card.
+  const voidAt = distance(mix(t['--muted'], s['--tint-void'], t['--panel']), t['--panel']);
+  if (voidAt < (dark ? 5 : 4)) findings.push(`${name}: distance between the hatch of a diff and --panel at ${voidAt.toFixed(1)}, needs ${dark ? 5 : 4}`);
 }
 
 for (const palette of PALETTES) {

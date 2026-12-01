@@ -306,10 +306,10 @@
               <span class="name">{branch.name}</span>
               {#if branch.gone}<span class="chip gone" title="The tracked remote branch no longer exists">gone</span>{/if}
               {#if branch.ahead}<span class="chip" title="{branch.ahead} commit{branch.ahead === 1 ? '' : 's'} to push"
-                  ><Icon name="up" size={10} /><span aria-hidden="true">{branch.ahead}</span><span class="spoken">, {branch.ahead} to push</span></span
+                  ><Icon name="up" size={14} /><span aria-hidden="true">{branch.ahead}</span><span class="spoken">, {branch.ahead} to push</span></span
                 >{/if}
               {#if branch.behind}<span class="chip" title="{branch.behind} commit{branch.behind === 1 ? '' : 's'} to pull"
-                  ><Icon name="down" size={10} /><span aria-hidden="true">{branch.behind}</span><span class="spoken">, {branch.behind} to pull</span></span
+                  ><Icon name="down" size={14} /><span aria-hidden="true">{branch.behind}</span><span class="spoken">, {branch.behind} to pull</span></span
                 >{/if}
             </button>
           </li>
