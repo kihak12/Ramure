@@ -9,6 +9,7 @@
   import type { Repo } from './repo.svelte';
   import type { FileChange } from './types';
   import { motion } from '../ui/motion';
+  import { prefs, savePrefs } from './prefs.svelte';
   import { announcer } from '../ui/announce.svelte';
 
   let { repo }: { repo: Repo } = $props();
@@ -26,6 +27,16 @@
   const plural = (n: number) => (n === 1 ? '' : 's');
 
   // A file in both lists is only partly staged.
+  // The changed files as a tree, for every list: one choice (guidelines, 9.6).
+  const tree = $derived(prefs.changesView === 'tree');
+  const files = (n: number) => (n === 1 ? '1 file' : `${n.toLocaleString('en-US')} files`);
+  // A list left empty forgets its folds: a folder that comes back opens unfolded (9.6).
+  $effect(() => {
+    if (!unstaged.length) untrack(() => repo.folded.unstaged.clear());
+  });
+  $effect(() => {
+    if (!status.staged.length) untrack(() => repo.folded.staged.clear());
+  });
   const partial = $derived(new Set(status.staged.filter((f) => unstaged.some((u) => u.path === f.path)).map((f) => f.path)));
 
   // Lines picked in the diff and not staged yet (guidelines, 9.14).
@@ -138,6 +149,15 @@
   <section>
     <header>
       <span class="label">Unstaged · {unstaged.length}</span>
+      <!-- Lists or trees, for every list of changed files (guidelines, 9.6). -->
+      <button
+        class="btn ghost small toggle view"
+        type="button"
+        aria-pressed={tree}
+        aria-label="Changed files as a tree"
+        title={tree ? 'Show changed files as a list' : 'Show changed files as a tree'}
+        onclick={() => savePrefs({ changesView: tree ? 'list' : 'tree' })}>Tree</button
+      >
       <button class="btn small" type="button" disabled={busy || !unstaged.length} onclick={() => void repo.stage(unstaged)}>
         Stage all
       </button>
@@ -147,13 +167,30 @@
         <FileList
           files={unstaged}
           order={2}
+          {tree}
+          folded={repo.folded.unstaged}
           {partial}
           active={activeIn('u:')}
           disabled={busy}
           onopen={(f) => repo.openWorkDiff(f, false)}
           actions={[
-            { label: 'Discard changes…', icon: 'undo', danger: true, key: 'Delete', run: (f: FileChange) => discardFiles(repo, [f]) },
-            { label: 'Stage', icon: 'plus', key: 'Space', run: (f: FileChange) => repo.stage([f]) },
+            {
+              label: 'Discard changes…',
+              icon: 'undo',
+              danger: true,
+              key: 'Delete',
+              run: (f: FileChange) => discardFiles(repo, [f]),
+              runAll: (fs: FileChange[], folder: string) => discardFiles(repo, fs, folder),
+              folderTitle: (fs: FileChange[], folder: string) => `Discard changes to ${files(fs.length)} in ${folder}…`,
+            },
+            {
+              label: 'Stage',
+              icon: 'plus',
+              key: 'Space',
+              run: (f: FileChange) => repo.stage([f]),
+              runAll: (fs: FileChange[]) => repo.stage(fs),
+              folderTitle: (fs: FileChange[], folder: string) => `Stage ${files(fs.length)} in ${folder}`,
+            },
           ]}
         />
       </div>
@@ -174,11 +211,22 @@
         <FileList
           files={status.staged}
           order={3}
+          {tree}
+          folded={repo.folded.staged}
           {partial}
           active={activeIn('s:')}
           disabled={busy}
           onopen={(f) => repo.openWorkDiff(f, true)}
-          actions={[{ label: 'Unstage', icon: 'minus', key: 'Space', run: (f: FileChange) => repo.unstage([f]) }]}
+          actions={[
+            {
+              label: 'Unstage',
+              icon: 'minus',
+              key: 'Space',
+              run: (f: FileChange) => repo.unstage([f]),
+              runAll: (fs: FileChange[]) => repo.unstage(fs),
+              folderTitle: (fs: FileChange[], folder: string) => `Unstage ${files(fs.length)} in ${folder}`,
+            },
+          ]}
         />
       </div>
     {:else}
@@ -276,6 +324,10 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+  }
+  /* "Tree" follows the name of the list; "Stage all" stays at the right. */
+  .view {
+    margin-right: auto;
   }
   .label.bad {
     display: inline-flex;

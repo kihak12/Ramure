@@ -1070,12 +1070,6 @@
   .count.bad {
     color: var(--bad);
   }
-  /* Toggle: a ghost button, pressed in --accent-soft with an accent border (guidelines, section 9.1). */
-  .toggle[aria-pressed='true'],
-  .toggle[aria-pressed='true']:hover {
-    background: var(--accent-soft);
-    border-color: var(--accent);
-  }
   .close {
     margin-left: auto;
   }

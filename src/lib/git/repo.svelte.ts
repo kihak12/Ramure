@@ -3,6 +3,7 @@
 
 import { invoke } from '@tauri-apps/api/core';
 import { tick } from 'svelte';
+import { SvelteSet } from 'svelte/reactivity';
 import type { EditorSnapshot } from './conflictWindow';
 import { openInWindow, operationEnded } from './editorWindow.svelte';
 import { focusBack, focusSoon, usable as visibleOne } from '../ui/focus';
@@ -149,6 +150,8 @@ export class Repo {
   rewordServed = 0;
   /** Counts the requests to reword a commit that cannot be: its reason is brought forward. */
   rewordRefused = $state(0);
+  /** The folded folders of the lists of the changes, kept for the tab, as a tree (guidelines, 9.6). */
+  folded = { unstaged: new SvelteSet<string>(), staged: new SvelteSet<string>() };
   /** Local terminals opened in the folder of the repository, under the graph (guidelines, section 9.20). */
   readonly terminals = new RepoTerminals();
 

@@ -1,8 +1,10 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import Icon, { type IconName } from '../ui/Icon.svelte';
-  import { focusBack, focusWithRing } from '../ui/focus';
+  import { focusBack } from '../ui/focus';
   import { besideList } from './fileLists';
+  import { above, listRows, rowKey, treeRows, type TreeRow } from './fileTree';
   import type { ChangeKind, FileChange } from './types';
 
   interface Action {
@@ -11,6 +13,11 @@
     icon: IconName;
     /** What the keyboard waits for before giving the row that takes its place the focus. */
     run: (file: FileChange) => unknown;
+    /** The same on every file of a folder, in a tree (guidelines, 9.6); without it, a folder row
+     *  does not offer the action. `folder`: its path. */
+    runAll?: (files: FileChange[], folder: string) => unknown;
+    /** The tooltip of the action on a folder: what it takes, "Stage 5 files in src/lib/git". */
+    folderTitle?: (files: FileChange[], folder: string) => string;
     danger?: boolean;
     /** The key that runs it on the current row, from the keyboard (guidelines, 9.6). */
     key?: 'Space' | 'Delete';
@@ -25,6 +32,8 @@
     actions = [],
     disabled = false,
     order,
+    tree = false,
+    folded,
     onopen,
   }: {
     files: FileChange[];
@@ -36,6 +45,10 @@
     disabled?: boolean;
     /** Its place among the lists of the changes, in the order of the screen (./fileLists.ts). */
     order?: number;
+    /** The files as a tree, under their folders (guidelines, 9.6). */
+    tree?: boolean;
+    /** The folded folders, kept by whoever outlives the list; its own otherwise. */
+    folded?: SvelteSet<string>;
     onopen: (file: FileChange) => void;
   } = $props();
 
@@ -69,48 +82,101 @@
     if (lines.removed) parts.push(`−${numFmt.format(lines.removed)}`);
     return parts.join(' ');
   }
+  const plural = (n: number) => (n === 1 ? '1 file' : `${numFmt.format(n)} files`);
+
+  // --- The rows: the files as a list, or under their folders (guidelines, 9.6) -----------------
+
+  const own = new SvelteSet<string>();
+  const folds = $derived(folded ?? own);
+  const built = $derived(tree ? treeRows(files, folds) : { rows: listRows(files), folders: new Set<string>() });
+  const rows = $derived(built.rows);
+
+  // A folder that left the list loses its fold: when it comes back, it opens unfolded (9.6).
+  $effect(() => {
+    // As a list, nothing is folded: the folds wait for the tree (9.6).
+    if (!tree) return;
+    const folders = built.folders;
+    untrack(() => {
+      for (const path of [...folds]) if (!folders.has(path)) folds.delete(path);
+    });
+  });
+  // A diff opened on a file unfolds its folders: its row is in view (9.6). Only when it opens: a
+  // turn through the list keeps the folds, a folded folder taking the selection of the file.
+  $effect(() => {
+    const path = active;
+    if (!path || !untrack(() => tree)) return;
+    untrack(() => {
+      for (const folder of above(path, folds)) folds.delete(folder);
+    });
+  });
+
+  /** The folder folded over the file whose diff is open takes its selection (9.6). */
+  const holdsActive = (row: TreeRow<FileChange>) => row.kind === 'folder' && !row.open && !!active?.startsWith(`${row.path}/`);
+  const isActive = (row: TreeRow<FileChange>) => (row.kind === 'file' ? row.file.path === active : holdsActive(row));
+
+  function toggle(path: string) {
+    if (folds.has(path)) folds.delete(path);
+    else folds.add(path);
+  }
 
   // The list is one stop of the tab order: the arrows go through its rows (guidelines, 9.6).
   let listEl = $state<HTMLUListElement>();
   let current = $state<string | null>(null);
-  const focusable = $derived(
-    files.some((f) => f.path === current) ? current : files.some((f) => f.path === active) ? active : (files[0]?.path ?? null),
-  );
+  const focusable = $derived.by(() => {
+    const keys = rows.map(rowKey);
+    if (current && keys.includes(current)) return current;
+    const shown = rows.find(isActive);
+    return shown ? rowKey(shown) : (keys[0] ?? null);
+  });
 
   /** A key moves the current row: its ring shows, even after a click, which WebKit would not do. */
   function focusRow(index: number) {
-    const rows = listEl?.querySelectorAll<HTMLElement>('button.open');
-    const row = rows?.[Math.max(0, Math.min(rows.length - 1, index))];
-    if (!row) return;
-    current = files[Math.max(0, Math.min(files.length - 1, index))]?.path ?? null;
+    const buttons = listEl?.querySelectorAll<HTMLElement>('button.open');
+    const at = Math.max(0, Math.min(rows.length - 1, index));
+    const button = buttons?.[at];
+    if (!button || !rows[at]) return;
+    current = rowKey(rows[at]);
     // With its ring after a key, without it after a click (11).
-    focusBack(row);
+    focusBack(button);
+  }
+
+  /** The rows a page holds: Page Up and Page Down go by it, the current row in view (9.6). */
+  function page() {
+    const height = listEl?.querySelector<HTMLElement>('button.open')?.offsetHeight || 24;
+    let box: HTMLElement | null = listEl?.parentElement ?? null;
+    while (box && box.scrollHeight <= box.clientHeight) box = box.parentElement;
+    return Math.max(1, Math.floor((box?.clientHeight ?? window.innerHeight) / height) - 1);
   }
 
   /**
    * Runs the action of a key, then gives the keyboard back if the file took it away when it left
    * the list: to the row that takes its place, or, the list being empty, to the next list of the
-   * panel, the previous one, or the commit message (guidelines, 9.6).
+   * panel, the previous one, or the commit message (guidelines, 9.6). On a folder, on its files.
    */
-  async function runKey(action: Action, file: FileChange, at: number) {
+  async function runKey(action: Action, row: TreeRow<FileChange>, at: number) {
     const scope = listEl?.closest<HTMLElement>('[data-file-lists]');
     running = true;
     try {
-      await action.run(file);
+      await (row.kind === 'folder' ? action.runAll?.(row.files, row.path) : action.run(row.file));
     } finally {
       running = false;
     }
     await tick();
     const now = document.activeElement;
     if (now && now !== document.body && now.isConnected) return;
-    if (listEl?.isConnected && files.length) return focusRow(Math.min(at, files.length - 1));
+    if (listEl?.isConnected && rows.length) return focusRow(Math.min(at, rows.length - 1));
     focusBack(besideList(scope, order ?? 0));
   }
   let running = false;
 
-  /** ↑ ↓ Home End move; Space and Delete run the action that has that key, the keyboard staying in the list. */
-  function rowKey(e: KeyboardEvent, file: FileChange) {
-    const at = files.findIndex((f) => f.path === file.path);
+  /** The actions a row offers: on a folder, those that act on all its files. */
+  const actionsOf = (row: TreeRow<FileChange>) => (row.kind === 'folder' ? actions.filter((a) => a.runAll) : actions);
+
+  /**
+   * ↑ ↓ Home End Page Up Page Down move; in a tree, → and ← unfold, fold, and go in and out of a
+   * folder; Space and Delete run the action that has that key, the keyboard staying in the list.
+   */
+  function onRowKey(e: KeyboardEvent, row: TreeRow<FileChange>, at: number) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       focusRow(at + (e.key === 'ArrowDown' ? 1 : -1));
@@ -118,67 +184,139 @@
     }
     if (e.key === 'Home' || e.key === 'End') {
       e.preventDefault();
-      focusRow(e.key === 'Home' ? 0 : files.length - 1);
+      focusRow(e.key === 'Home' ? 0 : rows.length - 1);
+      return;
+    }
+    if (e.key === 'PageDown' || e.key === 'PageUp') {
+      e.preventDefault();
+      focusRow(at + (e.key === 'PageDown' ? page() : -page()));
+      return;
+    }
+    if (tree && e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (row.kind !== 'folder') return;
+      if (!row.open) toggle(row.path);
+      else focusRow(at + 1);
+      return;
+    }
+    if (tree && e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (row.kind === 'folder' && row.open) return toggle(row.path);
+      // Up to its folder: the nearest folder above, one level up.
+      for (let i = at - 1; i >= 0; i--) {
+        if (rows[i].kind === 'folder' && rows[i].depth === row.depth - 1) return focusRow(i);
+      }
       return;
     }
     const key = e.key === ' ' ? 'Space' : e.key === 'Delete' ? 'Delete' : null;
-    const action = key && actions.find((a) => a.key === key);
-    // Where no action has the key, Space opens the row, as on any button.
+    const action = key && actionsOf(row).find((a) => a.key === key);
+    // Where no action has the key, Space opens the row, or folds a folder, as on any button.
     if (!action) return;
     e.preventDefault();
     // While the changes are being written, the key does nothing: it neither runs twice nor opens.
-    if (disabled || running || e.repeat || action.unavailable?.(file)) return;
-    void runKey(action, file, at);
+    if (disabled || running || e.repeat || (row.kind === 'file' && action.unavailable?.(row.file))) return;
+    void runKey(action, row, at);
   }
 
   function split(path: string) {
     const cut = path.lastIndexOf('/');
     return cut < 0 ? { dir: '', name: path } : { dir: path.slice(0, cut + 1), name: path.slice(cut + 1) };
   }
+
+  /** What a folder row says on hover: its path, its files, and in a commit the lines they change. */
+  function folderTitle(row: Extract<TreeRow<FileChange>, { kind: 'folder' }>) {
+    const lines = row.files.filter((f) => f.lines && !f.lines.binary);
+    const sum = lines.length
+      ? counted({ added: lines.reduce((n, f) => n + (f.lines?.added ?? 0), 0), removed: lines.reduce((n, f) => n + (f.lines?.removed ?? 0), 0), binary: false })
+      : '';
+    return [row.path, plural(row.files.length), sum].filter(Boolean).join(' · ');
+  }
 </script>
 
-<ul class="files" data-order={order} bind:this={listEl}>
-  {#each files as file (file.path)}
-    {@const parts = split(file.path)}
-    <li class:active={file.path === active}>
-      <button
-        class="open"
-        type="button"
-        tabindex={file.path === focusable ? 0 : -1}
-        aria-current={file.path === active ? 'true' : undefined}
-        onclick={(e) => {
-          // A click makes the row current and gives the list the keyboard, with no ring, as in the
-          // other lists (9.6): WebKit does not focus a button it clicks.
-          (e.currentTarget as HTMLElement).focus({ preventScroll: true });
-          onopen(file);
-        }}
-        onfocus={() => (current = file.path)}
-        onkeydown={(e) => rowKey(e, file)}
-        title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
-      >
-        <span class="kind k-{file.kind}" title={WORD[file.kind]} aria-label={WORD[file.kind]}>{LETTER[file.kind]}</span>
-        <span class="path"><span class="dir">{parts.dir}{parts.dir ? '\u200e' : ''}</span><span class="name">{parts.name}</span></span>
-        {#if partial?.has(file.path)}
-          <span class="part" title="Only some of the changes in this file are staged">partly</span>
-        {/if}
-        {#if file.lines}
-          {@const count = counted(file.lines)}
-          {#if count}<span class="lines">{count}</span>{/if}
-        {/if}
-      </button>
-      {#each actions as action (action.label)}
+<ul class="files" class:tree data-order={order} bind:this={listEl}>
+  {#each rows as row, at (rowKey(row))}
+    {@const key = rowKey(row)}
+    {#if row.kind === 'folder'}
+      <li class="folder" class:active={holdsActive(row)} style:--depth={row.depth}>
+        <!-- A folder: a click, Enter or Space folds or unfolds it (guidelines, 9.6). -->
         <button
-          class="act"
-          class:danger={action.danger}
+          class="open"
           type="button"
-          tabindex={action.key || file.path !== focusable ? -1 : 0}
-          title={action.unavailable?.(file) ?? (action.key ? `${action.label} (${action.key})` : action.label)}
-          aria-label="{action.label}: {file.path}"
-          disabled={disabled || !!action.unavailable?.(file)}
-          onclick={() => void runKey(action, file, files.indexOf(file))}><Icon name={action.icon} size={14} /></button
+          tabindex={key === focusable ? 0 : -1}
+          aria-expanded={row.open}
+          aria-current={holdsActive(row) ? 'true' : undefined}
+          aria-label="{row.path}, {plural(row.files.length)}"
+          onclick={(e) => {
+            (e.currentTarget as HTMLElement).focus({ preventScroll: true });
+            current = key;
+            toggle(row.path);
+          }}
+          onfocus={() => (current = key)}
+          onkeydown={(e) => onRowKey(e, row, at)}
+          title={folderTitle(row)}
         >
-      {/each}
-    </li>
+          <span class="caret" class:unfolded={row.open}><Icon name="chevron" size={14} /></span>
+          <span class="glyph"><Icon name="folder" size={14} /></span>
+          <span class="path"><span class="dir">{row.name}{'\u200e'}</span></span>
+          <span class="count">{numFmt.format(row.files.length)}</span>
+        </button>
+        {#each actionsOf(row) as action (action.label)}
+          {@const what = action.folderTitle?.(row.files, row.path) ?? action.label}
+          <button
+            class="act"
+            class:danger={action.danger}
+            type="button"
+            tabindex={action.key || key !== focusable ? -1 : 0}
+            title={action.key ? `${what} (${action.key})` : what}
+            aria-label="{action.label}: {row.path}"
+            {disabled}
+            onclick={() => void runKey(action, row, rows.indexOf(row))}><Icon name={action.icon} size={14} /></button
+          >
+        {/each}
+      </li>
+    {:else}
+      {@const file = row.file}
+      {@const parts = tree ? { dir: '', name: row.name } : split(file.path)}
+      <li class:active={file.path === active} style:--depth={row.depth}>
+        <button
+          class="open"
+          type="button"
+          tabindex={key === focusable ? 0 : -1}
+          aria-current={file.path === active ? 'true' : undefined}
+          onclick={(e) => {
+            // A click makes the row current and gives the list the keyboard, with no ring, as in the
+            // other lists (9.6): WebKit does not focus a button it clicks.
+            (e.currentTarget as HTMLElement).focus({ preventScroll: true });
+            onopen(file);
+          }}
+          onfocus={() => (current = key)}
+          onkeydown={(e) => onRowKey(e, row, at)}
+          title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
+        >
+          <span class="kind k-{file.kind}" title={WORD[file.kind]} aria-label={WORD[file.kind]}>{LETTER[file.kind]}</span>
+          <span class="path"><span class="dir">{parts.dir}{parts.dir ? '\u200e' : ''}</span><span class="name">{parts.name}</span></span>
+          {#if partial?.has(file.path)}
+            <span class="part" title="Only some of the changes in this file are staged">partly</span>
+          {/if}
+          {#if file.lines}
+            {@const count = counted(file.lines)}
+            {#if count}<span class="lines">{count}</span>{/if}
+          {/if}
+        </button>
+        {#each actions as action (action.label)}
+          <button
+            class="act"
+            class:danger={action.danger}
+            type="button"
+            tabindex={action.key || key !== focusable ? -1 : 0}
+            title={action.unavailable?.(file) ?? (action.key ? `${action.label} (${action.key})` : action.label)}
+            aria-label="{action.label}: {file.path}"
+            disabled={disabled || !!action.unavailable?.(file)}
+            onclick={() => void runKey(action, row, rows.indexOf(row))}><Icon name={action.icon} size={14} /></button
+          >
+        {/each}
+      </li>
+    {/if}
   {/each}
 </ul>
 
@@ -231,6 +369,35 @@
     background: none;
     cursor: pointer;
     text-align: left;
+  }
+  /* In a tree, a level is indented by 20 px, the chevron and its gap: the letter of a file sits
+     under the icon of its folder (a derived value, guidelines, 9.6). */
+  .tree .open {
+    padding-left: calc(6px + var(--depth, 0) * 20px);
+  }
+  /* The chevron of a folder, turned down when it is open, as in the branch list (9.6). */
+  .caret {
+    flex: none;
+    display: grid;
+    color: var(--muted);
+    transition: transform var(--t-med) var(--ease);
+  }
+  .caret.unfolded {
+    transform: rotate(90deg);
+  }
+  .glyph {
+    flex: none;
+    display: grid;
+    color: var(--muted);
+  }
+  /* The count of the files of a folder, at the right, as the counts of lines (9.6). */
+  .count {
+    flex: none;
+    margin-left: auto;
+    padding-left: 6px;
+    color: var(--muted);
+    font-size: var(--fs-small);
+    font-variant-numeric: tabular-nums;
   }
   .kind {
     flex: none;

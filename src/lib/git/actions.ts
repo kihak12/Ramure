@@ -315,27 +315,52 @@ export async function abortOperation(repo: Repo) {
   if (confirmed) await repo.operate('abort');
 }
 
-export async function discardFiles(repo: Repo, files: FileChange[]) {
+/**
+ * Discards the changes of `files`, after the confirmation (guidelines, 9.10). `folder`: the folder
+ * they were taken from, in a tree (9.6), which the text names and their paths start from.
+ */
+export async function discardFiles(repo: Repo, files: FileChange[], folder = '') {
   if (!files.length) return;
   const one = files.length === 1;
   // A file by its name in the title, its folder on a line of the text: a long path wraps there,
   // never in the title (guidelines, 9.10).
   const path = files[0].path;
   const cut = path.lastIndexOf('/');
-  const what = one ? path.slice(cut + 1) : `${files.length} files`;
+  const count = (n: number) => n.toLocaleString('en-US');
+  const what = one ? path.slice(cut + 1) : `${count(files.length)} files`;
   const onlyNew = files.every((f) => f.kind === 'untracked');
+  const fresh = files.filter((f) => f.kind === 'untracked').length;
+  const changed = files.length - fresh;
+  // Several files: listed, each by its path from the folder they share; the warning says, a line
+  // each, what is lost (9.10).
+  const shared = folder || (!one ? commonFolder(files.map((f) => f.path)) : '');
   const confirmed = await dialogs.confirm({
     title: onlyNew ? `Delete ${what}?` : `Discard changes to ${what}?`,
-    body: one && cut > 0 ? `In ${path.slice(0, cut)}.` : undefined,
-    warning: onlyNew
-      ? one
+    items: one ? undefined : files.map((f) => ({ name: shared ? f.path.slice(shared.length + 1) : f.path, dir: false })),
+    body: one ? (cut > 0 ? `In ${path.slice(0, cut)}.` : undefined) : shared ? `In ${shared}.` : undefined,
+    warning: one
+      ? onlyNew
         ? 'This file is new: git cannot restore it.'
-        : 'These files are new: git cannot restore them.'
-      : 'The unstaged changes will be lost for good.',
+        : 'The unstaged changes will be lost for good.'
+      : [
+          changed ? `The unstaged changes to ${changed === 1 ? '1 file' : `${count(changed)} files`} will be lost for good.` : '',
+          fresh ? `${fresh === 1 ? '1 new file' : `${count(fresh)} new files`} will be deleted: git cannot restore ${fresh === 1 ? 'it' : 'them'}.` : '',
+        ]
+          .filter(Boolean)
+          .join('\n'),
     confirmLabel: onlyNew ? 'Delete' : 'Discard',
     danger: true,
   });
   if (confirmed) await repo.discard(files);
+}
+
+/** The folder that every path is under, '' when they share none. */
+function commonFolder(paths: string[]): string {
+  const folders = paths.map((p) => p.split('/').slice(0, -1));
+  const first = folders[0] ?? [];
+  let n = 0;
+  while (n < first.length && folders.every((f) => f[n] === first[n])) n++;
+  return first.slice(0, n).join('/');
 }
 
 async function copy(text: string, what: string) {

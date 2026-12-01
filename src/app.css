@@ -820,6 +820,15 @@ dialog {
   max-height: calc(89vh - 24px);
 }
 
+/* A toggle: a small ghost button that keeps a state, pressed in --accent-soft with an --accent
+   border, its text in --ink (guidelines, 9.1). */
+.btn.toggle[aria-pressed='true'],
+.btn.toggle[aria-pressed='true']:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
 /* A focus given by a script: the same ring (see lib/ui/focus.ts). */
 .focus-ring:focus {
   outline: 2px solid var(--accent);
