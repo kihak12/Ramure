@@ -1034,11 +1034,13 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   Between 220 and 380 px wide.
 - An item: a 16 px icon in `--muted` in an 18 px column, then the text. 6 px corners.
 - Hover and focus: `--accent-soft` background, and no outline: the background is the marker.
-  Only one item shows it at a time. Hovering an item gives it the focus; once an arrow key is
-  pressed, the item that has the focus shows it alone, until the pointer moves again.
+  Only one item shows it at a time. The pointer moved over an item that can be chosen gives it the
+  focus; once an arrow key is pressed, the item that has the focus shows it alone, until the
+  pointer moves again. A pointer at rest where the menu opens, which has not moved, gives the
+  focus to nothing, and the item under it shows no hover: none looks current that is not.
 - Opened with the mouse, a menu has no current item: Space and Enter do nothing until an item
   is hovered or reached, and ↓ goes to the first one, ↑ to the last. Opened from the keyboard,
-  its first item has the focus.
+  its first item has the focus, even under a pointer at rest on another.
 - A context menu opens from the keyboard too, with the Menu key or Shift + F10 on the element that
   has the focus, or on the current row of a list that keeps the focus (the graph, the branch
   list), when that row is in view: 4 px under that element, on its left edge, its first enabled
