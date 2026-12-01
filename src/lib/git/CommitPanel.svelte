@@ -67,6 +67,7 @@
   const refused = untrack(() => repo.rewordRefused);
   const nudged = $derived(repo.rewordRefused > refused);
 
+
   /** Why "Save message" is disabled, also its tooltip. */
   const unsaved = $derived(
     !draft || draft.text === null ? '' : !draft.text.trim() ? 'Write a commit message.' : draft.text.trim() === draft.original.trim() ? 'Change the message to save it.' : '',
@@ -201,7 +202,7 @@
         {#if view.trailers.length}<p class="trailers">{view.trailers.join('\n')}</p>{/if}
         <!-- A disabled "Reword" says why, under the message (guidelines, 9.1 and 9.25). -->
         {#if check.reason && !repo.locked}
-          <p class="why" class:nudged id="reword-why" aria-live="polite">
+          <p class="why" class:nudged id="reword-why">
             {#key nudged}
               {#if nudged}<Icon name="warning" size={14} />{/if}
               <span>{check.reason}</span>

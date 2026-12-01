@@ -73,10 +73,13 @@
   );
 
   // The button of a step gives way to the next one: the focus follows, so that the keyboard does
-  // not lose its place in the box.
+  // not lose its place in the box. A step that ends later, a download, takes it only from the box,
+  // or from nowhere: never from the setting or the field it went to meanwhile (9.23).
   let box = $state<HTMLElement>();
   async function follow() {
     await tick();
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected && !box?.contains(active)) return;
     focusBack(box?.querySelector<HTMLButtonElement>('button'));
   }
 

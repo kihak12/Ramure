@@ -1,4 +1,6 @@
 <script module lang="ts">
+  /** The transfers already said, kept while the card comes and goes. */
+  const started = new Set<number>();
   /** "Retry" pressed: the transfers there before it, while the copy started again has not come.
    *  Kept out of the card, which goes while its last row is started again. */
   let retrying: { before: Set<string> } | null = null;
@@ -9,6 +11,7 @@
   import { tick } from 'svelte';
   import Icon from '../ui/Icon.svelte';
   import { byKeyboard, focusBack } from '../ui/focus';
+  import { announcer } from '../ui/announce.svelte';
   import ProgressBar from '../ui/ProgressBar.svelte';
   import { count } from '../ssh/types';
   import { files, type Transfer } from './files.svelte';
@@ -25,6 +28,16 @@
   };
 
   const running = (t: Transfer) => t.state === 'counting' || t.state === 'copying';
+
+  // A copy that starts is said: its row comes already filled, and its first state would not be
+  // read; its later states are, in the region of its row (guidelines, 11).
+  $effect(() => {
+    for (const t of files.transfers) {
+      if (started.has(t.id)) continue;
+      started.add(t.id);
+      if (running(t)) announcer.say(`Copying ${t.title}…`);
+    }
+  });
 
   let cardEl = $state<HTMLElement>();
 

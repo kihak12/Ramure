@@ -1060,7 +1060,13 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   Enter to choose, Escape to close. A disabled item, its content at 45% opacity, is reached by
   the arrows too and shows it is current, but is not chosen: Enter and Space leave the menu
   open. It says why to a screen reader as it is reached, and again when chosen; the mouse reads
-  why in its tooltip. Tab closes it too, as Escape does, the focus going back to
+  why in its tooltip. From the keyboard, while it is current, its reason shows at the foot of the
+  menu, under a `--line` rule as a separator: 12 px in `--muted`, aligned on the labels (32 px
+  from the inner edge of the menu, a derived value: the 6 px of an item, its 18 px glyph and the
+  8 px gap, not a gap of 4.1), wrapping within the width of the menu, which it never widens. The
+  menu grows by that line; near the bottom of the window it moves up to stay inside, and stays
+  there until it closes, rather than jump back. The line goes with the item, and as soon as the
+  pointer moves. Tab closes it too, as Escape does, the focus going back to
   whoever had it, with its ring: a menu is not a stop of the tab order.
 - Appears in `--t-fast`, from the point of the click.
 - No scrollbar is drawn over an open menu (9.6).
@@ -2302,7 +2308,8 @@ The install takes two steps, so that the download never interrupts and only the 
   not move from one state to the next (9.1). The first line says what is in progress, and the
   button of a step gives way to the next: "Download update" to "Stop downloading", a download
   that has started being stopped, not canceled (12), then to "Restart and install…". The focus
-  follows.
+  follows, if it was in the box, or nowhere: a step that ends later, a download, never takes it
+  from the setting or the field it went to meanwhile.
 - The download goes on when the user leaves the page. A version that is ready stays ready until
   Ramure closes; it is downloaded again after that.
 - **A failure** is said under the box, on the card, where `--bad` reads: the warning icon in
@@ -3277,12 +3284,16 @@ many parallel branches has a wide graph, and a card of the same width shows fewe
 - **What is announced, and how.** A status created already filled is often not read: news a
   screen reader is told without the focus moving goes through the two regions kept in the page,
   a status and an alert (`announcer.say`, `src/lib/ui/announce.svelte.ts`), or through a region of
-  the component kept in the page and filled. An alert created with its text, the error under a
-  field or in a dialog, is read at once, and may keep its `role="alert"`. Two news of the same
+  the component kept in the page and filled. A modal dialog hides the rest of the page from a
+  screen reader: while one is open, `announcer.say` speaks through two regions of that dialog. An
+  alert created with its text, the error under a field or in a dialog, is read at once, and may
+  keep its `role="alert"`. Two news of the same
   instant are said one after the other. A description read through `aria-describedby` may be
   `hidden`: the reference reads it, as the reason of a disabled item of a menu (9.9). Only what the user asked for or must know is said:
   the answer to "Check for updates", an operation that stopped, what git starts doing, the line
-  of the keyboard cursor in a diff, a warning that comes; never what changes on its own, the
+  of the keyboard cursor in a diff, a warning that comes, a copy that starts ("Copying
+  report.pdf…", its later states in its row), the reason of a refusal (F2 on a commit that cannot
+  be reworded), a note that comes under a field; never what changes on its own, the
   timings of the status bar, the clock of the last fetch, each line of a clone. A count told by an
   icon says its meaning in words: "2 to pull", "3 modified"; a busy mark is an image with a name
   ("Working"); a button that opens a menu says whether it is open (`aria-expanded`).
