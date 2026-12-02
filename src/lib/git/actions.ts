@@ -260,7 +260,7 @@ export async function resetTo(repo: Repo, commit: CommitRow) {
   if (mode === 'hard') {
     const sure = await dialogs.confirm({
       title: `Reset ${branch} with --hard?`,
-      warning: 'Your working changes and those of the removed commits will be deleted from the files.',
+      warning: 'Your working changes and those of the removed commits will be deleted from the files. Undo brings your changes back, until you close the repository, pull, merge or rebase.',
       confirmLabel: 'Delete all and reset',
       danger: true,
     });
@@ -340,11 +340,12 @@ export async function discardFiles(repo: Repo, files: FileChange[], folder = '')
     body: one ? (cut > 0 ? `In ${path.slice(0, cut)}.` : undefined) : shared ? `In ${shared}.` : undefined,
     warning: one
       ? onlyNew
-        ? 'This file is new: git cannot restore it.'
-        : 'The unstaged changes will be lost for good.'
+        ? 'This file is new: only Undo brings it back, until you close the repository, pull, merge or rebase.'
+        : 'The unstaged changes are removed from your files. Undo brings them back, until you close the repository, pull, merge or rebase.'
       : [
-          changed ? `The unstaged changes to ${changed === 1 ? '1 file' : `${count(changed)} files`} will be lost for good.` : '',
-          fresh ? `${fresh === 1 ? '1 new file' : `${count(fresh)} new files`} will be deleted: git cannot restore ${fresh === 1 ? 'it' : 'them'}.` : '',
+          changed ? `The unstaged changes to ${changed === 1 ? '1 file' : `${count(changed)} files`} are removed from your files.` : '',
+          fresh ? `${fresh === 1 ? '1 new file' : `${count(fresh)} new files`} will be deleted.` : '',
+          'Undo brings them back, until you close the repository, pull, merge or rebase.',
         ]
           .filter(Boolean)
           .join('\n'),

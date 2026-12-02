@@ -7,6 +7,7 @@ pub mod graph;
 pub mod log;
 pub mod ops;
 pub mod patch;
+pub mod undo;
 pub mod work;
 
 use std::io::Write;

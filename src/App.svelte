@@ -123,6 +123,10 @@
 
   const openPalette = () => palette.show(commands());
 
+  /** The keyboard is in a place that edits text. */
+  const editing = (target: EventTarget | null) =>
+    target instanceof Element && (target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], .cm-editor') !== null);
+
   function onKey(e: KeyboardEvent) {
     // A new combination is being typed in the settings: it triggers nothing.
     if (keys.recording) return;
@@ -143,6 +147,10 @@
     if (!id) return;
     const inTerminal = e.target instanceof Element && e.target.closest('.xterm') !== null;
     if (inTerminal && !allowedInTerminal(combo)) return;
+    // Ctrl + Z and Ctrl + Shift + Z undo git actions only where they do not edit text: never in a
+    // field, a terminal or an editor (guidelines, 9.28). With nothing to undo, or while the conflict
+    // editor is open, they are left to what has the keyboard, which may use them (9.26).
+    if ((id === 'undo' || id === 'redo') && (inTerminal || editing(e.target) || commands().find((c) => c.id === id)?.disabled !== false)) return;
     // An open dialog keeps the keyboard; only the palette closes with its shortcut.
     if (modal && !(id === 'palette' && palette.commands)) return;
     e.preventDefault();

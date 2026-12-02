@@ -14,6 +14,7 @@ import { announcer } from '../ui/announce.svelte';
 import { revealDetail } from './layout.svelte';
 import { prefs, type Settings } from './prefs.svelte';
 import { RepoTerminals } from './terminals.svelte';
+import { UndoHistory, short, subject, target, targetName, type Entry, type FileSnap, type Mark, type Undone } from './undo.svelte';
 import type {
   CommandLog,
   CommitDetail,
@@ -28,6 +29,7 @@ import type {
   Outcome,
   RebasePlan,
   RefOp,
+  ResetMode,
   Refs,
   Reworded,
   Status,
@@ -68,7 +70,7 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const REJECTED = /\(non-fast-forward\)/;
 /** A push rejected because the remote has commits that were not fetched: say what to do. */
 const FETCH_FIRST = /\(fetch first\)/;
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
 
 /** What rewording a commit would do, or why it cannot be done (guidelines, 9.25). */
 export interface RewordCheck {
@@ -113,6 +115,10 @@ export class Repo {
   /** Goes up at each opening or full reload: the graph plays its entrance again. */
   loadCount = $state(0);
   lastFetch = $state<{ at: number; ok: boolean } | null>(null);
+  /** The last git actions, to undo and redo (guidelines, 9.28). */
+  steps = new UndoHistory();
+  /** The notification of the last undo or redo: the next one closes it. */
+  #travelToast = 0;
   /** Smoothness of the last scroll of the graph, measured by the graph. */
   frames = $state<{ avg: number; worst: number } | null>(null);
 
@@ -267,6 +273,8 @@ export class Repo {
         this.message = '';
         this.amend = false;
         this.lastFetch = null;
+        // Another repository in this tab: the history was that of the one before.
+        this.steps.clear();
         this.closeDiff();
         this.conflictFile = null;
       }
@@ -374,15 +382,17 @@ export class Repo {
   // --- Index and commit -------------------------------------------------------------------
 
   /** Runs a command that changes the index and returns the new status. */
-  async #mutate(command: string, args: Record<string, unknown>) {
-    if (!this.result || this.busy) return;
+  async #mutate(command: string, args: Record<string, unknown>): Promise<boolean> {
+    if (!this.result || this.busy) return false;
     this.busy = 'index';
     try {
       this.applyStatus(await this.git<Status>(command, args));
       this.#syncOpenDiff();
+      return true;
     } catch (e) {
       toasts.err('Operation failed', errorText(e));
       void this.refreshStatus();
+      return false;
     } finally {
       this.busy = '';
     }
@@ -397,10 +407,26 @@ export class Repo {
     return this.#mutate('git_unstage', { paths: files.flatMap((f) => (f.oldPath ? [f.oldPath, f.path] : [f.path])) });
   }
 
-  discard(files: FileChange[]) {
-    return this.#mutate('git_discard', {
-      tracked: files.filter((f) => f.kind !== 'untracked').map((f) => f.path),
-      untracked: files.filter((f) => f.kind === 'untracked').map((f) => f.path),
+  /** Discards the changes of `files`; a copy of them is kept first, which an undo writes back (9.28). */
+  async discard(files: FileChange[]) {
+    const tracked = files.filter((f) => f.kind !== 'untracked').map((f) => f.path);
+    const untracked = files.filter((f) => f.kind === 'untracked').map((f) => f.path);
+    if (!this.result || this.busy) return;
+    // No discard without its copy: the dialog said that Undo brings the changes back (9.28).
+    let snaps: FileSnap[];
+    try {
+      snaps = await this.git<FileSnap[]>('git_undo_files', { tracked, untracked });
+    } catch (e) {
+      toasts.err('Nothing was discarded', `The changes could not be copied first, so that Undo could bring them back. Try again. ${errorText(e)}`);
+      return;
+    }
+    if (!(await this.#mutate('git_discard', { tracked, untracked }))) return;
+    const what = files.length === 1 ? `“${files[0].path}”` : plural(files.length, 'file');
+    this.steps.add({
+      label: `discard changes to ${what}`,
+      step: { kind: 'discard', files: snaps },
+      undone: `The changes to ${what} are back in your files.`,
+      redone: `The changes to ${what} are discarded again.`,
     });
   }
 
@@ -480,9 +506,13 @@ export class Repo {
 
   async commit() {
     if (!this.result || this.busy) return;
+    const before = await this.#mark();
+    const message = this.message;
+    const amend = this.amend;
     this.busy = 'commit';
     try {
       await this.git<null>('git_commit', { message: this.message, amend: this.amend });
+      await this.#moved(before, amend ? 'amend' : 'commit', message);
       toasts.ok(this.amend ? 'Last commit amended' : 'Commit created');
       this.message = '';
       this.amend = false;
@@ -548,7 +578,7 @@ export class Repo {
         }
         return (rejected = REJECTED.test(errorText(e)));
       };
-      await this.#task(action, SYNC[action].failed, async () => {
+      const ok = await this.#task(action, SYNC[action].failed, async () => {
         try {
           const outcome = await this.git<Outcome>('git_sync', { action, pullMode: this.settings.pullMode });
           if (action === 'fetch') this.lastFetch = { at: Date.now(), ok: true };
@@ -558,6 +588,7 @@ export class Repo {
           throw e;
         }
       }, SYNC[action].done, spared);
+      if (ok && action === 'pull') this.#moveOn();
       return rejected ? 'rejected' : undefined;
     }
     this.autoFetching = true;
@@ -579,23 +610,202 @@ export class Repo {
 
   async refOp(op: RefOp, done: string, failed = 'Operation failed') {
     if (this.busy) return false;
+    // The state before, for the actions that can be undone (guidelines, 9.28).
+    const name = op.op === 'branch-delete' ? op.name : undefined;
+    const undoable = ['switch', 'switch-remote', 'detach', 'branch-create', 'branch-rename', 'branch-delete'].includes(op.op);
+    const before = undoable ? await this.#mark({ name }) : null;
+    const hadLocal = op.op === 'switch-remote' ? !!this.refs?.branches.some((b) => b.name === op.name.slice(op.name.indexOf('/') + 1)) : true;
     if (op.op === 'switch' || op.op === 'switch-remote') this.switching = op.name;
     try {
-      return await this.#task(op.op, failed, () => this.git<string>('git_ref_op', { op }), done);
+      return await this.#task(
+        op.op,
+        failed,
+        async () => {
+          const out = await this.git<string>('git_ref_op', { op });
+          if (before) await this.#refDone(op, before, hadLocal);
+          return out;
+        },
+        done,
+      );
     } finally {
       this.switching = null;
     }
   }
 
-  history(op: HistoryOp, done: string, failed = 'Operation failed') {
-    return this.#task(op.op, failed, () => this.git<Outcome>('git_history', { op }), done);
+  async history(op: HistoryOp, done: string, failed = 'Operation failed') {
+    if (op.op !== 'reset') return this.#moveOn(await this.#task(op.op, failed, () => this.git<Outcome>('git_history', { op }), done));
+    return this.#task(
+      op.op,
+      failed,
+      async () => {
+        // A mixed reset keeps the index as it was, a hard one the changes too: an undo gives them back (9.28).
+        const before = await this.#mark({ index: op.mode === 'mixed', snapshot: op.mode === 'hard' });
+        const out = await this.git<Outcome>('git_history', { op });
+        await this.#resetDone(op.mode, before);
+        return out;
+      },
+      done,
+    );
+  }
+
+  // --- Undo and redo (guidelines, 9.28) ---------------------------------------------------
+
+  /** The state of the repository, as an undo needs it; quiet, out of the command log. */
+  #mark(opts: { index?: boolean; snapshot?: boolean; name?: string } = {}): Promise<Mark> {
+    const empty: Mark = { head: null, branch: null, index: null, snapshot: null, named: null, upstream: null };
+    return invoke<{ data: Mark }>('git_undo_mark', { repo: this.result?.repo, index: !!opts.index, snapshot: !!opts.snapshot, name: opts.name ?? null })
+      .then((reply) => reply.data)
+      .catch(() => empty);
+  }
+
+  /** A commit, an amend or a reword: the branch moved, nothing else did. */
+  async #moved(before: Mark, kind: 'commit' | 'amend' | 'reword', message: string) {
+    const after = await this.#mark();
+    if (!before.head || !after.head || !before.branch || before.branch !== after.branch || before.head === after.head) return;
+    const branch = before.branch;
+    const what = subject(message);
+    const at = short(before.head);
+    const texts = {
+      commit: { label: `commit “${what}”`, undone: `${branch} is back at ${at}. Its changes are staged, and its message is in the commit box.` },
+      amend: { label: `amend “${what}”`, undone: `${branch} is back at ${at}, the commit as it was before the amend.` },
+      reword: { label: `reword “${what}”`, undone: `${branch} is back at ${at}, with the message it had.` },
+    }[kind];
+    // The commit box holds something typed: it keeps it, and the notification says so.
+    const kept = kind === 'commit' ? `${branch} is back at ${at}. Its changes are staged; the commit box keeps what you typed.` : undefined;
+    this.steps.add({
+      ...texts,
+      step: { kind: 'move', branch, before: before.head, after: after.head },
+      redone: `${branch} is at ${short(after.head)} again.`,
+      undoneKept: kept,
+      message: kind === 'commit' ? message : undefined,
+      revert: kind === 'commit' ? after.head : undefined,
+    });
+  }
+
+  async #refDone(op: RefOp, before: Mark, hadLocal: boolean) {
+    const after = await this.#mark({ name: op.op === 'branch-create' ? op.name : undefined });
+    const from = target(before);
+    const to = target(after);
+    if (op.op === 'branch-create' && after.named) {
+      this.steps.add({
+        label: `create branch ${op.name}`,
+        step: { kind: 'branch-create', name: op.name, sha: after.named, from: op.switch ? from : null },
+        undone: op.switch && from ? `${op.name} is deleted, and you are back on ${targetName(from)}.` : `${op.name} is deleted.`,
+        redone: `${op.name} is created again at ${short(after.named)}.`,
+      });
+    } else if (op.op === 'branch-delete' && before.named) {
+      this.steps.add({
+        label: `delete branch ${op.name}`,
+        step: { kind: 'branch-delete', name: op.name, sha: before.named, upstream: before.upstream },
+        undone: `${op.name} is back at ${short(before.named)}.`,
+        redone: `${op.name} is deleted again.`,
+      });
+    } else if (op.op === 'branch-rename') {
+      this.steps.add({
+        label: `rename branch ${op.name} to ${op.newName}`,
+        step: { kind: 'branch-rename', from: op.name, to: op.newName },
+        undone: `${op.newName} is ${op.name} again.`,
+        redone: `${op.name} is ${op.newName} again.`,
+      });
+    } else if ((op.op === 'switch' || op.op === 'switch-remote' || op.op === 'detach') && from && to) {
+      const label = `switch to ${targetName(to)}`;
+      // A remote branch with no local one: switching created it.
+      if (op.op === 'switch-remote' && !hadLocal && to.branch) {
+        this.steps.add({
+          label,
+          step: { kind: 'branch-create', name: to.branch, sha: to.sha, from },
+          undone: `${to.branch} is deleted, and you are back on ${targetName(from)}.`,
+          redone: `${to.branch} is created again, and you are on it.`,
+        });
+      } else if (from.branch !== to.branch || from.sha !== to.sha) {
+        this.steps.add({ label, step: { kind: 'switch', from, to }, undone: `Back on ${targetName(from)}.`, redone: `On ${targetName(to)} again.` });
+      }
+    }
+  }
+
+  async #resetDone(mode: ResetMode, before: Mark) {
+    const after = await this.#mark();
+    if (!before.head || !after.head || !before.branch || before.branch !== after.branch) return;
+    const branch = before.branch;
+    const label = `reset ${branch} to ${short(after.head)}`;
+    const redone = `${branch} is at ${short(after.head)} again.`;
+    if (mode === 'hard') {
+      const undone = before.snapshot ? `${branch} is back at ${short(before.head)}, with your changes.` : `${branch} is back at ${short(before.head)}.`;
+      this.steps.add({ label, step: { kind: 'reset-hard', branch, before: before.head, after: after.head, snapshot: before.snapshot }, undone, redone });
+    } else if (mode === 'mixed' && before.index) {
+      this.steps.add({ label, step: { kind: 'reset-mixed', branch, before: before.head, after: after.head, index: before.index }, undone: `${branch} is back at ${short(before.head)}, with your staged changes.`, redone });
+    } else if (mode === 'soft') {
+      this.steps.add({ label, step: { kind: 'move', branch, before: before.head, after: after.head }, undone: `${branch} is back at ${short(before.head)}.`, redone });
+    }
+  }
+
+  /** An action that is not undone moved the branch (a pull, a merge, a rebase, a cherry-pick, a
+   *  revert): what came before no longer applies, and the history is emptied (9.28). */
+  #moveOn(ok = true) {
+    if (ok) this.steps.clear();
+    return ok;
+  }
+
+  undo() {
+    return this.#travel(false);
+  }
+
+  redo() {
+    return this.#travel(true);
+  }
+
+  /** Runs the last action back (an undo) or forth (a redo); a refusal changes nothing (9.28). */
+  async #travel(redo: boolean) {
+    const entry = (redo ? this.steps.undone : this.steps.done).at(-1);
+    if (!entry || !this.result || this.busy) return;
+    toasts.dismiss(this.#travelToast);
+    this.busy = redo ? 'redo' : 'undo';
+    let outcome: Undone | null = null;
+    try {
+      outcome = await this.git<Undone>('git_undo', { step: entry.step, redo });
+    } catch (e) {
+      toasts.err(redo ? 'Could not redo' : 'Could not undo', errorText(e));
+    } finally {
+      this.busy = '';
+    }
+    if (outcome?.refused) this.#refused(entry, outcome.refused, redo);
+    else if (outcome) this.#travelled(entry, redo);
+    await this.reload();
+  }
+
+  #travelled(entry: Entry, redo: boolean) {
+    if (redo) {
+      this.steps.forward(entry);
+      if (entry.message !== undefined && this.message === entry.message) this.message = '';
+    }
+    let body = redo ? entry.redone : entry.undone;
+    if (!redo) {
+      this.steps.backward(entry);
+      // The message of a commit undone goes back to the commit box, unless something is typed there.
+      if (entry.message !== undefined && !this.message.trim()) this.message = entry.message;
+      else if (entry.message !== undefined && entry.undoneKept) body = entry.undoneKept;
+    }
+    this.#travelToast = toasts.ok(`${redo ? 'Redone' : 'Undone'}: ${entry.label}`, body, {
+      label: redo ? 'Undo' : 'Redo',
+      run: () => void (redo ? this.undo() : this.redo()),
+    });
+  }
+
+  #refused(entry: Entry, refused: NonNullable<Undone['refused']>, redo: boolean) {
+    const title = `Can’t ${redo ? 'redo' : 'undo'} ${entry.label}`;
+    // The repository moved: the history no longer applies.
+    if (refused.why === 'moved') this.steps.clear();
+    const sha = entry.revert;
+    const revert = refused.why === 'pushed' && sha ? { label: 'Revert', run: () => void this.history({ op: 'revert', sha, mainline: false }, 'Commit reverted', 'Revert failed') } : undefined;
+    // "Revert" is named only where it is offered: a commit, not an amend, a reword or a reset.
+    this.#travelToast = toasts.warn(title, revert ? `${refused.message} To take it back, revert it.` : refused.message, revert);
   }
 
   /** Continues, skips or aborts the operation that stopped. */
-  operate(action: 'continue' | 'skip' | 'abort') {
+  async operate(action: 'continue' | 'skip' | 'abort') {
     const name = this.status?.operation ? OPERATION[this.status.operation] : 'Operation';
     const done = action === 'abort' ? `${name} aborted` : `${name} complete`;
-    return this.#task(action, 'The operation could not proceed', () => this.git<Outcome>('git_operate', { action }), done);
+    return this.#moveOn(await this.#task(action, 'The operation could not proceed', () => this.git<Outcome>('git_operate', { action }), done));
   }
 
   /** Prepares an interactive rebase from `sha` up to HEAD; the dialog takes over. */
@@ -608,12 +818,9 @@ export class Repo {
     }
   }
 
-  rebaseInteractive(base: string | null, todo: TodoItem[]) {
-    return this.#task(
-      'rebase',
-      'Interactive rebase failed',
-      () => this.git<Outcome>('git_rebase_interactive', { base, todo }),
-      'History rewritten',
+  async rebaseInteractive(base: string | null, todo: TodoItem[]) {
+    return this.#moveOn(
+      await this.#task('rebase', 'Interactive rebase failed', () => this.git<Outcome>('git_rebase_interactive', { base, todo }), 'History rewritten'),
     );
   }
 
@@ -703,10 +910,12 @@ export class Repo {
   async saveReword() {
     const draft = this.reword;
     if (!this.result || this.busy || !draft || draft.text === null || !draft.text.trim()) return;
+    const before = await this.#mark();
     this.busy = 'reword';
     let done: Reworded | null = null;
     try {
       done = await this.git<Reworded>('git_reword', { sha: draft.sha, message: draft.text });
+      await this.#moved(before, 'reword', draft.text);
     } catch (e) {
       toasts.err('The commit could not be reworded', errorText(e));
     } finally {

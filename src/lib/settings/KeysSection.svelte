@@ -65,7 +65,7 @@
     if (!combo) return; // a modifier key alone: wait for the rest
     // Refused, the recording goes on: what the key does, or why, then what to do (12).
     const local = keys.local(id, combo);
-    const problem = refusal(combo);
+    const problem = refusal(combo, id);
     if (problem || local) {
       notice = { id, text: `${problem ? `${display(combo)}: ${problem}` : local} Press another combination.` };
       return;

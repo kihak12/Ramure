@@ -65,6 +65,29 @@ export function gitCommands(): Command[] {
     add({ id: 'stash', group: 'Actions', icon: 'stash', title: 'Stash changes…', keywords: 'set aside save', hint: why([repo.wipCount === 0, 'nothing to stash'], [!idle, BUSY]), disabled: !idle || repo.wipCount === 0, run: () => void stashChanges(repo) });
     add({ id: 'pop', group: 'Actions', icon: 'pop', title: 'Pop latest stash', keywords: 'stash pop apply', hint: why([!repo.refs?.stashes.length, 'no stash'], [!idle, BUSY]), disabled: !idle || !repo.refs?.stashes.length, run: () => void repo.refOp({ op: 'stash-pop', index: 0 }, 'Stash popped', 'Could not pop stash') });
     add({ id: 'reload', group: 'Actions', icon: 'refresh', title: 'Reload repository', hint: why([!idle, BUSY]), disabled: !idle, run: () => void repo.reload() });
+    // Undo and redo the last git action (guidelines, 9.28): the title names it.
+    const lastDone = repo.steps.done.at(-1);
+    const lastUndone = repo.steps.undone.at(-1);
+    add({
+      id: 'undo',
+      group: 'Actions',
+      icon: 'step-back',
+      title: lastDone ? `Undo ${lastDone.label}` : 'Undo',
+      keywords: 'undo back revert take back',
+      hint: why([!lastDone, 'nothing to undo'], [!!repo.conflictFile, EDITOR], [!idle, BUSY]),
+      disabled: !lastDone || !!repo.conflictFile || !idle,
+      run: () => void repo.undo(),
+    });
+    add({
+      id: 'redo',
+      group: 'Actions',
+      icon: 'step-forward',
+      title: lastUndone ? `Redo ${lastUndone.label}` : 'Redo',
+      keywords: 'redo again',
+      hint: why([!lastUndone, 'nothing to redo'], [!!repo.conflictFile, EDITOR], [!idle, BUSY]),
+      disabled: !lastUndone || !!repo.conflictFile || !idle,
+      run: () => void repo.redo(),
+    });
     // The title says what the command will do: it follows the state of the card.
     add({ id: 'toggle-sidebar', group: 'View', icon: 'panel-left', title: layout.sidebarHidden ? 'Show branch list' : 'Hide branch list', keywords: 'panel sidebar collapse', run: () => toggleSide('sidebar') });
     add({ id: 'toggle-detail', group: 'View', icon: 'panel-right', title: layout.detailHidden ? 'Show detail panel' : 'Hide detail panel', keywords: 'panel commit collapse', run: () => toggleSide('detail') });

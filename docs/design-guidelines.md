@@ -56,6 +56,7 @@ The two screenshots show the application as it is, on a demonstration repository
    - [9.25 Rewording a commit](#925-rewording-a-commit)
    - [9.26 Conflict editor](#926-conflict-editor)
    - [9.27 Commit detail](#927-commit-detail)
+   - [9.28 Undo and redo](#928-undo-and-redo)
 10. [Commit graph](#10-commit-graph)
 11. [Accessibility](#11-accessibility)
 12. [Tone of the interface text](#12-tone-of-the-interface-text)
@@ -562,7 +563,11 @@ The interface has four levels. Each is recognized by its background.
   and "Pull", whose drawing carries a bar, are the actions, the three lines for the changed files
   as a list, and the line over two lines set in from it for them as a tree (9.6),
   the frame with an arrow that leaves it toward the top right for a window of its own, the angle
-  brackets `</>` for an IDE whose own icon is not found (7, 9.7). An icon that stands for a git
+  brackets `</>` for an IDE whose own icon is not found (7, 9.7), the arrow that turns back to the
+  left for undoing an action and its mirror for redoing it (9.28): a half circle that rises from
+  one side and ends in a square arrowhead on the other, where the hook arrow of a discard and of a
+  revert is a straight arrow that comes back under itself, and the circling arrows of a reload a
+  near-whole circle. An icon that stands for a git
   command (pull, push, stash) is never borrowed for something else.
 - A button made of an icon alone has a tooltip and an accessible name (`aria-label`). One
   repeated on each row of a list names its row in its accessible name, the tooltip saying the
@@ -771,6 +776,8 @@ its own buttons.
   under the toolbar, across the view, while git works on an operation the user asked for and
   while the history loads, not for what the user did not ask for (8): an automatic fetch (9.13),
   a history read again on its own.
+- **Undo and Redo**, a group of their own after "Branches and stashes", take back the last git
+  action of the repository and bring it again (9.28).
 - The branch, beside the repository, is shown, not clicked: it has no action, and is not a stop
   of the tab order; its full name is in its tooltip and read as text.
 - **A push rejected as "non-fast-forward"**, the remote branch having commits that the local
@@ -1218,8 +1225,9 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   word longer than the line wraps anywhere: a title never makes the dialog wider. Several files
   are named by their count, "Discard changes to 7 files?": they are the items of the dialog
   (below), each by its path from the folder they share, which the text names, "In src/lib/git.";
-  the warning says what is lost, a line each: "The unstaged changes to 5 files will be lost for
-  good.", "2 new files will be deleted: git cannot restore them." All new, they are deleted:
+  the warning says what goes, a line each, then how it comes back: "The unstaged changes to 5
+  files are removed from your files.", "2 new files will be deleted.", "Undo brings them back,
+  until you close the repository, pull, merge or rebase." (9.28). All new, they are deleted:
   "Delete 7 files?", and "Delete".
 - The dialog names itself by its title and describes itself by what it says, its facts, its
   text, its warning (`aria-labelledby`, `aria-describedby`): a screen reader that lands on
@@ -1294,7 +1302,9 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   is in a tooltip, and it is what a screen reader reads. This is the one place where a text is
   not cut on the right. A title that is still too long runs over a second line.
 - A notification may carry one action, a small button before its close button: it undoes what
-  was just done ("Undo"). A click runs the action and closes the notification.
+  was just done ("Undo"), or, after an undo, brings it again ("Redo"), or, when an undo is
+  refused, is the way out the refusal names ("Revert", 9.28). A click runs the action and closes
+  the notification.
 - **A question** is the one other action: a warning that asks about something that waits on the
   user, with the button that answers it, a verb and its object ("Send the changes to staging?",
   "Send changes", 9.24). It stays until it is answered or closed; closing it means "not now", and
@@ -1303,7 +1313,8 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   When more than five notifications come, the oldest go first, a question last.
 - A notification stays for as long as the pointer or the focus is on it; its delay starts again
   when they leave. When what the action undoes was run from the keyboard, the focus goes to the
-  button of the action: it is one key away.
+  button of the action: it is one key away. Not after Ctrl + Z or Ctrl + Shift + Z (9.28): the
+  same keys go on through the history, and the focus stays where it was.
 - A notification closed or answered with the keyboard on it gives the keyboard back to where it
   was before it came to the notification, when that is still there; never to nowhere (11).
 - The close button is 24 × 24 px.
@@ -1357,7 +1368,8 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   command that lists the files of a commit, when the commit is selected, is not one of them: it
   stays the last command.
 - During an operation, the right side starts with the waiting ring and a few words:
-  "Switching to main…", "Fetching…", or "Working…" when the operation has no name of its own.
+  "Switching to main…", "Fetching…", "Undoing…", "Redoing…", or "Working…" when the operation
+  has no name of its own.
 - **The last fetch** follows, for a repository that has a remote: "Last fetch just now" under a
   minute, then "Last fetch 3 min ago", "… 2 h ago", "… 4 d ago", the time of a fetch made
   elsewhere included (9.18, "Automatic fetch"); "Last fetch failed, 3 min ago" in `--bad`;
@@ -2134,7 +2146,8 @@ the combination of its row.
   the keyboard going elsewhere, Tab, which is never a shortcut and goes on to the next control,
   or a click elsewhere: the keys typed next go where they are typed.
 - A combination that cannot be a shortcut is refused under the row, the recording going on: a
-  combination that edits text, a key with neither Ctrl nor Alt that is not a function key, and
+  combination that edits text, but for Undo (Ctrl + Z) and Redo (Ctrl + Shift + Z, Ctrl + Y),
+  whose own keys they are (9.28), a key with neither Ctrl nor Alt that is not a function key, and
   a key that acts inside the module of the action, which would stop working there: F2, which
   renames in the lists; F5 and Alt + ↑ in a pane of the Files module; F7, F8, Shift + F7,
   Shift + F8 and Ctrl + S in the conflict editor; Ctrl + Enter in the commit message. The
@@ -3343,6 +3356,70 @@ that keeps it from being reworded has no message zone, and so one line less.
 - Going to another commit shows its detail at once, with no fade (8). Its files come once git has
   listed them.
 
+### 9.28 Undo and redo
+
+The last git actions of a repository are taken back, then brought again, without knowing the
+commands of git.
+
+- **What is undone.** A commit, an amend, a reword, a switch, to a branch or to a commit, a branch
+  created, deleted or renamed, a reset, soft, mixed or hard, and a discard. A hard reset and a
+  discard keep a copy of what they remove from the files, in the objects of git, so that undoing
+  them brings it back. The rest is not undone: what reaches the remote, a push, a branch or a tag
+  deleted there; a fetch, which changes nothing of the work; staging and unstaging, which are
+  their own way back; and, for now, merge, rebase, cherry-pick, revert, pull, tags and stashes.
+- **The history** is that of the tab. Each action undone goes to the side of what can be redone; a
+  new action empties that side, as in an editor. It holds the last 50 actions, and goes when the
+  tab closes or Ramure quits. An action made outside Ramure is not in it. An action of Ramure
+  that is not undone and moves the branch, a pull, a merge, a rebase, a cherry-pick, a revert,
+  the end of an operation that stopped, empties it: what came before no longer applies, and the
+  toolbar does not offer an undo that would be refused.
+- **An action is named** by its verb and its object, in lower case after "Undo", "Redo", "Undone:"
+  or "Can’t undo": "commit “Fix the parser”", "amend “Fix the parser”", "reword “Fix the
+  parser”", "switch to main", "create branch feature/x", "delete branch feature/x", "rename
+  branch a to b", "reset main to 3f2a9c1", "discard changes to “a.txt”", "discard changes to 3
+  files"; a message cut at 50 characters, a count in the American format.
+- **Before going back or forth**, the core checks that the repository is as the action left it.
+  Otherwise it changes nothing, and a warning notification (9.11) says so, its title naming the
+  action, "Can’t undo commit “Fix the parser”", its text why, then what to do, or, when there is
+  nothing to do, that nothing was changed:
+  - the branch moved since, by a commit in a terminal, a pull or another program: "main has moved
+    since. Nothing was changed."; the history no longer applies, and is emptied;
+  - the commit to take back is on the remote: "It is already pushed to origin/main: undoing it
+    would need a force push. To take it back, revert it.", with "Revert" as its action, which
+    reverts the commit (a new commit that cancels it, nothing rewritten on the remote); an amend,
+    a reword or a reset already pushed has no commit of its own to revert, and its text stops
+    after "force push.";
+  - uncommitted changes would be overwritten: "It would overwrite your uncommitted changes.
+    Commit or stash them first."; a file changed since its discard: "a.txt has changed since:
+    undoing would overwrite it. Nothing was changed."
+- **In the toolbar**, "Undo" and "Redo" are two actions of a group of their own after "Branches
+  and stashes" (9.2), each an icon above its label. Their tooltip names the action and the
+  shortcut: "Undo commit “Fix the parser” (Ctrl + Z)", "Redo delete branch feature/x (Ctrl +
+  Shift + Z)". Disabled, its tooltip says why: "Nothing to undo", "Nothing to redo", or, while
+  the conflict editor is open, "Not while the conflict editor is open."; while git works, as
+  every action, its icon turning while it is the one at work (9.2). Disabled, "Redo" keeps its
+  place: nothing moves. After the last undo made from the keyboard on "Undo", which stays
+  disabled, the keyboard goes to "Redo", and the other way round (11).
+- **After an undo**, a success notification says what was undone and what it gave back: "Undone:
+  commit “Fix the parser”", then "main is back at 3f2a9c1. Its changes are staged, and its
+  message is in the commit box."; when the box held something typed, it keeps it, and the text
+  says so: "Its changes are staged; the commit box keeps what you typed.". Its action, "Redo",
+  for 9 s. After a redo: "Redone: commit “Fix the parser”", with "Undo". The next undo or redo
+  closes it. A redo asks nothing, even of a discard or a hard reset: the core refuses it when the
+  files changed since, and an undo brings them back again. The actions themselves add
+  no notification for this: the toolbar shows that an undo is at hand.
+- **The keyboard.** Ctrl + Z undoes and Ctrl + Shift + Z redoes, in the Git module, but never in a
+  text field, a terminal, the conflict editor or a dialog, where they edit what has the keyboard
+  (9.26). The palette has "Undo commit “Fix the parser”" and "Redo …", disabled with "nothing to
+  undo", "nothing to redo" or "git is working".
+- **While it runs**, the status bar says "Undoing…" or "Redoing…" (9.13), and the working bar runs
+  (8): the user asked for it.
+- **The dialogs** that ask before a discard or a hard reset say what comes back, and until when:
+  "The unstaged changes are removed from your files. Undo brings them back, until you close the
+  repository, pull, merge or rebase."; for a new file, "This file is new: only Undo brings it
+  back, until you close the repository, pull, merge or rebase." The copy is made before the
+  discard: when it cannot be, nothing is discarded, and an error notification says so.
+
 ## 10. Commit graph
 
 ### 10.1 Columns
@@ -3536,7 +3613,8 @@ apply to that text.
   "Oops", no exclamation mark, no blame.
 - **A destructive action** says what will be lost, and whether it can be recovered.
 - **"Cancel" and "Undo" are not the same word.** "Cancel" leaves a dialog or stops what has not
-  happened yet; "Undo" takes back what was just done, in a notification (9.11).
+  happened yet; "Undo" takes back what was just done, in a notification (9.11) and in the
+  toolbar, where "Redo" brings it again (9.28).
 - **The git commands** that are run are always shown as they are: all of them in the command log,
   the last one in the status bar, unless it only reads a diff to show it (9.13).
 

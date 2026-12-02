@@ -58,6 +58,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'init', group: 'Repository', title: 'Initialize repository…', keys: '', scope: 'git' },
   { id: 'reload', group: 'Repository', title: 'Reload repository', keys: 'F5', scope: 'git' },
   { id: 'open-ide', group: 'Repository', title: 'Open in the IDE', keys: 'Ctrl+Shift+O', scope: 'git' },
+  { id: 'undo', group: 'Repository', title: 'Undo last action', keys: 'Ctrl+Z', scope: 'git' },
+  { id: 'redo', group: 'Repository', title: 'Redo last action', keys: 'Ctrl+Shift+Z', scope: 'git' },
   { id: 'fetch', group: 'Sync', title: 'Fetch', keys: 'Ctrl+Shift+F', scope: 'git' },
   { id: 'pull', group: 'Sync', title: 'Pull', keys: 'Ctrl+Shift+D', scope: 'git' },
   { id: 'push', group: 'Sync', title: 'Push', keys: 'Ctrl+Shift+U', scope: 'git' },
@@ -109,9 +111,12 @@ export function comboOf(event: KeyboardEvent): string {
   return parts.join('+');
 }
 
-/** Why a combination cannot be a shortcut; empty when it can. */
-export function refusal(combo: string): string {
-  if (RESERVED.has(combo)) return 'This combination is used to edit text.';
+/** The combinations that edit text, which Undo and Redo may still take (guidelines, 9.18, 9.28). */
+const UNDO_KEYS: Record<string, string[]> = { undo: ['Ctrl+Z'], redo: ['Ctrl+Shift+Z', 'Ctrl+Y'] };
+
+/** Why a combination cannot be a shortcut of `id`; empty when it can. */
+export function refusal(combo: string, id = ''): string {
+  if (RESERVED.has(combo) && !UNDO_KEYS[id]?.includes(combo)) return 'This combination is used to edit text.';
   const functionKey = /^(Ctrl\+|Alt\+|Shift\+)*F\d{1,2}$/.test(combo);
   if (!functionKey && !combo.includes('Ctrl+') && !combo.includes('Alt+')) {
     return 'A shortcut must include Ctrl or Alt, or be a function key.';
