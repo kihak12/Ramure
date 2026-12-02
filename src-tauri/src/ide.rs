@@ -486,8 +486,10 @@ mod tests {
             fs::create_dir_all(&dir).unwrap();
             Scratch(dir)
         }
+        /// `rel` is written with `/`; the path is made of its parts, so that on Windows it is the
+        /// one the code finds, with `\`.
         fn file(&self, rel: &str, text: &str) -> PathBuf {
-            let path = self.0.join(rel);
+            let path = rel.split('/').fold(self.0.clone(), |path, part| path.join(part));
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, text).unwrap();
             path
@@ -513,6 +515,9 @@ mod tests {
         assert_eq!(desktop_command("  "), None);
     }
 
+    // `.desktop` files are Linux's: never read on Windows, where a path inside their quotes would
+    // need its `\` escaped.
+    #[cfg(unix)]
     #[test]
     fn a_desktop_file_gives_its_command_and_its_place() {
         let s = Scratch::new("desktop");
