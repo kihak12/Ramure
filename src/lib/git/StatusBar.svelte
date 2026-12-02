@@ -69,11 +69,12 @@
 <svelte:window onkeydowncapture={onLogKey} />
 
 <footer class="status">
-  <span class="branch mono">{#if repo.branch}<Icon name="branch" size={14} /> {repo.branch}{/if}</span>
+  <span class="branch mono" title={repo.branch ?? undefined}>{#if repo.branch}<Icon name="branch" size={14} /><span class="name">{repo.branch}</span>{/if}</span>
   <button
     bind:this={logButton}
     class="log-btn"
     class:mono={!!last}
+    class:short={(last ? last.command.length + 2 : 11) <= 16}
     type="button"
     title={last ? `$ ${last.command}` : undefined}
     aria-expanded={showLog}
@@ -134,17 +135,28 @@
     font-size: var(--fs-small);
     min-width: 0;
   }
+  /* When room runs short (guidelines, 9.13), the branch keeps its place, 200 px at most, cut beyond
+     with an ellipsis and whole in its tooltip. */
   .branch {
+    flex: none;
+    max-width: 200px;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
     color: var(--ink);
     white-space: nowrap;
   }
-  /* When room runs short, the command gives its place up before the timings: it is cut with an
-     ellipsis, and its tooltip gives it whole. Its shrink factor is far above that of the timings. */
+  .branch .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Then the command gives its place up first, cut with an ellipsis down to 120 px, whole in its
+     tooltip: its shrink factor is far above that of the right side. A shorter one stays whole. */
   .log-btn {
     flex: 0 1000 auto;
+    min-width: 120px;
+    text-align: left;
     border: 0;
     background: none;
     color: var(--muted);
@@ -156,8 +168,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    min-width: 0;
     transition: background var(--t-fast) var(--ease);
+  }
+  .log-btn.short {
+    flex: none;
+    min-width: 0;
   }
   .log-btn:hover:not(:disabled) {
     background: var(--hover-side);
@@ -167,27 +182,34 @@
     opacity: 0.45;
     cursor: not-allowed;
   }
+  /* Then the parts of the right side, from its right end, each hidden whole rather than cut: one
+     that does not fit goes down to a second line, which the bar does not show. */
   .stats {
     margin-left: auto;
+    align-self: flex-start;
+    height: 26px;
     display: flex;
-    gap: 14px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-content: flex-start;
+    column-gap: 12px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     overflow: hidden;
     min-width: 0;
   }
+  /* Each part one line of the bar's height. Not a flex box: it would drop the space between a
+     figure in bold and its word ("153 commits"). */
+  .stats > span {
+    flex: none;
+    line-height: 26px;
+  }
+  /* During the operation, this message is what matters: it never gives its place up. */
   .busy {
+    height: 26px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    /* During the operation, this message is what matters: it does not give its place up to the timings. */
-    flex: none;
-  }
-  /* When room runs short, this text is the one that is cut, with an ellipsis. */
-  .fetch {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   /* A long branch name must not push the rest of the bar away. */
   .doing {

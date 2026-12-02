@@ -1112,6 +1112,17 @@ kbd {
   border-top-color: var(--spinner, var(--accent));
   animation: spinner var(--t-spin) linear infinite;
 }
+/* The sweep of a waiting bar (guidelines, 8): a segment of 35% crosses the bar, from outside its
+   left end to outside its right end. ProgressBar and the working bar of a repository. */
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+
 @keyframes spinner {
   to {
     transform: rotate(360deg);

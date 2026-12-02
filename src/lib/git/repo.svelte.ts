@@ -99,8 +99,12 @@ export class Repo {
   loading = $state(false);
   /** Operation running (`fetch`, `commit`, `index`…); empty when the repository is free. */
   busy = $state('');
-  /** The fetch that runs is an automatic one, which is not announced (guidelines, 9.13). */
+  /** The fetch that runs is an automatic one: it is not announced, and the working bar stays still
+   *  (guidelines, 8 and 9.13). */
   autoFetching = $state(false);
+  /** The history being read again was not asked for: after an automatic fetch, or when the
+   *  repository changed outside Ramure. The working bar stays still (guidelines, 8). */
+  quietLoad = $state(false);
   /** Branch targeted by the switch in progress, to show the wait where it was asked for. */
   switching = $state<string | null>(null);
   error = $state('');
@@ -246,14 +250,15 @@ export class Repo {
     return this.load(path, false);
   }
 
-  /** Reloads the history, keeping the selection and the position. */
-  async reload() {
-    if (this.result) await this.load(this.result.repo, true);
+  /** Reloads the history, keeping the selection and the position. `quiet`: not asked for. */
+  async reload(quiet = false) {
+    if (this.result) await this.load(this.result.repo, true, quiet);
   }
 
-  async load(path: string, keep: boolean) {
+  async load(path: string, keep: boolean, quiet = false) {
     if (!path || this.loading) return;
     this.loading = true;
+    this.quietLoad = quiet;
     this.error = '';
     if (!keep) this.path = path;
     const previous = keep ? this.current : null;
@@ -306,6 +311,7 @@ export class Repo {
       }
     } finally {
       this.loading = false;
+      this.quietLoad = false;
     }
   }
 
@@ -323,7 +329,8 @@ export class Repo {
       return;
     }
     const dirty = next.staged.length + next.unstaged.length > 0;
-    if (next.head !== this.#logHead || dirty !== !!this.commits[0]?.wip) void this.reload();
+    // Changed outside Ramure: read again, not asked for.
+    if (next.head !== this.#logHead || dirty !== !!this.commits[0]?.wip) void this.reload(true);
   }
 
   async refreshStatus(fromLoad = false) {
@@ -597,8 +604,8 @@ export class Repo {
       this.busy = '';
       this.autoFetching = false;
     }
-    // Nothing new: no need to redraw the graph.
-    if (changed) await this.reload();
+    // Nothing new: no need to redraw the graph. Read again, it was not asked for.
+    if (changed) await this.reload(true);
   }
 
   async refOp(op: RefOp, done: string, failed = 'Operation failed') {
