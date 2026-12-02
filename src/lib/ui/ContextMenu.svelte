@@ -197,7 +197,7 @@
           onclick={(e) => pick(item, e.detail > 0)}
           onfocus={() => (current = i)}
         >
-          <span class="glyph">{#if item.icon}<Icon name={item.icon} size={16} />{/if}</span>
+          <span class="glyph">{#if item.image}<img class="image" src={item.image} alt="" width="16" height="16" />{:else if item.icon}<Icon name={item.icon} size={16} />{/if}</span>
           <span class="text">{item.label}</span>
           {#if item.keys}
             <span class="keys">{#each display(item.keys).split(' + ') as part, n (n)}<kbd>{part}</kbd>{/each}</span>
@@ -294,6 +294,11 @@
   }
   .danger .glyph {
     color: inherit;
+  }
+  .image {
+    width: 16px;
+    height: 16px;
+    object-fit: contain;
   }
   .text {
     flex: 1;

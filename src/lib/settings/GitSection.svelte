@@ -10,7 +10,7 @@
   import IdeGroup from './IdeGroup.svelte';
 
   const FIELDS = ['autoFetch', 'pullMode', 'graphStyle', 'limit', 'diffMode', 'changesView'] as const satisfies readonly (keyof Settings)[];
-  // An IDE hidden from the toolbar differs from the defaults too; a program added by hand does not (9.18).
+  // An IDE hidden from the tab row differs from the defaults too; a program added by hand does not (9.18).
   const changed = $derived(FIELDS.some((field) => prefs[field] !== DEFAULTS[field]) || prefs.ideHidden.length > 0);
 
   // Each option says what it entails: they are compared without opening anything (guidelines, section 9.19).

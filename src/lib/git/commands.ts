@@ -102,8 +102,8 @@ export function gitCommands(): Command[] {
   }
   add({ id: 'open', group: 'Actions', icon: 'folder', title: 'Open repository…', run: () => void workspace.pick() });
   if (repo && open) add({ id: 'open-folder', group: 'Actions', icon: 'folder', title: 'Open repository folder', keywords: 'file manager explorer files show reveal', run: () => void openRepoFolder(repo) });
-  // The IDEs (guidelines, 9.2): the one a click opens, under its shortcut, then each one found,
-  // shown in the toolbar or not. Opening an IDE changes nothing in git: never disabled by it.
+  // The IDEs (guidelines, 9.7): the one a click opens, under its shortcut, then each one found,
+  // shown in the tab row or not. Opening an IDE changes nothing in git: never disabled by it.
   if (repo && open) {
     const current = ides.preferred;
     add({

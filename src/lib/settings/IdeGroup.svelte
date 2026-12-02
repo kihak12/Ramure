@@ -1,6 +1,6 @@
 <script lang="ts">
   // The group "IDE" of the "Git" section (guidelines, 9.18, "IDE"): the IDEs found, each shown in
-  // the toolbar or not, the programs added by hand, "Look again" and "Add another…".
+  // the tab row or not, the programs added by hand, "Look again" and "Add another…".
   import { tick } from 'svelte';
   import { open as pick } from '@tauri-apps/plugin-dialog';
   import { ides } from '../git/ide.svelte';
@@ -60,7 +60,7 @@
 <!-- The rows are children of the section: the line between two settings is drawn there (9.18). -->
 <section class="group" aria-labelledby="group-ide" bind:this={section}>
   <h3 id="group-ide">IDE</h3>
-  <p class="note">The IDEs that are on are offered in the toolbar. Every IDE found stays in the command palette.</p>
+  <p class="note">The IDEs that are on are offered at the right of the tabs. Every IDE found stays in the command palette.</p>
   {#if ides.found === null}
     <p class="note"><span class="spinner" aria-hidden="true"></span> Looking for the IDEs…</p>
   {:else if !ides.all.length}

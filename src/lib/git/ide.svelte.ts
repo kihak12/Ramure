@@ -1,5 +1,5 @@
-// The IDEs that a repository opens in (guidelines, 9.2 and 9.18, "IDE"): those found on the
-// computer, at launch and on demand, and the programs added by hand; the toolbar offers those that
+// The IDEs that a repository opens in (guidelines, 9.7 and 9.18, "IDE"): those found on the
+// computer, at launch and on demand, and the programs added by hand; the tab row offers those that
 // are on, and a click opens the one used last.
 import { invoke } from '@tauri-apps/api/core';
 import { toasts } from '../ui/toasts.svelte';
@@ -12,12 +12,12 @@ class Ides {
 
   /** Every IDE: those found, then those added by hand. */
   all = $derived([...(this.found ?? []), ...prefs.ideAdded.filter((added) => !this.found?.some((f) => f.id === added.id))]);
-  /** Those the toolbar offers. */
+  /** Those the tab row offers. */
   shown = $derived(this.all.filter((ide) => !prefs.ideHidden.includes(ide.id)));
   /** The one a click opens: the one used last, else the first shown. */
   current = $derived(this.shown.find((ide) => ide.id === prefs.ideLast) ?? this.shown[0] ?? null);
   /** The one "Open in the IDE" opens: that of a click, else, with none shown, the one used last
-   *  among all, else the first (guidelines, 9.2). */
+   *  among all, else the first (guidelines, 9.7). */
   preferred = $derived(this.current ?? this.all.find((ide) => ide.id === prefs.ideLast) ?? this.all[0] ?? null);
 
   /** Looks for the IDEs; returns how many were not there before. */
@@ -41,12 +41,12 @@ class Ides {
       await invoke('ide_open', { command: ide.command, folder });
       if (prefs.ideLast !== ide.id) savePrefs({ ideLast: ide.id });
     } catch (e) {
-      // What happened, then what to do, which depends on the cause (guidelines, 9.2 and 12).
+      // What happened, then what to do, which depends on the cause (guidelines, 9.7 and 12).
       toasts.err(`Could not open ${ide.name}`, typeof e === 'string' ? e : String(e));
     }
   }
 
-  /** Shows or hides an IDE in the toolbar. */
+  /** Shows or hides an IDE at the right of the tabs. */
   show(ide: Ide, on: boolean) {
     const hidden = prefs.ideHidden.filter((id) => id !== ide.id);
     savePrefs({ ideHidden: on ? hidden : [...hidden, ide.id] });

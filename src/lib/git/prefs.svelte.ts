@@ -51,8 +51,8 @@ export interface Settings {
    *  (guidelines, 9.18 and 9.24). */
   textEditor: string;
   openWith: OpenWith[];
-  /** The IDEs found that the toolbar does not offer, by key; the programs added by hand; the one
-   *  used last (guidelines, 9.2 and 9.18, "IDE"). */
+  /** The IDEs found that the tab row does not offer, by key; the programs added by hand; the one
+   *  used last (guidelines, 9.7 and 9.18, "IDE"). */
   ideHidden: string[];
   ideAdded: Ide[];
   ideLast: string;
@@ -65,6 +65,8 @@ export interface Ide {
   short: string;
   command: string[];
   path: string;
+  /** Its own icon, read from the system, as a `data:` URL (guidelines, 7). */
+  icon: string | null;
 }
 
 export const DEFAULTS: Readonly<Settings> = { limit: 10000, autoFetch: 5, pullMode: 'ff-only', graphStyle: 'ribbon', diffMode: 'unified', changesView: 'list', theme: 'system', palette: 'slate', sshReconnect: true, journalDir: '', updateCheck: true, dateFormat: 'mdy', clock: '24', textEditor: '', openWith: [], ideHidden: [], ideAdded: [], ideLast: '' };

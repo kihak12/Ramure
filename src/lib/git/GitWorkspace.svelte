@@ -5,6 +5,7 @@
   import Icon from '../ui/Icon.svelte';
   import { display, keys } from '../ui/keys.svelte';
   import CloneDialog from './CloneDialog.svelte';
+  import IdeButton from './IdeButton.svelte';
   import RepoView from './RepoView.svelte';
   import { workspace } from './workspace.svelte';
   import { motion } from '../ui/motion';
@@ -50,6 +51,7 @@
 </script>
 
 <div class="workspace">
+  <div class="row">
   <div class="tabs" role="tablist" aria-label="Repository tabs" bind:this={tabsEl}>
     {#each workspace.tabs as tab (tab.id)}
       {@const current = tab.id === workspace.activeId}
@@ -84,6 +86,12 @@
       <Icon name="plus" size={16} />
     </button>
   </div>
+  <!-- The IDE, apart from the tabs, at the right end of their row: it opens the repository of the
+       active tab (guidelines, 9.7). -->
+  {#if workspace.active?.repo.result}
+    <div class="ide"><IdeButton folder={workspace.active.repo.path} /></div>
+  {/if}
+  </div>
 
   <div class="views">
     {#each workspace.tabs as tab (tab.id)}
@@ -104,7 +112,18 @@
     height: 100%;
     background: var(--side);
   }
+  .row {
+    display: flex;
+    min-width: 0;
+  }
+  /* The same room as the tabs: its 30 px buttons line up with them. */
+  .ide {
+    flex: none;
+    padding: 8px 8px 4px 4px;
+    margin-bottom: -4px;
+  }
   .tabs {
+    flex: 1 1 auto;
     display: flex;
     align-items: center;
     gap: 4px;

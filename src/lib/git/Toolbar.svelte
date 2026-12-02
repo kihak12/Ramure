@@ -3,7 +3,6 @@
   import { display, keys } from '../ui/keys.svelte';
   import { menu, type MenuItem } from '../ui/menu.svelte';
   import { createBranch, openRepoFolder, push, stashChanges } from './actions';
-  import { ides } from './ide.svelte';
   import { layout, toggleSide } from './layout.svelte';
   import type { Repo } from './repo.svelte';
 
@@ -47,20 +46,6 @@
     ];
   }
 
-  // The IDE (guidelines, 9.2): a click opens the one used last; from two IDEs shown, the chevron
-  // lists them, in the order of the settings, the one a click opens with its shortcut.
-  const ide = $derived(ides.current);
-  const ideCombo = $derived(keys.binding('open-ide'));
-  let ideMoreEl = $state<HTMLButtonElement>();
-  function ideItems(): MenuItem[] {
-    return ides.shown.map((each) => ({
-      label: `Open in ${each.name}`,
-      icon: 'code',
-      keys: each.id === ide?.id ? ideCombo : undefined,
-      run: () => void ides.open(each, repo.path),
-    }));
-  }
-
   function popStash() {
     void repo.refOp({ op: 'stash-pop', index: 0 }, 'Stash popped', 'Could not pop stash');
   }
@@ -79,9 +64,8 @@
   spin?: boolean,
   pressed?: boolean,
   said?: string,
-  named?: string,
 )}
-  <button class="tool" type="button" {title} {disabled} aria-pressed={pressed} aria-label={named} onclick={run}>
+  <button class="tool" type="button" {title} {disabled} aria-pressed={pressed} onclick={run}>
     <span class="glyph" class:spin>
       <Icon name={icon} size={18} />
       {#if badge}<span class="badge" aria-hidden={said ? 'true' : undefined}>{badge}</span>{/if}
@@ -141,25 +125,6 @@
   </div>
 
   <div class="tools right">
-    {#if ide && repo.result}
-      <div class="ide">
-        {@render tool('code', ide.short, `Open this repository in ${ide.name}${ideCombo ? ` (${display(ideCombo)})` : ''}`, false, () => void ides.open(ide, repo.path), undefined, false, undefined, undefined, `Open in ${ide.short}`)}
-        {#if ides.shown.length > 1}
-          <button
-            class="ide-more"
-            type="button"
-            bind:this={ideMoreEl}
-            aria-label="Choose the IDE"
-            aria-haspopup="menu"
-            aria-expanded={menu.isUnder(ideMoreEl)}
-            title={menu.isUnder(ideMoreEl) ? undefined : 'Open this repository in another IDE'}
-            onclick={(event) => ideMoreEl && menu.openUnder(ideMoreEl, ideItems, event.detail === 0)}
-          >
-            <Icon name="chevron" size={14} />
-          </button>
-        {/if}
-      </div>
-    {/if}
     {@render tool(
       'terminal',
       'Terminal',
@@ -340,47 +305,6 @@
     font-size: var(--fs-small);
     color: var(--muted);
     white-space: nowrap;
-  }
-  /* The IDE (guidelines, 9.2): the short name of the IDE, 84 px at most, so that a longer one does
-     not move the actions after it; from two IDEs shown, a chevron of 24 px joined to its right. */
-  .ide {
-    display: flex;
-    align-items: stretch;
-  }
-  .ide .tool {
-    max-width: 84px;
-  }
-  .ide .tool .text {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .ide-more {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 24px;
-    border: 0;
-    border-radius: var(--radius-s);
-    background: none;
-    color: var(--muted);
-    cursor: pointer;
-    transition:
-      background var(--t-fast) var(--ease),
-      color var(--t-fast) var(--ease),
-      transform var(--t-fast) var(--ease);
-  }
-  .ide-more:hover,
-  .ide-more[aria-expanded='true'] {
-    background: var(--hover-side);
-    color: var(--ink);
-  }
-  .ide-more:active {
-    transform: scale(0.97);
-  }
-  /* A button that opens a menu: its chevron turned down (9.1). */
-  .ide-more :global(svg) {
-    transform: rotate(90deg);
   }
   .badge {
     position: absolute;

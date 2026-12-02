@@ -28,6 +28,9 @@ pub struct Ide {
     pub command: Vec<String>,
     /// Where it was found, as the settings show it.
     pub path: String,
+    /// Its own icon, read from the system, as a `data:` URL; none when it is not found, and the
+    /// angle brackets of Ramure stand for it (guidelines, 7).
+    pub icon: Option<String>,
 }
 
 /// An IDE of the known list.
@@ -168,8 +171,8 @@ pub fn find_all(places: &Places) -> Vec<Ide> {
     KNOWN.iter().filter_map(|known| find(known, places, &desktops)).collect()
 }
 
-fn ide(known: &Known, command: Vec<String>, path: String) -> Ide {
-    Ide { id: known.id.into(), name: known.name.into(), short: known.short.into(), command, path }
+fn ide(known: &Known, command: Vec<String>, path: String, icon: Option<String>) -> Ide {
+    Ide { id: known.id.into(), name: known.name.into(), short: known.short.into(), command, path, icon }
 }
 
 fn find(known: &Known, places: &Places, desktops: &[(String, PathBuf)]) -> Option<Ide> {
@@ -178,17 +181,20 @@ fn find(known: &Known, places: &Places, desktops: &[(String, PathBuf)]) -> Optio
         if !known.desktop.iter().any(|name| stem == name || stem.strip_prefix(name).is_some_and(|rest| rest.starts_with('-'))) {
             continue;
         }
-        if let Some(command) = read_desktop(file).and_then(|exec| desktop_command(&exec)) {
+        let Some(entry) = read_desktop(file) else { continue };
+        if let Some(command) = desktop_command(&entry.exec) {
             if runnable(&command[0], &places.path) {
                 let path = command.iter().filter(|a| *a != FOLDER).cloned().collect::<Vec<_>>().join(" ");
-                return Some(ide(known, command, path));
+                let icon = entry.icon.as_deref().and_then(|name| theme_icon(name, &places.data_dirs)).or_else(|| beside(Path::new(&command[0]), known.id));
+                return Some(ide(known, command, path, icon));
             }
         }
     }
     if places.windows {
         for parts in known.windows {
             if let Some(found) = windows_place(parts, &places.vars) {
-                return Some(ide(known, vec![found.display().to_string(), FOLDER.into()], found.display().to_string()));
+                let icon = beside(&found, known.id);
+                return Some(ide(known, vec![found.display().to_string(), FOLDER.into()], found.display().to_string(), icon));
             }
         }
     }
@@ -200,7 +206,8 @@ fn find(known: &Known, places: &Places, desktops: &[(String, PathBuf)]) -> Optio
             for e in ext {
                 let candidate = dir.join(format!("{command}{e}"));
                 if candidate.is_file() {
-                    return Some(ide(known, vec![candidate.display().to_string(), FOLDER.into()], candidate.display().to_string()));
+                    let icon = beside(&candidate, known.id);
+                    return Some(ide(known, vec![candidate.display().to_string(), FOLDER.into()], candidate.display().to_string(), icon));
                 }
             }
         }
@@ -242,12 +249,19 @@ fn desktop_files(data_dirs: &[PathBuf]) -> Vec<(String, PathBuf)> {
     files
 }
 
-/// The `Exec` line of the `[Desktop Entry]` group of a `.desktop` file; none for one that is
-/// hidden or is not an application.
-fn read_desktop(file: &Path) -> Option<String> {
+/// What Ramure reads of a `.desktop` file: how it starts, and the icon it names.
+struct Desktop {
+    exec: String,
+    icon: Option<String>,
+}
+
+/// The `Exec` and `Icon` lines of the `[Desktop Entry]` group of a `.desktop` file; none for one
+/// that is hidden or is not an application.
+fn read_desktop(file: &Path) -> Option<Desktop> {
     let text = std::fs::read_to_string(file).ok()?;
     let mut in_entry = false;
     let mut exec = None;
+    let mut icon = None;
     for line in text.lines() {
         let line = line.trim();
         if line.starts_with('[') {
@@ -260,12 +274,78 @@ fn read_desktop(file: &Path) -> Option<String> {
         let Some((key, value)) = line.split_once('=') else { continue };
         match key.trim() {
             "Exec" if exec.is_none() => exec = Some(value.trim().to_string()),
+            "Icon" if icon.is_none() => icon = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
             "Hidden" if value.trim() == "true" => return None,
             "Type" if value.trim() != "Application" => return None,
             _ => {}
         }
     }
-    exec
+    Some(Desktop { exec: exec?, icon })
+}
+
+/// The largest picture Ramure reads as an icon.
+const ICON_MAX: u64 = 1024 * 1024;
+
+/// A picture file as a `data:` URL: an SVG or a PNG, of a reasonable size.
+fn picture(file: &Path) -> Option<String> {
+    use base64::Engine;
+    let mime = match file.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        _ => return None,
+    };
+    let meta = std::fs::metadata(file).ok()?;
+    if !meta.is_file() || meta.len() > ICON_MAX {
+        return None;
+    }
+    let bytes = std::fs::read(file).ok()?;
+    Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+/// The icon a `.desktop` file names: a path, or a name looked for in the theme of icons
+/// (`hicolor`, the largest first) and in `pixmaps`.
+fn theme_icon(name: &str, data_dirs: &[PathBuf]) -> Option<String> {
+    let given = Path::new(name);
+    if given.is_absolute() {
+        return picture(given);
+    }
+    const SIZES: &[&str] = &["scalable", "512x512", "256x256", "128x128", "96x96", "64x64", "48x48", "32x32"];
+    for dir in data_dirs {
+        for size in SIZES {
+            for ext in ["svg", "png"] {
+                if let Some(found) = picture(&dir.join("icons/hicolor").join(size).join("apps").join(format!("{name}.{ext}"))) {
+                    return Some(found);
+                }
+            }
+        }
+        for ext in ["svg", "png"] {
+            if let Some(found) = picture(&dir.join("pixmaps").join(format!("{name}.{ext}"))) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+/// The icon beside a program: `bin/webstorm.svg` beside `bin/webstorm.sh` or `webstorm64.exe`, as
+/// JetBrains ships; the picture of VS Code and its kin in their `resources`.
+fn beside(program: &Path, id: &str) -> Option<String> {
+    let program = std::fs::canonicalize(program).unwrap_or_else(|_| program.to_path_buf());
+    let dir = program.parent()?;
+    let stem = program.file_stem()?.to_str()?;
+    let stem = stem.strip_suffix("64").unwrap_or(stem);
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    for name in [stem, id] {
+        for ext in ["svg", "png"] {
+            candidates.push(dir.join(format!("{name}.{ext}")));
+        }
+    }
+    // VS Code, VSCodium, Cursor and Windsurf: Electron programs, their picture in `resources`.
+    for base in [dir.to_path_buf(), dir.join("..")] {
+        candidates.push(base.join("resources/app/resources/linux/code.png"));
+        candidates.push(base.join("resources/app/resources/win32/code_150x150.png"));
+    }
+    candidates.iter().find_map(|c| picture(c))
 }
 
 /// The command of an `Exec` line: its arguments split as the specification of desktop entries
@@ -353,7 +433,8 @@ pub fn program(path: &str) -> Result<Ide, String> {
     let found = crate::system::find_program(path).ok_or_else(|| format!("No program named {} was found. Choose the program of your IDE.", path.trim()))?;
     let name = found.file_stem().and_then(|s| s.to_str()).unwrap_or("IDE").to_string();
     let shown = found.display().to_string();
-    Ok(Ide { id: shown.clone(), name: name.clone(), short: name, command: vec![shown.clone(), FOLDER.into()], path: shown })
+    let icon = beside(&found, &name);
+    Ok(Ide { id: shown.clone(), name: name.clone(), short: name, command: vec![shown.clone(), FOLDER.into()], path: shown, icon })
 }
 
 /// Opens `folder` in the IDE whose command is `command`. The IDE runs on its own; Ramure waits for
@@ -445,6 +526,34 @@ mod tests {
         assert_eq!(found[0].short, "WebStorm");
         assert_eq!(found[0].command, [bin.display().to_string(), FOLDER.to_string()]);
         assert_eq!(found[0].path, bin.display().to_string());
+    }
+
+    #[test]
+    fn the_icon_of_an_ide_is_read_from_the_system() {
+        let s = Scratch::new("icons");
+        // Named by its .desktop file, found in the theme of icons.
+        let code = s.file("bin/code", "#!/bin/sh\n");
+        s.file("share/applications/code.desktop", &format!("[Desktop Entry]\nType=Application\nExec={} %F\nIcon=vscode\n", code.display()));
+        s.file("share/icons/hicolor/256x256/apps/vscode.png", "png");
+        // A path in the .desktop file.
+        let zed = s.file("bin/zed", "#!/bin/sh\n");
+        let zed_icon = s.file("opt/zed.svg", "<svg/>");
+        s.file("share/applications/dev.zed.Zed.desktop", &format!("[Desktop Entry]\nType=Application\nExec={} %U\nIcon={}\n", zed.display(), zed_icon.display()));
+        // No .desktop file: the picture beside the program, as JetBrains ships it, through the link
+        // that the PATH holds.
+        let launcher = s.file("opt/webstorm/bin/webstorm.sh", "#!/bin/sh\n");
+        s.file("opt/webstorm/bin/webstorm.svg", "<svg/>");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&launcher, s.0.join("bin/webstorm")).unwrap();
+        // Nothing to be found: no icon, Ramure's own stands for it.
+        s.file("bin/subl", "#!/bin/sh\n");
+        let found = find_all(&Places { data_dirs: vec![s.0.join("share")], path: vec![s.0.join("bin")], ..places(false) });
+        let icon = |id: &str| found.iter().find(|i| i.id == id).and_then(|i| i.icon.clone());
+        assert_eq!(icon("code").as_deref(), Some("data:image/png;base64,cG5n"));
+        assert_eq!(icon("zed").as_deref(), Some("data:image/svg+xml;base64,PHN2Zy8+"));
+        #[cfg(unix)]
+        assert_eq!(icon("webstorm").as_deref(), Some("data:image/svg+xml;base64,PHN2Zy8+"));
+        assert_eq!(icon("sublime"), None);
     }
 
     #[test]

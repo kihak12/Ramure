@@ -7,6 +7,8 @@ export type MenuItem =
   | {
       label: string;
       icon?: IconName;
+      /** A picture in place of the icon: the own icon of a program (guidelines, 7). */
+      image?: string;
       run: () => void;
       danger?: boolean;
       disabled?: boolean;
