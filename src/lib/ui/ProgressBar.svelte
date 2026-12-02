@@ -23,7 +23,8 @@
     inset: 0 auto 0 0;
     border-radius: var(--radius-pill);
     background: var(--fill);
-    animation: sweep var(--t-wait) var(--ease) infinite;
+    /* A continuous sweep is linear (guidelines, 8). */
+    animation: sweep var(--t-wait) linear infinite;
   }
   .tone-accent {
     --fill: var(--accent);
@@ -44,13 +45,5 @@
   .bar.known span {
     animation: none;
     transition: width var(--t-med) var(--ease);
-  }
-  @keyframes sweep {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(290%);
-    }
   }
 </style>

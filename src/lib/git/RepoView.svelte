@@ -177,7 +177,10 @@
     <StartPage {repo} />
   {:else}
     <Toolbar {repo} onpick={pick} />
-    <div class="progress" class:on={repo.locked} aria-hidden="true"><span></span></div>
+    <!-- The working bar (guidelines, 8): git works on an operation of this repository, or its
+         history loads; not what the user did not ask for, an automatic fetch or a history read
+         again on its own (9.13). -->
+    <div class="progress" class:on={(repo.busy !== '' && !repo.autoFetching) || (repo.loading && !repo.quietLoad)} aria-hidden="true"><span></span></div>
     <OperationBanner {repo} />
 
     <!-- data-repo-view: where the keyboard is given back inside this repository (guidelines, 9.14). -->
@@ -326,21 +329,16 @@
     position: absolute;
     inset: 0 auto 0 0;
     width: 35%;
-    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    background: var(--accent);
     opacity: 0;
-    transition: opacity var(--t-med) var(--ease);
+    /* It goes in --t-fast, still where it was: the sweep pauses rather than ending. */
+    transition: opacity var(--t-fast) var(--ease);
+    animation: sweep var(--t-wait) linear infinite paused;
   }
   .progress.on span {
     opacity: 1;
-    animation: sweep var(--t-wait) var(--ease) infinite;
-  }
-  @keyframes sweep {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(290%);
-    }
+    transition-duration: var(--t-med);
+    animation-play-state: running;
   }
   /* Sidebar, center and detail: three cards, separated by the window background. */
   .body {
