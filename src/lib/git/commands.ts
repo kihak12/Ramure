@@ -11,7 +11,7 @@ import { workspace } from './workspace.svelte';
 import { prefs, savePrefs } from './prefs.svelte';
 import { ides } from './ide.svelte';
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+const plural = (count: number, word: string) => `${count.toLocaleString('en-US')} ${word}${count === 1 ? '' : 's'}`;
 
 /** Why a command cannot run: the first reason that holds (guidelines, 9.1 and 9.12). */
 const why = (...reasons: [boolean, string][]) => reasons.find(([holds]) => holds)?.[1];

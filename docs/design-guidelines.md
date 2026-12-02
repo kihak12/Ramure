@@ -1027,6 +1027,13 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   current row in the tab order, so that every action has a way from the keyboard (11): that list
   is one stop for its rows, then one per button of its current row. The list scrolls and would
   cut the ring of such a button: it is drawn inside it.
+- **A long list.** A commit can change 50,000 files, and the changes hold as many. A list of
+  files draws only the rows in view, with some above and below, and the current row and the row
+  whose diff is open wherever they are: the keyboard and a diff that closes find them. Each row
+  keeps its place, 24 px under the one before, and the list keeps the height of all of them: its
+  scrollbar says how long it is, and a scroll shows the rows at once. The keyboard goes through
+  all the rows, Home and End to the ends of the whole list. A screen reader hears the place of a
+  row among all of them, "1,204 of 50,000", not among those drawn.
 - **List or tree.** The files of the changes, unstaged and staged, and those of a commit (9.27)
   show as a list, by default, or as a tree. One choice for all of them, kept for every
   repository: "List" and "Tree", a compact choice in segments (9.19), each with its icon, named
@@ -1041,15 +1048,17 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   whole, the count of its files, and in a commit the lines they change: "src · 8 files · +12 −3". A file row is that of the list, its name alone, its path in its tooltip. Each is
   24 px high; a level is indented by 20 px, the chevron and its gap (a derived value, not a gap
   of 4.1). A folder that holds one folder and no file is one row with it, "src/lib/git", its
-  name cut at its start as a folder is. Folders first, then files, each from A to Z, case
-  ignored.
+  name cut at its start as a folder is. Folders first, then files, each from A to Z, case and
+  accents ignored ("é" sorts with "e"), two names that differ only by them in the order of their
+  characters.
 - **The folds.** A folder folds and unfolds with a click on its row, Enter or the arrows. A
   folded folder stays folded across a refresh, a stage, a commit, and a turn through the list,
   as long as it stays in its list; one that leaves its list, and one that comes into it, open unfolded: what will be
   committed is never hidden by a fold made elsewhere. The lists of the changes keep their folds
   for the tab; the files of a commit open unfolded, and their folds go with the commit, however
-  many they are. Opening a diff unfolds the folders of its file; folded again, the folder takes
-  the selection of the file whose diff is open, which is never lost behind a fold.
+  many they are. Opening a diff unfolds the folders of its file, and so does giving the keyboard
+  back to a row from elsewhere, from the window of the conflict editor (9.26); folded again, the
+  folder takes the selection of the file whose diff is open, which is never lost behind a fold.
 - **The keyboard in a tree** is that of a list of files, with that of the branch list: ↑ and ↓
   go from row to row, folders included, Home and End to the ends, Page Up and Page Down by a
   page of rows, the current row staying in view (in a list too); → unfolds a folder, or goes to
@@ -1358,9 +1367,15 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   - the last command first, cut with an ellipsis down to 120 px, whole in its tooltip; a shorter
     one stays whole, at the left of its place;
   - then the parts of the right side, from its right end, each hidden whole rather than cut into a
-    fragment that says nothing: the timings of the last scroll, the timings of the graph, the
-    count of commits, the fetch text. While the history loads, "Loading…" takes the place of the
-    count and of the timings of the graph.
+    fragment that says nothing: the timings of the files of a commit, the timings of the last
+    scroll, the timings of the graph, the count of commits, the fetch text. While the history
+    loads, "Loading…" takes the place of the count and of all the timings.
+- **The timings of the files of a commit** come last, once the files of the selected commit are
+  shown: "files: git 54 ms · shown in 180 ms", the time of git, then the whole wait from the
+  request to git until the rows are drawn, its tooltip saying so, as the timings of the graph
+  do. The short pause before the request, which lets the arrows pass over commits without
+  running git for each, is not counted. They go when another
+  commit is selected, until its files are shown, and when the working changes are.
 - A command that only reads a diff to show it in the diff card (9.14), the diff of a file, of a
   file of a commit or of a stash, is not the last command of the status bar: opening a diff does
   nothing to the repository, and its command would hide the last one that did. The same holds
@@ -3335,10 +3350,12 @@ from the size and the weight of the subject, not from a grey.
 - Why the commit cannot be reworded comes last in this zone (9.25).
 
 **The files**, the last zone: one heading line, "Changed files · 14" at 12 px, `--fw-strong`,
-`--ink`, never cut, then the choice "List" / "Tree" (9.6), and at the right the totals of the commit, "+320" in `--ok` and "−41" in
+`--ink`, never cut, the count in the American format ("Changed files · 18,000"), then the choice "List" / "Tree" (9.6), and at the right the totals of the commit, "+320" in `--ok` and "−41" in
 `--bad`, tabular figures. For a merge, "(against the first parent)" goes on a line of its own
 under it, in `--muted` at 11.5 px. Then the list, its first row 6 px under the heading, each file
-with its counts of lines (9.6).
+with its counts of lines (9.6). Beyond 2,000 files, the lines are not counted, which would take
+git longer than the list itself: the rows and the heading show no counts of lines, and the
+heading keeps the count of files.
 
 - While git lists the files, the heading says "Listing changed files…" after the waiting ring
   (8), the words saying the wait beside it, and three ghost lines stand in their place: still,

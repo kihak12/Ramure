@@ -6,6 +6,7 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { tick } from 'svelte';
 import { focusBack } from '../ui/focus';
+import { bringRow } from './fileLists';
 import { toasts } from '../ui/toasts.svelte';
 import { EVENT, labelOf, urlOf, type EditorSnapshot, type Moved } from './conflictWindow';
 import type { Repo } from './repo.svelte';
@@ -86,10 +87,17 @@ export function operationEnded(repo: Repo) {
 async function backToRow(path: string | null) {
   await getCurrentWindow().setFocus();
   await tick();
-  const rows = [...document.querySelectorAll<HTMLElement>('[data-file-lists] ul.files button.open')];
-  // The row of the file, otherwise the first row of the changes, otherwise the graph (9.26).
+  // The lists of the tab shown: those of the other tabs are inert.
+  const lists = [...document.querySelectorAll<HTMLElement>('[data-file-lists] ul.files')].filter((l) => !l.closest('[inert], [hidden]'));
+  // The row of the file, otherwise the first row of the changes, otherwise the graph (9.26). A
+  // list draws only the rows in view: the row asked for is drawn first, wherever it is.
+  const list = (path !== null && lists.find((l) => bringRow(l, path))) || lists.find((l) => bringRow(l, null));
+  await tick();
   const graph = document.querySelector<HTMLElement>('[data-repo-view]:not([inert]) .center [role="listbox"]');
-  focusBack(rows.find((row) => row.title === path) ?? rows[0] ?? graph);
+  const row = list?.querySelector<HTMLElement>(':scope > li > button.open[tabindex="0"]');
+  // In view: the focus given while the window comes back to the front does not scroll to it.
+  row?.scrollIntoView({ block: 'nearest' });
+  focusBack(row ?? graph);
 }
 
 /** Listens to the windows of the editors, for the repositories of `repos`. Returns how to stop. */

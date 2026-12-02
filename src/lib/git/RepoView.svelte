@@ -3,6 +3,7 @@
   import CommitPanel from './CommitPanel.svelte';
   import ConflictEditor from './ConflictEditor.svelte';
   import DiffView from './DiffView.svelte';
+  import { rowAt } from './fileLists';
   import Graph from './Graph.svelte';
   import { SIDES, TERMINAL, fit, fitTerminal, layout, saveLayout } from './layout.svelte';
   import OperationBanner from './OperationBanner.svelte';
@@ -70,8 +71,7 @@
     const usable = (el: Element | null | undefined): el is HTMLElement =>
       el instanceof HTMLElement && el.isConnected && !el.closest('[inert], [hidden]');
     // The row resolved has left its list: the row in its place.
-    const rows = opener?.list ? [...opener.list.querySelectorAll<HTMLElement>('button.open')] : [];
-    const instead = opener && opener.at >= 0 ? rows[Math.min(opener.at, rows.length - 1)] : undefined;
+    const instead = opener ? rowAt(opener.list, opener.at) : null;
     const target = [
       opener?.element,
       instead,

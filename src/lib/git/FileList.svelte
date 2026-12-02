@@ -3,8 +3,8 @@
   import { SvelteSet } from 'svelte/reactivity';
   import Icon, { type IconName } from '../ui/Icon.svelte';
   import { focusBack } from '../ui/focus';
-  import { besideList } from './fileLists';
-  import { above, listRows, rowKey, treeRows, type TreeRow } from './fileTree';
+  import { BRING_ROW, besideList, scroller, type BringRow } from './fileLists';
+  import { above, drawnPlaces, listRows, rowKey, treeRows, type TreeRow } from './fileTree';
   import type { ChangeKind, FileChange } from './types';
 
   interface Action {
@@ -122,30 +122,99 @@
   // The list is one stop of the tab order: the arrows go through its rows (guidelines, 9.6).
   let listEl = $state<HTMLUListElement>();
   let current = $state<string | null>(null);
-  const focusable = $derived.by(() => {
-    const keys = rows.map(rowKey);
-    if (current && keys.includes(current)) return current;
-    const shown = rows.find(isActive);
-    return shown ? rowKey(shown) : (keys[0] ?? null);
+  /** Where each row is, by its key. */
+  const places = $derived(new Map(rows.map((row, at) => [rowKey(row), at])));
+  /** The row whose diff is open, or the folder folded over it. */
+  const activeAt = $derived(rows.findIndex(isActive));
+  /** The row the list gives the keyboard to: the current one, else the one whose diff is open,
+   *  else the first. */
+  const focusAt = $derived.by(() => {
+    const at = current === null ? undefined : places.get(current);
+    if (at !== undefined) return at;
+    return activeAt >= 0 ? activeAt : rows.length ? 0 : -1;
+  });
+  const focusable = $derived(focusAt >= 0 ? rowKey(rows[focusAt]) : null);
+
+  // --- The rows drawn: those in view, the current one and the one whose diff is open ----------
+  // A commit can change 50,000 files: drawing a row for each would take minutes and hold the
+  // window (#353). Each row is 24 px high (9.6), at its place in a list as high as all of them.
+
+  /** Rows drawn above and below the view, so that a scroll finds them ready. */
+  const MARGIN = 20;
+  /** The height of a row, measured: 24 px, more if the text is larger. */
+  let rowHeight = $state(24);
+  /** The rows in view, from `first` to before `last`, margins included. */
+  let view = $state({ first: 0, last: 2 * MARGIN });
+  /** The area that scrolls the list; none when the page does. */
+  let area: HTMLElement | null = null;
+
+  /** Reads which rows are in view, in the area that scrolls the list. */
+  function measure() {
+    if (!listEl) return;
+    const height = listEl.querySelector('li')?.getBoundingClientRect().height;
+    if (height && height !== rowHeight) rowHeight = height;
+    const top = listEl.getBoundingClientRect().top;
+    const box = area?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+    const first = Math.max(0, Math.floor((box.top - top) / rowHeight) - MARGIN);
+    const last = Math.max(first, Math.ceil((box.bottom - top) / rowHeight) + MARGIN);
+    if (first !== view.first || last !== view.last) view = { first, last };
+  }
+
+  // The view follows the scroll of the area, its size, and what moves the list in it.
+  $effect(() => {
+    const list = listEl;
+    if (!list) return;
+    area = scroller(list);
+    const scrolled: EventTarget = area ?? window;
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(list);
+    if (area) {
+      observer.observe(area);
+      for (const child of area.children) observer.observe(child);
+    }
+    scrolled.addEventListener('scroll', measure, { passive: true });
+    window.addEventListener('resize', measure);
+    list.addEventListener(BRING_ROW, bring);
+    return () => {
+      observer.disconnect();
+      scrolled.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
+      list.removeEventListener(BRING_ROW, bring);
+    };
   });
 
+  /** A row asked for from outside (./fileLists.ts, `bringRow`) becomes the current one, its
+   *  folders unfolded: it is drawn wherever it is. */
+  function bring(event: Event) {
+    const { detail } = event as BringRow;
+    const path = detail.path;
+    // Another list's file: its folds stay as they are.
+    if (path !== null && !files.some((f) => f.path === path)) return;
+    if (path !== null && tree) for (const folder of above(path, folds)) folds.delete(folder);
+    const key = path === null ? (rows[0] ? rowKey(rows[0]) : null) : `f:${path}`;
+    if (key === null || !places.has(key)) return;
+    current = key;
+    detail.found = true;
+  }
+
+  /** The rows drawn, in order: those in view, and the current row and the row whose diff is open
+   *  wherever they are, so that the keyboard and a diff closed find them. */
+  const drawn = $derived(drawnPlaces(view.first, view.last, rows.length, [focusAt, activeAt]).map((at) => ({ row: rows[at], at })));
+
   /** A key moves the current row: its ring shows, even after a click, which WebKit would not do. */
-  function focusRow(index: number) {
-    const buttons = listEl?.querySelectorAll<HTMLElement>('button.open');
+  async function focusRow(index: number) {
     const at = Math.max(0, Math.min(rows.length - 1, index));
-    const button = buttons?.[at];
-    if (!button || !rows[at]) return;
+    if (!rows[at]) return;
+    // The current row is drawn wherever it is: it comes before it takes the focus.
     current = rowKey(rows[at]);
+    await tick();
     // With its ring after a key, without it after a click (11).
-    focusBack(button);
+    focusBack(listEl?.querySelector<HTMLElement>(`li[data-at="${at}"] > button.open`));
   }
 
   /** The rows a page holds: Page Up and Page Down go by it, the current row in view (9.6). */
   function page() {
-    const height = listEl?.querySelector<HTMLElement>('button.open')?.offsetHeight || 24;
-    let box: HTMLElement | null = listEl?.parentElement ?? null;
-    while (box && box.scrollHeight <= box.clientHeight) box = box.parentElement;
-    return Math.max(1, Math.floor((box?.clientHeight ?? window.innerHeight) / height) - 1);
+    return Math.max(1, Math.floor((area?.clientHeight ?? window.innerHeight) / rowHeight) - 1);
   }
 
   /**
@@ -233,11 +302,20 @@
   }
 </script>
 
-<ul class="files" class:tree data-order={order} bind:this={listEl}>
-  {#each rows as row, at (rowKey(row))}
+<!-- `data-count` and `data-at`: the place of a row among all of them, drawn or not (./fileLists.ts). -->
+<ul class="files" class:tree data-order={order} data-count={rows.length} bind:this={listEl} style:height="{rows.length * rowHeight}px">
+  {#each drawn as { row, at } (rowKey(row))}
     {@const key = rowKey(row)}
     {#if row.kind === 'folder'}
-      <li class="folder" class:active={holdsActive(row)} style:--depth={row.depth}>
+      <li
+        class="folder"
+        class:active={holdsActive(row)}
+        data-at={at}
+        aria-posinset={at + 1}
+        aria-setsize={rows.length}
+        style:--depth={row.depth}
+        style:top="{at * rowHeight}px"
+      >
         <!-- A folder: a click, Enter or Space folds or unfolds it (guidelines, 9.6). -->
         <button
           class="open"
@@ -270,14 +348,21 @@
             title={action.key ? `${what} (${action.key})` : what}
             aria-label="{action.label}: {row.path}"
             {disabled}
-            onclick={() => void runKey(action, row, rows.indexOf(row))}><Icon name={action.icon} size={14} /></button
+            onclick={() => void runKey(action, row, at)}><Icon name={action.icon} size={14} /></button
           >
         {/each}
       </li>
     {:else}
       {@const file = row.file}
       {@const parts = tree ? { dir: '', name: row.name } : split(file.path)}
-      <li class:active={file.path === active} style:--depth={row.depth}>
+      <li
+        class:active={file.path === active}
+        data-at={at}
+        aria-posinset={at + 1}
+        aria-setsize={rows.length}
+        style:--depth={row.depth}
+        style:top="{at * rowHeight}px"
+      >
         <button
           class="open"
           type="button"
@@ -312,7 +397,7 @@
             title={action.unavailable?.(file) ?? (action.key ? `${action.label} (${action.key})` : action.label)}
             aria-label="{action.label}: {file.path}"
             disabled={disabled || !!action.unavailable?.(file)}
-            onclick={() => void runKey(action, row, rows.indexOf(row))}><Icon name={action.icon} size={14} /></button
+            onclick={() => void runKey(action, row, at)}><Icon name={action.icon} size={14} /></button
           >
         {/each}
       </li>
@@ -321,13 +406,18 @@
 </ul>
 
 <style>
+  /* Only the rows in view are drawn, each at its place: the list is as high as all of them. */
   .files {
+    position: relative;
     list-style: none;
     margin: 0;
     padding: 0;
     width: 100%;
   }
   li {
+    position: absolute;
+    left: 0;
+    right: 0;
     display: flex;
     align-items: center;
     border-radius: var(--radius);
