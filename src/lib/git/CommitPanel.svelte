@@ -254,6 +254,12 @@
         <p class="muted">This commit changes no files.</p>
       {/if}
     {:else}
+      <!-- While git lists the files: the waiting ring before the heading, and three still ghost
+           lines in their place (guidelines, 8 and 9.27). -->
+      <div class="files-head">
+        <span class="spinner" aria-hidden="true"></span>
+        <span class="heading">Listing changed files…</span>
+      </div>
       <div class="skeleton" role="img" aria-label="Loading files">
         <span></span><span></span><span></span>
       </div>
@@ -515,28 +521,25 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  /* Ghost lines while git lists the files. */
+  /* Ghost lines while git lists the files: still, the waiting ring of the heading tells the wait
+     (guidelines, 8 and 9.27). */
   .skeleton {
     display: grid;
     gap: 8px;
     width: 100%;
   }
+  /* Square corners: a ghost line cannot be clicked (guidelines, 1). */
   .skeleton span {
     height: 14px;
-    border-radius: var(--radius-xs);
-    background: linear-gradient(90deg, var(--hover) 25%, var(--line-soft) 50%, var(--hover) 75%);
-    background-size: 200% 100%;
-    animation: shimmer var(--t-wait) linear infinite;
+    background: var(--hover);
+  }
+  .files-head .spinner {
+    align-self: center;
   }
   .skeleton span:nth-child(2) {
     width: 70%;
   }
   .skeleton span:nth-child(3) {
     width: 85%;
-  }
-  @keyframes shimmer {
-    to {
-      background-position: -200% 0;
-    }
   }
 </style>

@@ -118,7 +118,7 @@ component that hard-codes one.
 | `--ink` | Body text. | `#141820` | `#eceff4` |
 | `--muted` | Secondary text: captions, metadata, labels. | `#4d5463` | `#a4abb8` |
 | `--faint` | Hint in an empty field, disabled element, decorative marker. | `#7b8290` | `#707886` |
-| `--hover` | Background of a hovered element, on a card or on what floats. | `#e0ebfd` | `#1f2d42` |
+| `--hover` | Background of a hovered element, on a card or on what floats; the ghost lines of the files of a commit being listed (9.27). | `#e0ebfd` | `#1f2d42` |
 | `--hover-side` | Background of a hovered element on the window background: rail, toolbar, tabs, status bar. | `#ccdaf0` | `#13213a` |
 | `--sel` | Background of a selected element. | `#b9d7ff` | `#14396a` |
 | `--accent` | Main action, focus, active element, link. | `#126bed` | `#64a5ff` |
@@ -610,7 +610,7 @@ The waiting ring is 12 px, in `--accent` or in the color of the text around it, 
 where the user asked for the operation: on the tab of the repository, on the label or the row of
 the branch being switched to, in the status bar, on the row and the tab of a host being connected
 to, on the row of a tunnel that starts (9.15), on the row of a file of a server downloaded to be
-opened (9.24). It is the shared class `.spinner` of
+opened (9.24), before the heading of the files of a commit while git lists them (9.27). It is the shared class `.spinner` of
 `src/app.css`, whose `--spinner` property gives it another color. Words always say the state
 beside it, so the ring itself is hidden from screen readers. Two exceptions, where the ring
 stands alone and carries the name of the state: on the tab of a host being connected to, in the
@@ -3163,8 +3163,11 @@ from the size and the weight of the subject, not from a grey.
 under it, in `--muted` at 11.5 px. Then the list, its first row 6 px under the heading, each file
 with its counts of lines (9.6).
 
-- While git lists the files, three ghost lines stand in their place. The description comes with
-  the files, so the message zone shows then. A failure says so in `--bad` in place of the files,
+- While git lists the files, the heading says "Listing changed files…" after the waiting ring
+  (8), the words saying the wait beside it, and three ghost lines stand in their place: still,
+  bars in `--hover` with square corners, which cannot be clicked, with no gradient and no
+  shimmer. The line changes when the files come, its words and its place with it. The description comes with the files, so the message zone shows
+  then. A failure says so in `--bad` in place of the files,
   and a commit that changes no file says "This commit changes no files."
 
 **Between the zones**, a `--line` line the whole width of the card, its scrollbar apart, 16 px
