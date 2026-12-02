@@ -24,7 +24,10 @@ interface Folder<F> {
   files: F[];
 }
 
-const byName = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0);
+// One collator for every comparison: `localeCompare` with options builds one at each call, which
+// takes a second to sort the 50,000 files of a large commit.
+const collator = new Intl.Collator('en', { sensitivity: 'base' });
+const byName = (a: string, b: string) => collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 /** The folders of `files`, nested, before the chains are merged. */
@@ -77,8 +80,10 @@ export function treeRows<F extends { path: string }>(files: F[], folded: Readonl
       walk(child, depth + 1, shown && open);
     }
     if (!shown) return;
-    for (const file of [...folder.files].sort((a, b) => byName(baseName(a.path), baseName(b.path)))) {
-      rows.push({ kind: 'file', file, name: baseName(file.path), depth });
+    // Each name is cut out of its path once, not at each comparison of the sort.
+    const named = folder.files.map((file) => ({ file, name: baseName(file.path) }));
+    for (const { file, name } of named.sort((a, b) => byName(a.name, b.name))) {
+      rows.push({ kind: 'file', file, name, depth });
     }
   };
   walk(nest(files), 0, true);
@@ -95,3 +100,16 @@ export const rowKey = <F extends { path: string }>(row: TreeRow<F>) => (row.kind
 
 /** The folders above a file, which a diff opened on it unfolds. */
 export const above = (path: string, folded: Iterable<string>) => [...folded].filter((folder) => path.startsWith(`${folder}/`));
+
+/**
+ * The places of the rows a list draws, in order: those from `first` to before `last` that exist
+ * among its `count` rows, and the `kept` ones wherever they are, -1 meaning none. A commit can
+ * change 50,000 files: only the rows in view are drawn, with the current row and the row whose
+ * diff is open, which the keyboard needs (#353).
+ */
+export function drawnPlaces(first: number, last: number, count: number, kept: number[]): number[] {
+  const places = new Set<number>();
+  for (let at = Math.max(0, first); at < Math.min(last, count); at++) places.add(at);
+  for (const at of kept) if (at >= 0 && at < count) places.add(at);
+  return [...places].sort((a, b) => a - b);
+}

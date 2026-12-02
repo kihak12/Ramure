@@ -63,9 +63,9 @@
           {#if conflicts === 1 && place === 'window'}
             1 file in conflict: resolve it, then continue.
           {:else if conflicts && place === 'window'}
-            {conflicts} files in conflict: pick one in the list, then continue.
+            {conflicts.toLocaleString('en-US')} files in conflict: pick one in the list, then continue.
           {:else if conflicts}
-            {conflicts} file{conflicts === 1 ? '' : 's'} in conflict: resolve {conflicts === 1 ? 'it' : 'them'} in the changes panel, then continue.
+            {conflicts.toLocaleString('en-US')} file{conflicts === 1 ? '' : 's'} in conflict: resolve {conflicts === 1 ? 'it' : 'them'} in the changes panel, then continue.
           {:else}
             All conflicts are resolved: you can continue.
           {/if}

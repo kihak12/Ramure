@@ -7,7 +7,7 @@ import { SvelteSet } from 'svelte/reactivity';
 import type { EditorSnapshot } from './conflictWindow';
 import { openInWindow, operationEnded } from './editorWindow.svelte';
 import { focusBack, focusSoon, usable as visibleOne } from '../ui/focus';
-import { besideList } from './fileLists';
+import { besideList, placeOf, rowAt } from './fileLists';
 import { focusWithRing } from '../ui/focus';
 import { toasts } from '../ui/toasts.svelte';
 import { announcer } from '../ui/announce.svelte';
@@ -87,9 +87,6 @@ export interface RewordCheck {
 /** What opened a diff: the row, its list and its place in it, and the view of the repository. */
 type Opener = { element: HTMLElement; list: HTMLElement | null; at: number; view: Element | null; panel: Element | null };
 
-/** The rows of a list of files, in order: where a row that left it is replaced. */
-const rowsOf = (list: HTMLElement | null) => (list?.matches('ul.files') ? [...list.querySelectorAll<HTMLElement>('button.open')] : []);
-
 export class Repo {
   // `$state.raw`: 50,000 rows must not be wrapped in reactive proxies.
   result = $state.raw<LogResult | null>(null);
@@ -121,6 +118,9 @@ export class Repo {
   #travelToast = 0;
   /** Smoothness of the last scroll of the graph, measured by the graph. */
   frames = $state<{ avg: number; worst: number } | null>(null);
+  /** The timings of the files of the selected commit: git, then the whole wait until they are
+   *  shown (guidelines, 9.13). */
+  detailPerf = $state<{ git: number; shown: number } | null>(null);
 
   message = $state('');
   amend = $state(false);
@@ -230,10 +230,15 @@ export class Repo {
    * `readsDiff`: the command only reads a diff to show it, which the status bar does not name.
    */
   async git<T>(command: string, args: Record<string, unknown> = {}, readsDiff = false): Promise<T> {
+    return (await this.#call<T>(command, args, readsDiff)).data;
+  }
+
+  /** `git`, with the commands it ran: their time is that of git. */
+  async #call<T>(command: string, args: Record<string, unknown> = {}, readsDiff = false): Promise<Done<T>> {
     try {
       const reply = await invoke<Done<T>>(command, { repo: this.result?.repo, ...args });
       this.record(reply.commands, readsDiff);
-      return reply.data;
+      return reply;
     } catch (e) {
       if (e && typeof e === 'object' && 'message' in e) {
         const failed = e as { message: string; commands?: CommandLog[] };
@@ -466,7 +471,7 @@ export class Repo {
     }
     const focused = typeof document === 'undefined' ? null : document.activeElement;
     const list = focused instanceof HTMLElement ? focused.closest<HTMLElement>('ul.files') : null;
-    const at = list ? [...list.querySelectorAll('button.open')].indexOf(focused as HTMLElement) : -1;
+    const at = list ? placeOf(focused) : -1;
     this.conflictOpener = focused instanceof HTMLElement && focused !== document.body ? { element: focused, list, at } : null;
     this.closeDiff();
     this.conflictFile = file;
@@ -992,7 +997,7 @@ export class Repo {
       this.#opener = {
         element: focused,
         list,
-        at: rowsOf(list).indexOf(focused),
+        at: placeOf(focused),
         view: focused.closest('[data-repo-view]'),
         panel: focused.closest('[data-file-lists]'),
       };
@@ -1051,8 +1056,7 @@ export class Repo {
       el instanceof HTMLElement && el.isConnected && el !== document.body && !el.closest('[inert], [hidden]');
     // The row gone with its file: the row that takes its place in the list; the list left empty,
     // the next list of the changes, as for a key in the list (9.6).
-    const rows = rowsOf(opener.list);
-    const instead = opener.at >= 0 ? rows[Math.min(opener.at, rows.length - 1)] : undefined;
+    const instead = rowAt(opener.list, opener.at);
     const emptied = opener.list && !opener.list.isConnected && opener.panel ? besideList(opener.panel, Number(opener.list.dataset.order ?? 0)) : null;
     const target = [opener.element, instead, opener.list?.querySelector('[tabindex="0"]'), emptied, view?.querySelector('.center [role="listbox"]')].find(usable);
     // Nothing found where it was: the graph, which is always there (11).
@@ -1127,19 +1131,29 @@ export class Repo {
     this.detail = null;
     this.detailFor = '';
     this.detailError = '';
+    this.detailPerf = null;
     const commit = this.current;
     if (!commit || commit.wip || !this.result) return;
     const key = this.currentKey;
     this.#detailTimer = window.setTimeout(async () => {
       try {
-        const data = await this.git<CommitDetail>('git_commit_detail', {
+        const start = performance.now();
+        const reply = await this.#call<CommitDetail>('git_commit_detail', {
           sha: commit.sha,
           parent: commit.parents[0] ?? null,
         });
-        if (key === this.currentKey) {
-          this.detail = data;
-          this.detailFor = key;
-        }
+        // Another commit was selected meanwhile: its files are the ones to show.
+        if (key !== this.currentKey) return;
+        this.detail = reply.data;
+        this.detailFor = key;
+        const git = reply.commands.reduce((sum, c) => sum + c.ms, 0);
+        await tick();
+        // Two frames later, the files are really on screen.
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            if (key === this.currentKey) this.detailPerf = { git, shown: performance.now() - start };
+          }),
+        );
       } catch (e) {
         if (key === this.currentKey) this.detailError = errorText(e);
       }

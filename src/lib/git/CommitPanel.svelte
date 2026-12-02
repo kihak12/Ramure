@@ -155,13 +155,13 @@
             <!-- What saving does: it describes the field and the main button (guidelines, 9.25). -->
             <div class="notes" id="reword-notes">
             {#if check.head && staged}
-              <p class="note">The {staged === 1 ? 'staged file is' : `${staged} staged files are`} not part of this commit.</p>
+              <p class="note">The {staged === 1 ? 'staged file is' : `${numFmt.format(staged)} staged files are`} not part of this commit.</p>
             {/if}
             {#if !check.head && check.replayed}
               <p class="note">
                 {check.replayed === 1
                   ? 'The commit after this one is replayed and gets a new SHA.'
-                  : `The ${check.replayed} commits after this one are replayed and get new SHAs.`} The position of
+                  : `The ${numFmt.format(check.replayed)} commits after this one are replayed and get new SHAs.`} The position of
                 <span class="mono">{repo.branch}</span> is saved in <span class="mono">refs/ramure/backup</span>.
               </p>
             {/if}
@@ -221,7 +221,7 @@
       <p class="err" role="alert">{repo.detailError}</p>
     {:else if detail}
       <div class="files-head">
-        <span class="heading">Changed files · {detail.files.length}</span>
+        <span class="heading">Changed files · {numFmt.format(detail.files.length)}</span>
         <!-- Lists or trees, for every list of changed files (guidelines, 9.6 and 9.27). -->
         <ChangesView />
         {#if commit.parents.length > 1}<span class="against">(against the first parent)</span>{/if}

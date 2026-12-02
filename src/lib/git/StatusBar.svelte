@@ -105,6 +105,11 @@
           scrolling <b>{repo.frames.avg.toFixed(1)} ms</b>/frame, worst {repo.frames.worst.toFixed(0)} ms
         </span>
       {/if}
+      {#if repo.detailPerf}
+        <span title="Time of git to list the files of the selected commit, then total time until they are shown">
+          files: git {ms(repo.detailPerf.git)} · shown in <b>{ms(repo.detailPerf.shown)}</b>
+        </span>
+      {/if}
     {/if}
   </div>
 

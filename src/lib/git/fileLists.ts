@@ -1,5 +1,32 @@
 // The lists of files of the changes panel, in conflict, unstaged and staged, are numbered in the
 // order of the screen (`data-order` on each `ul.files`, inside the `[data-file-lists]` panel).
+// A list draws only the rows in view, with the current row and the row whose diff is open
+// (`FileList.svelte`): `data-count` on the list says how many rows it has, `data-at` on each row
+// its place among them.
+
+/** The area that scrolls a list: its nearest parent that scrolls, or none when the page does. */
+export function scroller(list: Element): HTMLElement | null {
+  for (let at = list.parentElement; at; at = at.parentElement) {
+    const overflow = getComputedStyle(at).overflowY;
+    if (overflow === 'auto' || overflow === 'scroll') return at;
+  }
+  return null;
+}
+
+/** The place of the row of `element` among all the rows of its list, drawn or not; -1 outside one. */
+export function placeOf(element: Element | null | undefined): number {
+  const row = element?.closest<HTMLElement>('ul.files > li[data-at]');
+  return row ? Number(row.dataset.at) : -1;
+}
+
+/** The button of the row at `at` in a list of files, the last row when the list has fewer: the
+ *  row that took the place of one that left. Null when that row is not drawn. */
+export function rowAt(list: Element | null | undefined, at: number): HTMLElement | null {
+  if (!(list instanceof HTMLElement) || !list.matches('ul.files') || at < 0) return null;
+  const count = Number(list.dataset.count ?? 0);
+  if (!count) return null;
+  return list.querySelector<HTMLElement>(`:scope > li[data-at="${Math.min(at, count - 1)}"] > button.open`);
+}
 
 /**
  * Where the keyboard goes when a list of files is left empty (guidelines, 9.6): the current row of
@@ -14,4 +41,19 @@ export function besideList(scope: Element | null | undefined, order: number): HT
   const previous = lists.filter((list) => at(list) < order).sort((a, b) => at(b) - at(a))[0];
   const list = next ?? previous;
   return list?.querySelector<HTMLElement>('button.open[tabindex="0"]') ?? scope.querySelector<HTMLElement>('textarea');
+}
+
+/** The event `bringRow` sends to a list: `FileList.svelte` answers it. */
+export const BRING_ROW = 'ramure-bring-row';
+export type BringRow = CustomEvent<{ path: string | null; found: boolean }>;
+
+/**
+ * Makes the row of the file at `path`, or the first row when `path` is null, the current row of
+ * `list`, unfolding its folders: drawn wherever it is, it is the row with `tabindex="0"` once the
+ * list is drawn again (after a `tick`). False when the list has no such file.
+ */
+export function bringRow(list: Element, path: string | null): boolean {
+  const ask: BringRow = new CustomEvent(BRING_ROW, { detail: { path, found: false } });
+  list.dispatchEvent(ask);
+  return ask.detail.found;
 }

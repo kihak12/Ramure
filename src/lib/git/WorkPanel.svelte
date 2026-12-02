@@ -127,7 +127,7 @@
   {#if conflicts.length}
     <section class="conflicts" transition:slide={{ duration: motion.med }}>
       <header>
-        <span class="label bad"><Icon name="warning" size={14} /> In conflict · {conflicts.length}</span>
+        <span class="label bad"><Icon name="warning" size={14} /> In conflict · {conflicts.length.toLocaleString('en-US')}</span>
       </header>
       <div class="list">
         <FileList
@@ -149,7 +149,7 @@
 
   <section>
     <header data-fit>
-      <span class="label">Unstaged · {unstaged.length}</span>
+      <span class="label">Unstaged · {unstaged.length.toLocaleString('en-US')}</span>
       <!-- Lists or trees, for every list of changed files (guidelines, 9.6). -->
       <span class="view"><ChangesView /></span>
       <button class="btn small" type="button" disabled={busy || !unstaged.length} onclick={() => void repo.stage(unstaged)}>
@@ -195,7 +195,7 @@
 
   <section>
     <header>
-      <span class="label">Staged · {status.staged.length}</span>
+      <span class="label">Staged · {status.staged.length.toLocaleString('en-US')}</span>
       <button class="btn small" type="button" disabled={busy || !status.staged.length} onclick={() => void repo.unstage(status.staged)}>
         Unstage all
       </button>
@@ -277,7 +277,7 @@
         {#if repo.amend}
           Amend last commit
         {:else if status.staged.length}
-          Commit {status.staged.length} file{plural(status.staged.length)}
+          Commit {files(status.staged.length)}
         {:else}
           Commit
         {/if}

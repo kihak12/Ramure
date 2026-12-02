@@ -2,7 +2,7 @@
 // `npm test`: Node reads the TypeScript file as it is.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { above, listRows, rowKey, treeRows } from '../src/lib/git/fileTree.ts';
+import { above, drawnPlaces, listRows, rowKey, treeRows } from '../src/lib/git/fileTree.ts';
 
 const files = (...paths) => paths.map((path) => ({ path }));
 const shape = (rows) => rows.map((r) => `${'  '.repeat(r.depth)}${r.kind === 'folder' ? `${r.open ? 'v' : '>'} ${r.name}/ (${r.files.length})` : r.name}`);
@@ -54,4 +54,37 @@ test('a folder and a file never share a key', () => {
 
 test('the folders above a file, which a diff unfolds', () => {
   assert.deepEqual(above('src/lib/git/a.ts', ['src/lib', 'src/lib/git', 'src/lib/ui', 'src/li']).sort(), ['src/lib', 'src/lib/git']);
+});
+
+test('a long list draws the rows in view, and the current row and the open one wherever they are', () => {
+  // In view, rows 100 to 159 of 50,000; the current row far below, the open one above.
+  const drawn = drawnPlaces(100, 160, 50_000, [42_000, 7]);
+  assert.equal(drawn.length, 62);
+  assert.deepEqual(drawn.slice(0, 3), [7, 100, 101]);
+  assert.deepEqual(drawn.slice(-2), [159, 42_000]);
+  // A kept row in view is drawn once; -1 is none.
+  assert.deepEqual(drawnPlaces(0, 3, 10, [1, -1]), [0, 1, 2]);
+});
+
+test('the rows drawn never pass the ends of the list', () => {
+  assert.deepEqual(drawnPlaces(-20, 40, 3, []), [0, 1, 2]);
+  assert.deepEqual(drawnPlaces(0, 40, 0, [0]), []);
+  // A view below the last row, the list having shrunk: the kept rows only.
+  assert.deepEqual(drawnPlaces(80, 120, 50, [49, 60]), [49]);
+});
+
+test('a tree of 50,000 files is built in well under a second', () => {
+  const many = [];
+  for (let i = 0; i < 50_000; i++) many.push({ path: `pkg${i % 20}/mod${Math.floor(i / 20) % 30}/part${Math.floor(i / 600) % 10}/file${i}.txt` });
+  const start = performance.now();
+  const { rows } = treeRows(many, new Set());
+  const took = performance.now() - start;
+  assert.equal(rows.filter((r) => r.kind === 'file').length, 50_000);
+  // 140 ms here; a collator built at each comparison took a second (#353).
+  assert.ok(took < 600, `${Math.round(took)} ms`);
+});
+
+test('case and accents are ignored, then the characters decide', () => {
+  const { rows } = treeRows(files('f.txt', 'é.txt', 'e.txt', 'E.txt'), new Set());
+  assert.deepEqual(shape(rows), ['E.txt', 'e.txt', 'é.txt', 'f.txt']);
 });

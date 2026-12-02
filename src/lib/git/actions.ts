@@ -29,7 +29,7 @@ async function stashFirst(repo: Repo, name: string, remote: boolean, label = nam
     return true;
   }
   if (!blockers.length) return true;
-  const what = blockers.length === 1 ? blockers[0] : `${blockers.length} files`;
+  const what = blockers.length === 1 ? blockers[0] : `${blockers.length.toLocaleString('en-US')} files`;
   const sure = await dialogs.confirm({
     title: `Switch to ${label}?`,
     body:

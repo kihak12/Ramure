@@ -254,7 +254,7 @@
   {/if}
   <div class="body">
     <section class="list" aria-label="Files in conflict" data-conflict-files>
-      <header><span class="label">In conflict{loaded ? ` · ${repo.conflicts.length}` : ''}</span></header>
+      <header><span class="label">In conflict{loaded ? ` · ${repo.conflicts.length.toLocaleString('en-US')}` : ''}</span></header>
       <div class="rows">
         <FileList files={repo.conflicts} active={repo.conflictFile?.path ?? null} disabled={repo.locked} onopen={(file) => void openFile(file, null)} />
       </div>
