@@ -367,7 +367,9 @@ not change them: they hold for the four, which `npm run check` checks.
 - Both fonts are embedded in the application. No font is loaded from the network.
 - **The code font** is for what gets copied or typed in a terminal: SHAs, git commands, file
   content (diff, conflict editor), the terminal, the name of the current branch in the toolbar.
-  The detail of a notification is in it too, whatever it says (9.11).
+  The detail of a notification is in it too, whatever it says (9.11), and the path of a program
+  under its setting, at 11.5 px in `--muted` (9.18, "IDE"), cut at its start, as a folder is
+  (9.6), so that the name of the program stays.
 - In a list of files, the path is in the interface font: the folder in `--muted`, the file name
   in `--ink`. In a tree, the folder is a row of its own, in `--muted` too (9.6).
 - DM Mono stops at weight 500. Emphasized code text is rendered at 500; the browser does not
@@ -547,7 +549,8 @@ The interface has four levels. Each is recognized by its background.
   down also for the commits a branch has to push and to pull, in its chips (9.6), where "Push"
   and "Pull", whose drawing carries a bar, are the actions, the three lines for the changed files
   as a list, and the line over two lines set in from it for them as a tree (9.6),
-  the frame with an arrow that leaves it toward the top right for a window of its own. An icon that stands for a git
+  the frame with an arrow that leaves it toward the top right for a window of its own, the angle
+  brackets `</>` for the code of a repository opened in an IDE (9.2). An icon that stands for a git
   command (pull, push, stash) is never borrowed for something else.
 - A button made of an icon alone has a tooltip and an accessible name (`aria-label`). One
   repeated on each row of a list names its row in its accessible name, the tooltip saying the
@@ -762,6 +765,33 @@ its own buttons.
   left edge of the cards; the branch in the code font. Each has a fixed width, 140 px and
   200 px, so that the actions keep their place whatever the names. The two widths only yield to
   a narrow window, down to 70 px. The full name is always in a tooltip.
+- **The IDE.** At the start of the group on the right, before "Terminal", an action opens the
+  folder of the repository in an IDE found on the computer (9.18, "IDE"). Its icon is the angle
+  brackets, "code"; its label, the short name of the IDE that a click opens ("WebStorm",
+  "VS Code"), 84 px wide at most and cut with an ellipsis, so that a longer name does not move the
+  actions after it; its accessible name, "Open in VS Code", a verb with its label in it. The
+  tooltip, the menu, the palette and a notification name the IDE in full: "Open this repository
+  in Visual Studio Code (Ctrl + Shift + O)". A click opens the IDE used last, else the first one
+  shown.
+  - From two IDEs shown, a part of 24 px is joined to its right: a 14 px chevron turned down, as
+    on any button that opens a menu (9.1), in `--muted`, named "Choose the IDE" for a screen
+    reader, its tooltip "Open this repository in another IDE", which keeps quiet while its menu
+    is open (9.9). It opens the menu of the IDEs shown, "Open in Visual Studio Code", "Open in
+    WebStorm", each with the angle brackets, in the order of the settings, which never changes
+    with use; the one a click opens shows its shortcut. The two parts take the hover, the press
+    and the ring of the keyboard each on its own; the chevron keeps its hover while its menu is
+    open.
+  - The action is there as soon as a repository is open, while git works too and while a
+    conflict is open: an IDE changes nothing in git, and a conflict may be resolved there. With
+    no IDE shown, it is not there: the palette still has them.
+  - The palette has one command per IDE found or added, shown in the toolbar or not, "Open in
+    WebStorm", and "Open in the IDE" (Ctrl + Shift + O), which opens the one a click opens, or,
+    with none shown, the one used last, else the first; with no IDE at all, "Open in an IDE" is
+    disabled, "no IDE found".
+  - Opening says nothing more: the window of the IDE is the answer. A failure is an error
+    notification (9.11): "Could not open WebStorm", then the reason and what to do, which depends
+    on it: a program that cannot be started, "Look again for the IDEs in the “Git” section of the
+    settings."; a folder moved, "Open the repository again from where it is now."
 - In the group on the right, before "Reload", the "Terminal" action shows and hides the
   terminal of the repository (9.20). It is an action like the others, icon and label, and it is
   pressed while the terminal is shown, with the tint of the active module in the rail: an
@@ -2001,6 +2031,36 @@ fetched as soon as it opens. 0 turns it off."
 - It waits while git works in the repository and while the window is hidden; a repository with
   no remote has nothing to fetch.
 - 0 turns it off: nothing is fetched, on opening either. The status bar says how it goes (9.13).
+
+**IDE** is the last group of the "Git" section: the IDEs that the toolbar offers (9.2). A note
+under its title, in 11.5 px and `--muted`: "The IDEs that are on are offered in the toolbar.
+Every IDE found stays in the command palette."
+
+- Ramure looks, at launch and on demand, for the IDEs of a known list, on Linux in the
+  applications of the system (their `.desktop`, snap and flatpak included), in the scripts of
+  JetBrains Toolbox and in the `PATH`, on Windows in their usual folders and in the `PATH`: VS
+  Code and its Insiders, VSCodium, Cursor, Windsurf, Zed, Sublime Text, the IDEs of JetBrains
+  (IntelliJ IDEA, WebStorm, PyCharm, PhpStorm, GoLand, Rider, CLion, RubyMine, RustRover,
+  DataGrip) and Android Studio.
+- One row per IDE found, a setting (above): its name, the full one ("WebStorm"), the path it was
+  found at as its help, in the code font, cut at its start so that the name of the program stays
+  (3.1), whole in its tooltip; its control, a switch, on by default, which shows it in the
+  toolbar. A program added by hand has the same row and, after its switch, "Remove", a small
+  ghost button: it was not found, and would not come back.
+- Under the rows, "Look again", a small standard button, which says "Looking…" while it looks,
+  then under it, announced: "1 new IDE found." or "No new IDE found."; and "Add another…", a
+  small standard button, which opens the file picker of the system and adds the program chosen
+  as a row, on, named by its file: "nvim-qt added.", announced. A program that cannot be run is
+  refused under the buttons, with what to do; so is a file picker that cannot open: "The file
+  picker could not open. Try again, or put the program of your IDE in the PATH, then “Look
+  again”.", then the reason as the system gave it. "Look again" keeps the width of its longer
+  label, so that "Add another…" does not move (9.1). After "Remove", "nvim-qt removed." is said
+  there too, and the keyboard goes to the switch of the row that takes its place, or of the one
+  before, or to "Add another…". While Ramure first looks: "Looking for the IDEs…", with the
+  waiting ring.
+- With no IDE found: "No IDE was found. Ramure looks for VS Code, the IDEs of JetBrains, Cursor,
+  Zed and Sublime Text. If yours is elsewhere, add it with “Add another…”."
+- "Reset all" turns every IDE on again, and never removes a program added by hand.
 
 **Files** is a section, group "Opening files", for "Open" of the Files module (9.24):
 

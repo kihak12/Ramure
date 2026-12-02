@@ -25,6 +25,7 @@
   import { updates } from './lib/ui/updates.svelte';
   import { keepFocusInDialogs, keepFocusThroughDisabling, remember, rescue } from './lib/ui/focus';
   import { closeEditorWindows, listenEditorWindows } from './lib/git/editorWindow.svelte';
+  import { ides } from './lib/git/ide.svelte';
 
   // Closing the window stops every local terminal: if a program runs in one, ask first.
   // An error must never prevent quitting: when in doubt, the window closes.
@@ -48,6 +49,8 @@
   // Tab never leaves a modal dialog for a stop that cannot be seen (guidelines, 9.10 and 11).
   onMount(() => keepFocusInDialogs());
   onMount(() => keepFocusThroughDisabling());
+  // The IDEs of the computer, looked for once at launch (guidelines, 9.18, "IDE").
+  onMount(() => void ides.look());
 
   // The windows of the conflict editor (guidelines, 9.26, "Its own window").
   onMount(() => listenEditorWindows(() => workspace.tabs.map((tab) => tab.repo)));

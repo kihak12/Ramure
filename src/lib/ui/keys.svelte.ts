@@ -57,6 +57,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'clone', group: 'Repository', title: 'Clone repository…', keys: '', scope: 'git' },
   { id: 'init', group: 'Repository', title: 'Initialize repository…', keys: '', scope: 'git' },
   { id: 'reload', group: 'Repository', title: 'Reload repository', keys: 'F5', scope: 'git' },
+  { id: 'open-ide', group: 'Repository', title: 'Open in the IDE', keys: 'Ctrl+Shift+O', scope: 'git' },
   { id: 'fetch', group: 'Sync', title: 'Fetch', keys: 'Ctrl+Shift+F', scope: 'git' },
   { id: 'pull', group: 'Sync', title: 'Pull', keys: 'Ctrl+Shift+D', scope: 'git' },
   { id: 'push', group: 'Sync', title: 'Push', keys: 'Ctrl+Shift+U', scope: 'git' },

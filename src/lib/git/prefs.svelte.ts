@@ -51,9 +51,23 @@ export interface Settings {
    *  (guidelines, 9.18 and 9.24). */
   textEditor: string;
   openWith: OpenWith[];
+  /** The IDEs found that the toolbar does not offer, by key; the programs added by hand; the one
+   *  used last (guidelines, 9.2 and 9.18, "IDE"). */
+  ideHidden: string[];
+  ideAdded: Ide[];
+  ideLast: string;
 }
 
-export const DEFAULTS: Readonly<Settings> = { limit: 10000, autoFetch: 5, pullMode: 'ff-only', graphStyle: 'ribbon', diffMode: 'unified', changesView: 'list', theme: 'system', palette: 'slate', sshReconnect: true, journalDir: '', updateCheck: true, dateFormat: 'mdy', clock: '24', textEditor: '', openWith: [] };
+/** An IDE that can be opened (`src-tauri/src/ide.rs`): `command` holds `{folder}`. */
+export interface Ide {
+  id: string;
+  name: string;
+  short: string;
+  command: string[];
+  path: string;
+}
+
+export const DEFAULTS: Readonly<Settings> = { limit: 10000, autoFetch: 5, pullMode: 'ff-only', graphStyle: 'ribbon', diffMode: 'unified', changesView: 'list', theme: 'system', palette: 'slate', sshReconnect: true, journalDir: '', updateCheck: true, dateFormat: 'mdy', clock: '24', textEditor: '', openWith: [], ideHidden: [], ideAdded: [], ideLast: '' };
 
 /** Bounds of the automatic fetch, in minutes. */
 export const AUTO_FETCH = { min: 0, max: 60 } as const;

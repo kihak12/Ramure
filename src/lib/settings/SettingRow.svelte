@@ -22,8 +22,9 @@
     group = false,
     fact = false,
     named = false,
+    code = false,
     children,
-  }: { id: string; name: string; help?: string; error?: string; busy?: string; group?: boolean; fact?: boolean; named?: boolean; children?: Snippet } = $props();
+  }: { id: string; name: string; help?: string; error?: string; busy?: string; group?: boolean; fact?: boolean; named?: boolean; code?: boolean; children?: Snippet } = $props();
 
   // What the setting is doing, said through the region kept in the page (guidelines, 11).
   $effect(() => {
@@ -38,7 +39,10 @@
     {:else}
       <label class="name" for={id}>{name}</label>
     {/if}
-    {#if help}<p id="{id}-help">{help}</p>{/if}
+    <!-- `code`: the help is the path of a program, in the code font, cut at its start so that the
+         name of the program stays, whole in its tooltip (9.18, "IDE"). The marks of a left-to-right
+         text at both ends keep its slashes in place in a block written from the right. -->
+    {#if help}<p id="{id}-help" class:mono={code} class:path={code} title={code ? help : undefined}>{code ? `\u200e${help}\u200e` : help}</p>{/if}
   </div>
   <div class="control">
     {@render children?.()}
@@ -77,6 +81,14 @@
     margin: 0;
     color: var(--muted);
     font-size: var(--fs-small);
+  }
+  p.path {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    direction: rtl;
+    text-align: left;
   }
   .control {
     display: grid;
