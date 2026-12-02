@@ -133,6 +133,7 @@ pub fn run() {
             journal::journal_default_dir,
             journal::journal_open_dir,
             system::open_folder,
+            system::clipboard_text,
             ide::ide_list,
             ide::ide_program,
             ide::ide_open,

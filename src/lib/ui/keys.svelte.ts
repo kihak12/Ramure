@@ -4,7 +4,7 @@
 const STORAGE_KEY = 'ramure.keys';
 
 /** Module where a shortcut acts; without a module, it acts everywhere (guidelines, section 11). */
-export type Scope = 'git' | 'ssh' | 'files';
+export type Scope = 'git' | 'ssh' | 'files' | 'compare';
 
 export interface Shortcut {
   /** Id of the command triggered (the same as in the palette). */
@@ -28,6 +28,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'view-git', group: 'General', title: 'Show repositories', keys: 'Ctrl+Shift+G' },
   { id: 'view-ssh', group: 'General', title: 'Show SSH terminal', keys: 'Ctrl+Shift+T' },
   { id: 'view-files', group: 'General', title: 'Show files', keys: 'Ctrl+Shift+L' },
+  { id: 'view-compare', group: 'General', title: 'Show text comparison', keys: 'Ctrl+Shift+X' },
   { id: 'settings', group: 'General', title: 'Settings', keys: 'Ctrl+,' },
   { id: 'shortcuts', group: 'General', title: 'Keyboard shortcuts', keys: '' },
   { id: 'terminal-new', group: 'General', title: 'New local terminal', keys: 'Ctrl+Shift+N' },
@@ -49,6 +50,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'files-mkdir', group: 'Panes', title: 'New folder…', keys: '', scope: 'files' },
   { id: 'files-pane-next', group: 'Panes', title: 'Next pane', keys: 'Ctrl+Tab', scope: 'files' },
   { id: 'files-pane-prev', group: 'Panes', title: 'Previous pane', keys: 'Ctrl+Shift+Tab', scope: 'files' },
+  { id: 'compare-format-both', group: 'Texts', title: 'Format both sides', keys: 'Alt+Shift+F', scope: 'compare' },
+  { id: 'compare-swap', group: 'Texts', title: 'Swap sides', keys: '', scope: 'compare' },
   { id: 'tab-new', group: 'Tabs', title: 'New tab', keys: 'Ctrl+T', scope: 'git' },
   { id: 'tab-close', group: 'Tabs', title: 'Close tab', keys: 'Ctrl+W', scope: 'git' },
   { id: 'tab-next', group: 'Tabs', title: 'Next tab', keys: 'Ctrl+Tab', scope: 'git' },
@@ -91,6 +94,8 @@ const LOCAL: { combo: string; scope?: Scope; does: string }[] = [
   { combo: 'F8', scope: 'git', does: 'F8 goes to the next conflict in the conflict editor.' },
   { combo: 'Shift+F8', scope: 'git', does: 'Shift + F8 is used by the conflict editor.' },
   { combo: 'Ctrl+S', scope: 'git', does: 'Ctrl + S saves in the conflict editor.' },
+  { combo: 'F8', scope: 'compare', does: 'F8 goes to the next difference in the text comparator.' },
+  { combo: 'Shift+F8', scope: 'compare', does: 'Shift + F8 goes to the previous difference in the text comparator.' },
   { combo: 'Ctrl+Enter', scope: 'git', does: 'Ctrl + Enter commits from the commit message.' },
 ];
 

@@ -11,6 +11,8 @@
   import FilesWorkspace from './lib/files/FilesWorkspace.svelte';
   import { filesCommands } from './lib/files/commands';
   import { files } from './lib/files/files.svelte';
+  import CompareWorkspace from './lib/compare/CompareWorkspace.svelte';
+  import { compareCommands } from './lib/compare/commands';
   import { modules, type Module } from './lib/ui/modules.svelte';
   import ContextMenu from './lib/ui/ContextMenu.svelte';
   import Dialog from './lib/ui/Dialog.svelte';
@@ -85,6 +87,8 @@
   const toggleSettings = () => settingsPage.toggle('general');
 
   const show = (module: Module) => modules.show(module);
+  /** The tooltip of a button of the rail: its name, then its shortcut (guidelines, 9.1). */
+  const tip = (name: string, id: string) => (keys.binding(id) ? `${name} (${display(keys.binding(id))})` : name);
 
   /** Every command available now, with its shortcut. */
   function commands(): Command[] {
@@ -92,6 +96,7 @@
       { id: 'view-git', group: 'Modules', icon: 'branch', title: 'Show repositories', disabled: shown === 'git', hint: shown === 'git' ? 'shown' : undefined, run: () => show('git') },
       { id: 'view-ssh', group: 'Modules', icon: 'terminal', title: 'Show SSH terminal', disabled: shown === 'ssh', hint: shown === 'ssh' ? 'shown' : undefined, run: () => show('ssh') },
       { id: 'view-files', group: 'Modules', icon: 'folder', title: 'Show files', keywords: 'sftp explorer browse transfer upload download', disabled: shown === 'files', hint: shown === 'files' ? 'shown' : undefined, run: () => show('files') },
+      { id: 'view-compare', group: 'Modules', icon: 'compare', title: 'Show text comparison', keywords: 'diff compare texts difference json', disabled: shown === 'compare', hint: shown === 'compare' ? 'shown' : undefined, run: () => show('compare') },
       { id: 'settings', group: 'Modules', icon: 'settings', title: settingsPage.open ? 'Close settings' : 'Settings', keywords: 'preferences options theme dark light colors style graph', run: toggleSettings },
       {
         id: 'terminal-new',
@@ -114,7 +119,9 @@
           ? [...sshCommands(), ...general]
           : shown === 'files'
             ? [...filesCommands(), ...general]
-            : general;
+            : shown === 'compare'
+              ? [...compareCommands(), ...general]
+              : general;
     return all.map((command) => {
       const combo = keys.binding(command.id);
       return combo ? { ...command, shortcut: display(combo) } : command;
@@ -169,14 +176,17 @@
 
 <div class="shell">
   <nav class="rail" aria-label="Modules">
-    <button type="button" aria-pressed={shown === 'git'} title="Repositories" aria-label="Repositories" onclick={() => show('git')}>
+    <button type="button" aria-pressed={shown === 'git'} title={tip('Repositories', 'view-git')} aria-label="Repositories" onclick={() => show('git')}>
       <Icon name="branch" size={18} />
     </button>
-    <button type="button" aria-pressed={shown === 'ssh'} title="SSH terminal" aria-label="SSH terminal" onclick={() => show('ssh')}>
+    <button type="button" aria-pressed={shown === 'ssh'} title={tip('SSH terminal', 'view-ssh')} aria-label="SSH terminal" onclick={() => show('ssh')}>
       <Icon name="terminal" size={18} />
     </button>
-    <button type="button" aria-pressed={shown === 'files'} title="Files" aria-label="Files" onclick={() => show('files')}>
+    <button type="button" aria-pressed={shown === 'files'} title={tip('Files', 'view-files')} aria-label="Files" onclick={() => show('files')}>
       <Icon name="folder" size={18} />
+    </button>
+    <button type="button" aria-pressed={shown === 'compare'} title={tip('Compare texts', 'view-compare')} aria-label="Compare texts" onclick={() => show('compare')}>
+      <Icon name="compare" size={18} />
     </button>
     <button class="last" type="button" title="Command palette{keys.binding('palette') ? ` (${display(keys.binding('palette'))})` : ''}" aria-label="Command palette" onclick={openPalette}>
       <Icon name="search" size={18} />
@@ -201,6 +211,9 @@
     <section class="pane" class:hidden={shown !== 'ssh'} inert={shown !== 'ssh'} bind:this={sections.ssh} use:remember><SshWorkspace active={shown === 'ssh'} /></section>
     <section class="pane" class:hidden={shown !== 'files'} inert={shown !== 'files'} aria-label="Files" bind:this={sections.files} use:remember
       ><FilesWorkspace /></section
+    >
+    <section class="pane" class:hidden={shown !== 'compare'} inert={shown !== 'compare'} aria-label="Compare texts" bind:this={sections.compare} use:remember
+      ><CompareWorkspace /></section
     >
     <section class="pane" class:hidden={shown !== 'settings'} inert={shown !== 'settings'} aria-label="Settings" bind:this={sections.settings} use:remember
       ><SettingsPage /></section

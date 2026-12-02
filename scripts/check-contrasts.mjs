@@ -231,6 +231,38 @@ function check(name, t, dark) {
   // The hatch of a side of a diff with no line (9.14) shows on the card.
   const voidAt = distance(mix(t['--muted'], s['--tint-void'], t['--panel']), t['--panel']);
   if (voidAt < (dark ? 5 : 4)) findings.push(`${name}: distance between the hatch of a diff and --panel at ${voidAt.toFixed(1)}, needs ${dark ? 5 : 4}`);
+  // The text comparator draws the same tints over --bg (9.29): a line removed or added, a word
+  // that changed in it, the line of the caret over such a line; and its selection, lighter than
+  // elsewhere, at --tint-line-pick, drawn under the tints of the lines and of the words.
+  const selected = mix(t['--accent'], s['--tint-line-pick'], t['--bg']);
+  need('--ink on text selected in the comparator', contrast(t['--ink'], selected), 7);
+  for (const [state, strength] of [['--ok', s['--tint-added']], ['--bad', s['--tint-removed']]]) {
+    const line = mix(t[state], strength, t['--bg']);
+    const word = mix(t[state], s['--tint-line-pick'], line);
+    need(`--ink on a ${state} line of the comparator`, contrast(t['--ink'], line), 7);
+    need(`--ink on a ${state} word of the comparator`, contrast(t['--ink'], word), 7);
+    need(`--ink on the line of the caret over a ${state} line of the comparator`, contrast(t['--ink'], mix(t['--accent'], s['--tint-caret-line'], line)), 7);
+    const onLine = mix(t[state], strength, selected);
+    const onWord = mix(t[state], s['--tint-line-pick'], onLine);
+    need(`--ink on text selected over a ${state} line of the comparator`, contrast(t['--ink'], onLine), 7);
+    need(`--ink on text selected on the line of the caret, over a ${state} line of the comparator`, contrast(t['--ink'], mix(t['--accent'], s['--tint-caret-line'], onLine)), 7);
+    // A selection lasts a moment, over a word already marked twice.
+    need(`--ink on text selected over a ${state} word of the comparator`, contrast(t['--ink'], onWord), 6);
+    // The selection stands apart from the line, and from the word, it lies under.
+    for (const [what, a, b, day, night] of [['text selected over a line and that line', onLine, line, 10, 9], ['text selected over a word and that word', onWord, word, 8, 7]]) {
+      const minimum = dark ? night : day;
+      const value = distance(a, b);
+      if (value < minimum) findings.push(`${name}: distance between ${what} of the comparator (${state}) at ${value.toFixed(1)}, needs ${minimum}`);
+    }
+  }
+  const selectedAt = distance(selected, t['--bg']);
+  if (selectedAt < (dark ? 12 : 13)) findings.push(`${name}: distance between text selected in the comparator and --bg at ${selectedAt.toFixed(1)}, needs ${dark ? 12 : 13}`);
+  // On the line of the caret, the selection stands apart from the rest of that line.
+  const caretLine = mix(t['--accent'], s['--tint-caret-line'], t['--bg']);
+  const onCaret = distance(mix(t['--accent'], s['--tint-caret-line'], selected), caretLine);
+  if (onCaret < (dark ? 11 : 12)) findings.push(`${name}: distance between text selected on the line of the caret of the comparator and that line at ${onCaret.toFixed(1)}, needs ${dark ? 11 : 12}`);
+  const voidOnBg = distance(mix(t['--muted'], s['--tint-void'], t['--bg']), t['--bg']);
+  if (voidOnBg < (dark ? 5 : 4)) findings.push(`${name}: distance between the hatch of the comparator and --bg at ${voidOnBg.toFixed(1)}, needs ${dark ? 5 : 4}`);
 }
 
 for (const palette of PALETTES) {

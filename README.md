@@ -211,6 +211,20 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
   Ramure watches: after each save, it asks before sending the changes back.
 - **Tidying**: "New folder…", "Rename…" (F2), "Delete…" (always confirmed), "Copy path".
 
+### Compare texts
+
+- **A module of its own**, two sheets in the rail (Ctrl + Shift + X): paste or type two texts,
+  side by side, and see what differs at once, the lines removed in red, the lines added in green,
+  the words that changed marked inside them, the rows of the two texts kept level. Both texts can
+  be edited: the comparison follows the typing.
+- **From difference to difference** with F8 and Shift + F8, the counter of the toolbar, or the
+  strip at the right, which shows every difference of the whole texts.
+- **Format** a JSON text, one side or both (Alt + Shift + F): only the spaces and the line breaks
+  change, the values and the order of the keys stay as written. A text that is not valid JSON
+  says where.
+- **Paste**, **Copy**, **Clear** each text, and **Swap sides**. The texts stay in memory while
+  Ramure runs, and are never written to disk.
+
 ### Settings, shortcuts and command log
 
 - **Settings page**: the button at the foot of the rail, or Ctrl + , . It opens on "General",
@@ -331,7 +345,7 @@ cd src-tauri && RAMURE_TEST_REPO=/path/to/repository cargo test real_repo -- --n
 
 | Folder | Content |
 | --- | --- |
-| `src/` | Svelte 5 interface: `lib/git/`, `lib/ssh/`, `lib/files/`, `lib/settings/`, `lib/ui/`; the design tokens are in `app.css` |
+| `src/` | Svelte 5 interface: `lib/git/`, `lib/ssh/`, `lib/files/`, `lib/compare/`, `lib/settings/`, `lib/ui/`; the design tokens are in `app.css` |
 | `docs/` | The [design guidelines](docs/design-guidelines.md), [how to release](docs/releasing.md), the logo in `logo/`, and screenshots of the application in `screenshots/` |
 | `scripts/` | Checks run by `npm run check`, the script that sets the version, the tool that derives the application icons from the logo, and the one that takes screenshots of the application on Linux |
 | `.github/workflows/` | The release workflow, which builds the installers on Windows and Ubuntu |

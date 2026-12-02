@@ -42,3 +42,5 @@ tauri-plugin-window-state = "2.5.0"
 russh-sftp = "3.0.1"
 roxmltree = "0.20"
 base64 = "0.23"
+# Reading the clipboard for "Paste" in the text comparator: the webview may not let a page read it.
+arboard = { version = "3", default-features = false }
