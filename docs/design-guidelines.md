@@ -544,7 +544,8 @@ The interface has four levels. Each is recognized by its background.
   connection, the arrows up and down for the previous and the next, or for moving up and down,
   the arrow up also for a change that waits to be sent to a server (9.24), the arrows up and
   down also for the commits a branch has to push and to pull, in its chips (9.6), where "Push"
-  and "Pull", whose drawing carries a bar, are the actions,
+  and "Pull", whose drawing carries a bar, are the actions, the three lines for the changed files
+  as a list, and the line over two lines set in from it for them as a tree (9.6),
   the frame with an arrow that leaves it toward the top right for a window of its own. An icon that stands for a git
   command (pull, push, stash) is never borrowed for something else.
 - A button made of an icon alone has a tooltip and an accessible name (`aria-label`). One
@@ -977,8 +978,9 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   cut the ring of such a button: it is drawn inside it.
 - **List or tree.** The files of the changes, unstaged and staged, and those of a commit (9.27)
   show as a list, by default, or as a tree. One choice for all of them, kept for every
-  repository: "Tree", a toggle (9.1) in the header of "Unstaged" and in the heading line of the
-  files of a commit; the setting "Changed files" of the Git page, "List" or "Tree"; and the
+  repository: "List" and "Tree", a compact choice in segments (9.19), each with its icon, named
+  "Changed files" for a screen reader, in the header of "Unstaged" and in the heading line of
+  the files of a commit; the setting "Changed files" of the Git page, "List" or "Tree"; and the
   palette, "Show changed files as a tree" or "… as a list". The files in conflict stay a list:
   each asks for a decision, and the buttons of its row are stops.
 - **A tree** groups the files under their folders. A folder row: a 14 px chevron, turned down
@@ -2017,6 +2019,16 @@ better seen, tiles; many options, or plain values, a list (9.3).
   tint say it in its place. The name of the setting names the group (`aria-labelledby`); where no
   text on screen names it, its accessible name does ("Diff layout", 9.14). Plain
   values go to segments when they are two or three, to a list (9.3) from four.
+- **Compact segments**, for the header of a list ("List" / "Tree" of the changed files, 9.6):
+  28 px high, 1 px inside the border and between the segments (derived values, not gaps of 4.1),
+  segments of 24 px, the target of a small button (11), their names at 12 px as that of a small
+  button; an icon at 14 px may come before the name, 6 px from it, in its color. Each segment
+  keeps the width of its name in bold: the control never changes size when the choice changes.
+  The headers of the lists that hold one are 28 px high, all of them, so that they line up. In a header that does not
+  wrap, when the names do not fit on its line, they give way and the icons stay, and they come
+  back once the line is as wide again: each name is still the accessible name of its segment,
+  and its tooltip. In a line that wraps, as that of the files of a commit (9.27), the names stay,
+  and what follows goes to the next line.
 - An option has 8 px corners and is at least 28 px high; a segment has 4 px corners and is
   26 px high, the 32 px of the control less its border and the 2 px inside it, a derived value.
   Hover: a `--hover` background.
@@ -3158,7 +3170,7 @@ from the size and the weight of the subject, not from a grey.
 - Why the commit cannot be reworded comes last in this zone (9.25).
 
 **The files**, the last zone: one heading line, "Changed files · 14" at 12 px, `--fw-strong`,
-`--ink`, never cut, then the toggle "Tree" (9.6), and at the right the totals of the commit, "+320" in `--ok` and "−41" in
+`--ink`, never cut, then the choice "List" / "Tree" (9.6), and at the right the totals of the commit, "+320" in `--ok` and "−41" in
 `--bad`, tabular figures. For a merge, "(against the first parent)" goes on a line of its own
 under it, in `--muted` at 11.5 px. Then the list, its first row 6 px under the heading, each file
 with its counts of lines (9.6).

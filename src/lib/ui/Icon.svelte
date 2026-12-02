@@ -53,6 +53,9 @@
     search: '<circle cx="7" cy="7" r="4"/><path d="m10 10 3.5 3.5"/>',
     commit: '<circle cx="8" cy="8" r="2.5"/><path d="M1.5 8h4M10.5 8h4"/>',
     list: '<path d="M6 4h7.5M6 8h7.5M6 12h7.5M2.5 4h.1M2.5 8h.1M2.5 12h.1"/>',
+    // The changed files as a list, each by its path; as a tree, under their folders (guidelines, 7).
+    rows: '<path d="M2.5 4h11M2.5 8h11M2.5 12h11"/>',
+    tree: '<path d="M2.5 4h11M6 8h7.5M6 12h7.5M3.5 6v6h1"/>',
     pick: '<circle cx="5" cy="11" r="2.2"/><circle cx="11" cy="11.5" r="2.2"/><path d="M5 8.8C5 6 7 3.5 10 2.5c-1 2.5.5 4.5 1 6.8"/>',
     grip: '<path d="M6 4h.1M10 4h.1M6 8h.1M10 8h.1M6 12h.1M10 12h.1" stroke-width="2"/>',
     eye: '<path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.8"/>',

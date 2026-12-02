@@ -3,6 +3,7 @@
   import { toasts } from '../ui/toasts.svelte';
   import { tick, untrack } from 'svelte';
   import FileList from './FileList.svelte';
+  import ChangesView from './ChangesView.svelte';
   import MessageField from './MessageField.svelte';
   import WipStrip from './WipStrip.svelte';
   import { readMessage } from './message';
@@ -222,14 +223,7 @@
       <div class="files-head">
         <span class="heading">Changed files · {detail.files.length}</span>
         <!-- Lists or trees, for every list of changed files (guidelines, 9.6 and 9.27). -->
-        <button
-          class="btn ghost small toggle"
-          type="button"
-          aria-pressed={prefs.changesView === 'tree'}
-          aria-label="Changed files as a tree"
-          title={prefs.changesView === 'tree' ? 'Show changed files as a list' : 'Show changed files as a tree'}
-          onclick={() => savePrefs({ changesView: prefs.changesView === 'tree' ? 'list' : 'tree' })}>Tree</button
-        >
+        <ChangesView />
         {#if commit.parents.length > 1}<span class="against">(against the first parent)</span>{/if}
         {#if totals}
           <span class="totals">

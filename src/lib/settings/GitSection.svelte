@@ -26,9 +26,9 @@
     { value: 'split', label: 'Side by side', help: 'The old version on the left, the new one on the right.' },
   ] as const satisfies readonly { value: DiffMode; label: string; help: string }[];
   const CHANGES_VIEWS = [
-    { value: 'list', label: 'List' },
-    { value: 'tree', label: 'Tree' },
-  ] as const satisfies readonly { value: ChangesView; label: string }[];
+    { value: 'list', label: 'List', icon: 'rows' },
+    { value: 'tree', label: 'Tree', icon: 'tree' },
+  ] as const satisfies readonly { value: ChangesView; label: string; icon: 'rows' | 'tree' }[];
 
   // Automatic fetch: the field keeps what is typed in it; the value is applied only when it is valid.
   let minutes = $state(String(prefs.autoFetch));
