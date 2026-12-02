@@ -357,11 +357,13 @@
     {#if parsed && (parsed.added || parsed.removed)}
       <span class="count mono"><span class="plus">+{parsed.added}</span> <span class="minus">−{parsed.removed}</span></span>
     {/if}
-    <!-- The layout, a choice in segments (9.19): one stop, on the layout shown; the arrows change it. -->
+    <!-- The layout, a choice in compact segments (9.19), as high as the small buttons of the header:
+         one stop, on the layout shown; the arrows change it. -->
     <div class="modes">
-      <Choice name="diff-mode-{uid}" layout="segments" label="Diff layout" value={split ? 'split' : 'unified'} options={MODES} onchange={setMode} />
+      <Choice name="diff-mode-{uid}" layout="segments" compact label="Diff layout" value={split ? 'split' : 'unified'} options={MODES} onchange={setMode} />
     </div>
-    <button class="btn" type="button" onclick={onclose} title="Close the diff (Escape)"><Icon name="x" size={14} /> Close</button>
+    <!-- An action of the card in its header: a small standard button (9.1). -->
+    <button class="btn small" type="button" onclick={onclose} title="Close the diff (Escape)"><Icon name="x" size={14} /> Close</button>
   </header>
   {#if canSelect}
     <p class="spoken" id={keysId}>↑ and ↓ move from one changed line to the next, Home and End go to the ends, Space picks a line or lets go of it, Shift extends, Enter stages what is picked.</p>
