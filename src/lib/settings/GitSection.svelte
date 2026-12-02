@@ -7,9 +7,11 @@
   import GraphPreview from './GraphPreview.svelte';
   import SectionHeader from './SectionHeader.svelte';
   import SettingRow from './SettingRow.svelte';
+  import IdeGroup from './IdeGroup.svelte';
 
   const FIELDS = ['autoFetch', 'pullMode', 'graphStyle', 'limit', 'diffMode', 'changesView'] as const satisfies readonly (keyof Settings)[];
-  const changed = $derived(FIELDS.some((field) => prefs[field] !== DEFAULTS[field]));
+  // An IDE hidden from the tab row differs from the defaults too; a program added by hand does not (9.18).
+  const changed = $derived(FIELDS.some((field) => prefs[field] !== DEFAULTS[field]) || prefs.ideHidden.length > 0);
 
   // Each option says what it entails: they are compared without opening anything (guidelines, section 9.19).
   const PULL_MODES = [
@@ -81,8 +83,13 @@
   /** Goes back to the defaults, and returns what brings back the settings from before. */
   function reset() {
     const before = own(prefs);
+    const hidden = prefs.ideHidden;
     apply(own(DEFAULTS));
-    return () => apply(before);
+    savePrefs({ ideHidden: [] });
+    return () => {
+      apply(before);
+      savePrefs({ ideHidden: hidden });
+    };
   }
 </script>
 
@@ -157,6 +164,8 @@
     />
   </SettingRow>
 </section>
+
+<IdeGroup />
 
 <style>
   .unit {

@@ -30,6 +30,8 @@
     check: '<path d="m3.5 8.5 3 3 6-7"/>',
     x: '<path d="m4 4 8 8M12 4l-8 8"/>',
     chevron: '<path d="m6 3.5 4.5 4.5L6 12.5"/>',
+    // The angle brackets: the code of a repository, opened in an IDE (guidelines, 7 and 9.2).
+    code: '<path d="M5 4.5 1.5 8 5 11.5M11 4.5 14.5 8 11 11.5M9.25 3 6.75 13"/>',
     // Two chevrons toward the result: keep a side of a conflict (turned over on the right side).
     keep: '<path d="m3.5 3.5 4.5 4.5-4.5 4.5M8.5 3.5 13 8l-4.5 4.5"/>',
     settings:
