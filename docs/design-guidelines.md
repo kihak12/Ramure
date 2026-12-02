@@ -471,6 +471,7 @@ From left to right and from top to bottom:
 | Button | 30 px; 24 px for a small button |
 | Field | 32 px |
 | Branch label | 22 px |
+| Working bar, under the toolbar of a repository, kept even when idle (8) | 2 px |
 | Clickable target, at least | 24 × 24 px |
 
 ## 5. Shapes
@@ -609,17 +610,27 @@ button: the cross and the "+" of a tab bar, the close button of a notification o
 - The width of a card that is hidden or shown: the graph would be laid out again at every frame.
 - The text of a diff or of a terminal.
 
-**The only two loops.** The waiting indicator, for as long as the operation or the wait lasts.
+**The only two loops.** The waiting indicator, in its five forms below, for as long as the
+operation or the wait lasts.
 The halo of the current commit in the graph: a ring that widens and fades, in 2.4 s.
 
-The waiting indicator takes one of four forms, each in its own place:
+The waiting indicator takes one of five forms, each in its own place:
 
 - **A spinning icon**: an icon turns in place in a button while the operation of that button
   runs, as in the toolbar (9.2), beside or in place of the words that say the state. The button
   draws its turn, one turn in `--t-spin`, on a linear curve. It is not the waiting ring, below.
 - **The waiting ring**, below: where the user asked for the operation, and beside a button at
   work when the wait can last (9.1).
-- **A progress bar**, next to a wait that can last (9.1).
+- **A progress bar**, next to a wait that can last (9.1). When what is left is not known, a
+  segment of it, 35% of its length, sweeps from left to right, one pass in `--t-wait`, on a
+  linear curve.
+- **The working bar** of a repository: a line of 2 px under its toolbar, across the view, in which
+  a plain `--accent` segment, 35% of the width, sweeps as above, while git works on an operation
+  of that repository and while its history loads. It shows that the whole view waits, the actions
+  of the toolbar being unavailable (9.2). What the user did not ask for does not show it: an
+  automatic fetch (9.13), and the history read again on its own, after that fetch or when the
+  repository changed outside Ramure. It appears in `--t-med` and goes in `--t-fast`, still where
+  it was, and is hidden from screen readers: the words of the status bar say the state.
 - **A blinking dot**: the dot of a host that waits and tries to reconnect (9.15).
 
 The waiting ring is 12 px, in `--accent` or in the color of the text around it, and it appears
@@ -756,7 +767,10 @@ its own buttons.
   `--hover-side` background and 6 px corners.
 - A counter (commits to pull, to push) is a round badge in `--accent`, at the top right of the
   icon.
-- During an operation, the icon spins and the button is disabled.
+- During an operation, the icon spins and the button is disabled. The working bar (8) runs
+  under the toolbar, across the view, while git works on an operation the user asked for and
+  while the history loads, not for what the user did not ask for (8): an automatic fetch (9.13),
+  a history read again on its own.
 - The branch, beside the repository, is shown, not clicked: it has no action, and is not a stop
   of the tab order; its full name is in its tooltip and read as text.
 - **A push rejected as "non-fast-forward"**, the remote branch having commits that the local
@@ -1325,7 +1339,17 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
 
 - 26 px high, 11.5 px text in `--muted`, on the window background.
 - On the left, the branch and the last git command, in the code font. On the right, the
-  timings.
+  timings. The parts of the right side are 12 px apart.
+- **When room runs short.** The branch keeps its place, 200 px at most, as in the toolbar (9.2),
+  cut beyond with an ellipsis, whole in its tooltip and for a screen reader; the words of an
+  operation ("Fetching…", "Switching to main…") keep theirs, 300 px at most. The others give way
+  in this order:
+  - the last command first, cut with an ellipsis down to 120 px, whole in its tooltip; a shorter
+    one stays whole, at the left of its place;
+  - then the parts of the right side, from its right end, each hidden whole rather than cut into a
+    fragment that says nothing: the timings of the last scroll, the timings of the graph, the
+    count of commits, the fetch text. While the history loads, "Loading…" takes the place of the
+    count and of the timings of the graph.
 - A command that only reads a diff to show it in the diff card (9.14), the diff of a file, of a
   file of a commit or of a stash, is not the last command of the status bar: opening a diff does
   nothing to the repository, and its command would hide the last one that did. The same holds
@@ -1338,14 +1362,18 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   minute, then "Last fetch 3 min ago", "… 2 h ago", "… 4 d ago", the time of a fetch made
   elsewhere included (9.18, "Automatic fetch"); "Last fetch failed, 3 min ago" in `--bad`;
   "Automatic fetch every 5 min" while no fetch is known; "Automatic fetch off" when the setting
-  is 0. It is the text that is cut first when room runs short, whole in its tooltip.
+  is 0. When room runs short, it is the last part of the right side to go, whole, never cut
+  (above); its tooltip gives it too.
 - **An automatic fetch** shows as a fetch asked for, though the user did not ask for it: the
-  waiting ring on the tab and in the status bar, with "Fetching…", and the actions that change the
-  repository unavailable until it ends, as during any operation of git (8, 9.2). Showing it says
-  why they are. It is not announced (11). Its failure is said in the status bar only, with no
-  notification: the next fetch may succeed, and the user may be offline on purpose. Its tooltip
-  says what to do: "Last fetch failed, 3 min ago. Fetch to see why." A fetch asked for shows git's
-  output (9.11).
+  waiting ring on the tab and in the status bar, with "Fetching…", and the actions that change
+  the repository unavailable until it ends, as during any operation of git (8, 9.2). Showing it
+  says why they are. The working bar of the view (8) does not run, nor while the history is read
+  again after it: nothing moves across the view without a gesture of the user (1). The actions
+  stay unavailable rather than waiting their turn: a fetch may end with the maintenance of git,
+  which packs the references, and an action at the same moment would find them locked. It is not
+  announced (11). Its failure is said in the status bar only, with no notification: the next
+  fetch may succeed, and the user may be offline on purpose. Its tooltip says what to do: "Last
+  fetch failed, 3 min ago. Fetch to see why." A fetch asked for shows git's output (9.11).
 - **The command log**, which the last command opens over the graph, is a stop of the tab order
   right after its button while it is open, though drawn above it, as a menu follows what opened
   it; its ring is drawn inside its edge, and the keyboard scrolls it. Escape closes it, after a
