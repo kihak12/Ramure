@@ -530,6 +530,30 @@ pub async fn git_sync(repo: String, action: String, pull_mode: Option<String>) -
     blocking(move |j| sync(j, Path::new(&repo), &action, pull_mode.as_deref())).await
 }
 
+/// The last fetch of a repository, made in Ramure or not.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct LastFetch {
+    /// In milliseconds since the epoch.
+    pub at: i64,
+    pub ok: bool,
+}
+
+/// The last fetch, read from `.git/FETCH_HEAD`, which every fetch writes: its time is that of the
+/// fetch. A fetch empties it first and lists what it fetched, so an empty one is a fetch that
+/// failed. None: the repository was never fetched.
+pub fn last_fetch(repo: &Path) -> Option<LastFetch> {
+    let head = std::fs::metadata(super::ops::git_dir(repo)?.join("FETCH_HEAD")).ok()?;
+    let at = head.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as i64;
+    Some(LastFetch { at, ok: head.len() > 0 })
+}
+
+/// The last fetch of a repository, read on opening it and when the window comes back: fetched
+/// long ago, it is fetched again at once (guidelines, 9.18).
+#[tauri::command]
+pub async fn git_last_fetch(repo: String) -> Result<Option<LastFetch>, String> {
+    tauri::async_runtime::spawn_blocking(move || last_fetch(Path::new(&repo))).await.map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;
@@ -708,6 +732,29 @@ u UU N... 100644 100644 100644 100644 aaa bbb ccc clash.rs\0\
         assert!(s.staged.is_empty() && s.unstaged.is_empty());
         assert_eq!(fs::read_to_string(dir.join("a.txt")).unwrap(), "one\nmore\n");
         assert!(j.iter().all(|c| c.ok || c.command.starts_with("git commit")));
+    }
+
+    #[test]
+    fn the_last_fetch_is_read_from_fetch_head() {
+        let origin = Scratch::new("fetched-origin");
+        origin.write("a.txt", "one\n");
+        origin.git(&["add", "-A"]);
+        origin.git(&["commit", "-q", "-m", "init"]);
+        let clone = Scratch::new("fetched-clone");
+        clone.git(&["remote", "add", "origin", origin.0.to_str().unwrap()]);
+        // Never fetched: nothing to read.
+        assert_eq!(last_fetch(&clone.0), None);
+        let before = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+        clone.git(&["fetch", "-q", "origin"]);
+        let last = last_fetch(&clone.0).expect("a fetch writes FETCH_HEAD");
+        // Within a few seconds of the fetch (file times may be coarser than the clock).
+        assert!((last.at - before).abs() < 5_000, "{} vs {before}", last.at);
+        assert!(last.ok);
+        // A fetch that fails empties FETCH_HEAD: it is the last fetch, and it failed.
+        clone.git(&["remote", "set-url", "origin", "/nowhere/at/all"]);
+        let failed = std::process::Command::new("git").args(["fetch", "-q", "--all"]).current_dir(&clone.0).output().unwrap();
+        assert!(!failed.status.success());
+        assert!(!last_fetch(&clone.0).expect("still there").ok);
     }
 
     #[test]

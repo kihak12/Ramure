@@ -92,6 +92,7 @@ pub fn run() {
             git::work::git_discard,
             git::work::git_commit,
             git::work::git_sync,
+            git::work::git_last_fetch,
             git::work::git_apply_lines,
             git::work::git_head_message,
             git::ops::git_refs,

@@ -12,7 +12,7 @@
   import { files } from '../files/files.svelte';
   import { ssh } from '../ssh/ssh.svelte';
   import Switch from '../ui/Switch.svelte';
-  import { date } from '../ui/dates';
+  import { ago as since, date } from '../ui/dates';
   import Icon from '../ui/Icon.svelte';
   import ProgressBar from '../ui/ProgressBar.svelte';
   import { updates } from '../ui/updates.svelte';
@@ -46,13 +46,7 @@
     return () => window.clearInterval(timer);
   });
 
-  function ago(at: number) {
-    const minutes = Math.floor((now - at) / 60_000);
-    if (minutes < 1) return 'just now';
-    if (minutes < 60) return `${minutes} min ago`;
-    const hours = Math.floor(minutes / 60);
-    return hours < 24 ? `${hours} h ago` : `${Math.floor(hours / 24)} d ago`;
-  }
+  const ago = (at: number) => since(at, now);
 
   const megabytes = (bytes: number) => (bytes / 1_048_576).toFixed(1);
 
