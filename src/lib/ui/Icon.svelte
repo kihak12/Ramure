@@ -26,6 +26,10 @@
     plus: '<path d="M8 3.5v9M3.5 8h9"/>',
     minus: '<path d="M3.5 8h9"/>',
     undo: '<path d="M3 6.5h6.5a3.5 3.5 0 0 1 0 7H6M5.5 4 3 6.5 5.5 9"/>',
+    // Undoing and redoing the last git action (guidelines, 7 and 9.28): an arrow that turns back
+    // to the left, and its mirror. The hook arrow above stays that of a discard and a revert.
+    'step-back': '<path d="M12.5 12A4.75 4.75 0 0 0 4 8.75M3.5 5v4h4"/>',
+    'step-forward': '<path d="M3.5 12A4.75 4.75 0 0 1 12 8.75M12.5 5v4h-4"/>',
     reset: '<path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5V5h2.5"/>',
     check: '<path d="m3.5 8.5 3 3 6-7"/>',
     x: '<path d="m4 4 8 8M12 4l-8 8"/>',

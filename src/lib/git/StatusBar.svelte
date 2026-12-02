@@ -54,7 +54,9 @@
 
   // What git is doing, in a few words (guidelines, 9.13).
   const doing = $derived(
-    repo.switching ? `Switching to ${repo.switching}…` : repo.busy === 'reword' ? 'Rewording…' : repo.busy === 'fetch' ? 'Fetching…' : 'Working…',
+    repo.switching
+      ? `Switching to ${repo.switching}…`
+      : ({ reword: 'Rewording…', fetch: 'Fetching…', undo: 'Undoing…', redo: 'Redoing…' } as Record<string, string>)[repo.busy] ?? 'Working…',
   );
 
   // What git starts doing, said once: "Switching to main…"; not an automatic fetch, which the

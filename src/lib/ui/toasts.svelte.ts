@@ -81,8 +81,9 @@ class Toasts {
   ok(title: string, body = '', action?: ToastAction) {
     return this.push('ok', title, body, action);
   }
-  warn(title: string, body = '') {
-    return this.push('warn', title, body);
+  /** `action`: the way out a refusal names, "Revert" for an undo refused (guidelines, 9.11, 9.28). */
+  warn(title: string, body = '', action?: ToastAction) {
+    return this.push('warn', title, body, action);
   }
   err(title: string, body = '') {
     return this.push('err', title, body);

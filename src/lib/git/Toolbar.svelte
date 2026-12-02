@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import Icon, { type IconName } from '../ui/Icon.svelte';
+  import { focusBack } from '../ui/focus';
   import { display, keys } from '../ui/keys.svelte';
   import { menu, type MenuItem } from '../ui/menu.svelte';
   import { createBranch, openRepoFolder, push, stashChanges } from './actions';
@@ -44,6 +46,28 @@
       },
       { label: 'Detail panel', icon: 'panel-right', checked: !layout.detailHidden, keys: keys.binding('toggle-detail'), run: () => toggleSide('detail') },
     ];
+  }
+
+  // Undo and redo (guidelines, 9.28): the tooltip names the action and the shortcut.
+  const lastDone = $derived(repo.steps.done.at(-1));
+  const lastUndone = $derived(repo.steps.undone.at(-1));
+  const undoCombo = $derived(keys.binding('undo'));
+  const redoCombo = $derived(keys.binding('redo'));
+  // Disabled, the tooltip says why (9.1): nothing to take back, or the conflict editor open.
+  const EDITING = 'Not while the conflict editor is open.';
+  const undoTitle = $derived(!lastDone ? 'Nothing to undo' : repo.conflictFile ? EDITING : `Undo ${lastDone.label}${undoCombo ? ` (${display(undoCombo)})` : ''}`);
+  const redoTitle = $derived(!lastUndone ? 'Nothing to redo' : repo.conflictFile ? EDITING : `Redo ${lastUndone.label}${redoCombo ? ` (${display(redoCombo)})` : ''}`);
+  let travelEl = $state<HTMLElement>();
+  /** After the last undo, from the keyboard, "Undo" stays disabled: the keyboard goes to "Redo",
+   *  and the other way round (guidelines, 9.28 and 11). */
+  async function travel(redo: boolean) {
+    const [undoButton, redoButton] = travelEl ? [...travelEl.querySelectorAll<HTMLButtonElement>('button')] : [];
+    const own = redo ? redoButton : undoButton;
+    const other = redo ? undoButton : redoButton;
+    const had = !!own && (document.activeElement === own || document.activeElement === document.body);
+    await (redo ? repo.redo() : repo.undo());
+    await tick();
+    if (had && own?.disabled && other && !other.disabled && (document.activeElement === document.body || document.activeElement === own)) focusBack(other);
   }
 
   function popStash() {
@@ -122,6 +146,10 @@
     })}
     {@render tool('stash', 'Stash', 'Set the working changes aside', !ready || repo.wipCount === 0, () => void stashChanges(repo))}
     {@render tool('pop', 'Pop', 'Apply the latest stash and drop it', !ready || stashes === 0, popStash, stashes ? String(stashes) : undefined, false, undefined, stashes ? plural(stashes, 'stash', 'stashes') : undefined)}
+  </div>
+  <div class="tools" role="group" aria-label="Undo and redo" bind:this={travelEl}>
+    {@render tool('step-back', 'Undo', undoTitle, !ready || !lastDone || !!repo.conflictFile, () => void travel(false), undefined, repo.busy === 'undo')}
+    {@render tool('step-forward', 'Redo', redoTitle, !ready || !lastUndone || !!repo.conflictFile, () => void travel(true), undefined, repo.busy === 'redo')}
   </div>
 
   <div class="tools right">
