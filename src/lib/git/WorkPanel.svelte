@@ -5,6 +5,7 @@
   import Icon from '../ui/Icon.svelte';
   import { discardFiles } from './actions';
   import FileList from './FileList.svelte';
+  import ChangesView from './ChangesView.svelte';
   import MessageField from './MessageField.svelte';
   import type { Repo } from './repo.svelte';
   import type { FileChange } from './types';
@@ -147,17 +148,10 @@
   {/if}
 
   <section>
-    <header>
+    <header data-fit>
       <span class="label">Unstaged · {unstaged.length}</span>
       <!-- Lists or trees, for every list of changed files (guidelines, 9.6). -->
-      <button
-        class="btn ghost small toggle view"
-        type="button"
-        aria-pressed={tree}
-        aria-label="Changed files as a tree"
-        title={tree ? 'Show changed files as a list' : 'Show changed files as a tree'}
-        onclick={() => savePrefs({ changesView: tree ? 'list' : 'tree' })}>Tree</button
-      >
+      <span class="view"><ChangesView /></span>
       <button class="btn small" type="button" disabled={busy || !unstaged.length} onclick={() => void repo.stage(unstaged)}>
         Stage all
       </button>
@@ -324,8 +318,13 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    /* One line: what does not fit is measured, not wrapped (9.19). The headers of the lists are
+       as high as the compact choice that one holds, so that they line up. */
+    white-space: nowrap;
+    min-height: 28px;
   }
-  /* "Tree" follows the name of the list; "Stage all" stays at the right. */
+  /* The choice of the view follows the name of the list; "Stage all" stays at the right. The
+     header does not wrap: narrow, the choice gives up its words for its icons (9.19). */
   .view {
     margin-right: auto;
   }

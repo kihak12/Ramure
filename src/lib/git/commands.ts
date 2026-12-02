@@ -69,7 +69,7 @@ export function gitCommands(): Command[] {
     add({ id: 'toggle-detail', group: 'View', icon: 'panel-right', title: layout.detailHidden ? 'Show detail panel' : 'Hide detail panel', keywords: 'panel commit collapse', run: () => toggleSide('detail') });
     // The changed files as a list or as a tree, for every list (guidelines, 9.6).
     const tree = prefs.changesView === 'tree';
-    add({ id: 'changes-view', group: 'View', icon: 'file', title: tree ? 'Show changed files as a list' : 'Show changed files as a tree', keywords: 'files folders tree list unstaged staged commit', run: () => savePrefs({ changesView: tree ? 'list' : 'tree' }) });
+    add({ id: 'changes-view', group: 'View', icon: tree ? 'rows' : 'tree', title: tree ? 'Show changed files as a list' : 'Show changed files as a tree', keywords: 'files folders tree list unstaged staged commit', run: () => savePrefs({ changesView: tree ? 'list' : 'tree' }) });
     // The terminal of the repository (guidelines, section 9.20). The shortcut does more than the
     // palette: it also gives the keyboard to the terminal, and hides it if the keyboard is already there.
     const terminals = repo.terminals;

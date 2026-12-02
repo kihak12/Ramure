@@ -1,18 +1,22 @@
 <script lang="ts" generics="T extends string | number">
   import type { Snippet } from 'svelte';
-  import Icon from './Icon.svelte';
+  import Icon, { type IconName } from './Icon.svelte';
 
   /**
    * A choice: a few options, all in view, one of which is always selected (guidelines, section 9.19).
    * It is a group of radio buttons: the arrows move the choice, which applies at once.
    * `rows`: one option per line, with what it entails. `tiles`: side by side, with a preview.
    * `segments`: two or three short options side by side in one control, in the column of a field.
+   * `compact`: segments 28 px high, for the header of a list. `iconsOnly`: their names given up to
+   * their icons, when they do not fit on the line (9.19).
    */
   let {
     name,
     value,
     options,
     layout = 'rows',
+    compact = false,
+    iconsOnly = false,
     labelledby,
     label,
     describedby,
@@ -22,8 +26,10 @@
     /** Name of the group of radio buttons, unique in the page. */
     name: string;
     value: T;
-    options: readonly { value: T; label: string; help?: string }[];
+    options: readonly { value: T; label: string; help?: string; icon?: IconName }[];
     layout?: 'rows' | 'tiles' | 'segments';
+    compact?: boolean;
+    iconsOnly?: boolean;
     /** The id of what names the group; or `label`, its name, where no text on screen does. */
     labelledby?: string;
     label?: string;
@@ -45,6 +51,8 @@
 <!-- svelte-ignore a11y_interactive_supports_focus -->
 <div
   class="choice {layout}"
+  class:compact
+  class:icons-only={iconsOnly}
   class:keyboard
   role="radiogroup"
   aria-labelledby={labelledby}
@@ -60,12 +68,14 @@
 >
   {#each options as option (option.value)}
     {@const on = option.value === value}
-    <label class="option" class:on>
+    <label class="option" class:on title={compact ? option.label : undefined}>
       <input type="radio" {name} value={option.value} checked={on} onchange={() => onchange(option.value)} />
       <span class="ring"></span>
       {#if preview}<span class="preview" aria-hidden="true">{@render preview(option.value)}</span>{/if}
       <span class="text">
-        <span class="name">{option.label}</span>
+        {#if option.icon}<span class="icon"><Icon name={option.icon} size={14} /></span>{/if}
+        <!-- `data-text`: the width of the name in bold, kept chosen or not (9.19). -->
+        <span class="name" class:spoken={iconsOnly && !!option.icon} data-text={option.label}>{option.label}</span>
         {#if option.help}<span class="help">{option.help}</span>{/if}
       </span>
       <!-- The check mark keeps its place on the options not selected: an option does not change size.
@@ -164,6 +174,43 @@
   .on .name {
     font-weight: var(--fw-strong);
   }
+  /* An icon before the name of a segment, in the color of the name. */
+  .segments .text {
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .icon {
+    display: grid;
+  }
+  /* Compact: for the header of a list, 28 px high, 1 px inside the border, segments of 24 px, the
+     target of a small button (guidelines, 9.19 and 11). */
+  .segments.compact {
+    gap: 1px;
+    padding: 1px;
+    /* As wide as its options, never squeezed: a line too narrow for it overflows, which is
+       measured, and the names give way (9.19). */
+    grid-template-columns: repeat(var(--count), auto);
+    min-width: max-content;
+  }
+  /* The text of a small button; each name keeps the width it has in bold, so that the control
+     never changes size when the choice changes (guidelines, 1 and 9.19). */
+  .segments.compact .name {
+    display: inline-grid;
+    white-space: nowrap;
+    font-size: var(--fs-label);
+  }
+  .segments.compact .name::after {
+    content: attr(data-text);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: var(--fw-strong);
+  }
+  .segments.compact .option {
+    min-height: 24px;
+  }
+
   .help {
     color: var(--muted);
     font-size: var(--fs-small);
