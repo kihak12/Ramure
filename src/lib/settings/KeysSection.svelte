@@ -6,6 +6,7 @@
   import SectionHeader from './SectionHeader.svelte';
   import { settingsPage } from './settings.svelte';
   import { announcer } from '../ui/announce.svelte';
+  import { matches, needleOf } from '../ui/match';
 
   // The action whose new combination is awaited.
   let recording = $state<string | null>(null);
@@ -17,11 +18,10 @@
   const MODULES = { git: 'Git', ssh: 'SSH', files: 'Files' } as const;
 
   const custom = $derived(Object.keys(keys.overrides).length > 0);
-  const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-  const needle = $derived(fold(filter.trim()));
+  const needle = $derived(needleOf(filter));
   // The filter searches the name, the group and the combination as it is shown.
   const shown = $derived(
-    SHORTCUTS.filter((s) => !needle || fold(`${s.title} ${s.group} ${display(keys.binding(s.id))}`).includes(needle)),
+    SHORTCUTS.filter((s) => matches(needle, s.title, s.group, display(keys.binding(s.id)))),
   );
 
   // The shortcuts of the application stay silent while a new one is typed.

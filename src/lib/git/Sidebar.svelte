@@ -9,6 +9,7 @@
   import { bare, type Label } from './labels';
   import type { Repo } from './repo.svelte';
   import { motion } from '../ui/motion';
+  import { matches, needleOf } from '../ui/match';
 
   let { repo }: { repo: Repo } = $props();
 
@@ -29,8 +30,9 @@
   let filter = $state('');
 
   const refs = $derived(repo.refs);
-  const needle = $derived(filter.trim().toLowerCase());
-  const match = (name: string) => !needle || name.toLowerCase().includes(needle);
+  // "add a" finds add-a-modal: a space stands for any separator of a name (guidelines, 9.3).
+  const needle = $derived(needleOf(filter));
+  const match = (name: string) => matches(needle, name);
   const branches = $derived((refs?.branches ?? []).filter((b) => match(b.name)));
   const remotes = $derived((refs?.remotes ?? []).filter((r) => match(r.name)));
   // The most recent tags first: the reverse of the sort by name comes close.

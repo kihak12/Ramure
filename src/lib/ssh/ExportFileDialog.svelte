@@ -7,7 +7,8 @@
   import { veil } from '../ui/veil';
   import { toasts } from '../ui/toasts.svelte';
   import { ssh } from './ssh.svelte';
-  import { addressOf, type Host } from './types';
+  import { addressOf, hostTexts, type Host } from './types';
+  import { matches, needleOf } from '../ui/match';
   // Writing hosts of the book into a file of Ramure, to hand to someone: never a secret
   // (guidelines, 9.15, "Importing and exporting hosts").
 
@@ -21,12 +22,8 @@
   let tried = $state(false);
 
   const hosts = $derived(ssh.hosts);
-  const needle = $derived(filter.trim().toLowerCase());
-  const shown = $derived(
-    needle
-      ? hosts.filter((h) => [h.alias, h.hostname, h.user, h.group, ...h.tags].some((v) => v.toLowerCase().includes(needle)))
-      : hosts,
-  );
+  const needle = $derived(needleOf(filter));
+  const shown = $derived(needle ? hosts.filter((h) => matches(needle, ...hostTexts(h, ssh.defaultUser))) : hosts);
   /** The hosts shown, under the headers of their groups, in the order of the book. */
   const groups = $derived.by(() => {
     const out: { name: string; hosts: Host[] }[] = [];
@@ -183,7 +180,7 @@
             {/each}
           </ul>
         {:else}
-          <p class="none">No host matches “{filter}”.</p>
+          <p class="none">No host matches “{filter.trim()}”.</p>
         {/each}
       {:else}
         <p class="none">No hosts: nothing to export.</p>

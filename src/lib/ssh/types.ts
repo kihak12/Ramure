@@ -133,6 +133,11 @@ export interface KeyInfo {
   encrypted: boolean;
 }
 
+/** The texts of a host that a filter searches (guidelines, 9.3): its name, its address as it is
+ *  shown, `deploy@web1.example.com:2222`, which holds its user, `defaultUser` when it has none, and
+ *  its port; its group and its tags. */
+export const hostTexts = (h: Host, defaultUser: string) => [h.alias, addressOf(h.user || defaultUser, h.hostname, h.port), h.group, ...h.tags];
+
 /** The address of a host, as it is shown: `deploy@vps.example.net:2222`. Without a user, the
  *  address alone, never an "@" on its own; the port, if it is given and is not 22 (guidelines, 9.21). */
 export function addressOf(user: string, hostname: string, port = 22): string {

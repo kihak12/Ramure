@@ -15,7 +15,8 @@
   import { mayCloseTerminal } from './guard';
   import { ssh, STATUS, type Session } from './ssh.svelte';
   import Terminal from './Terminal.svelte';
-  import { addressOf, count, emptyHost, type Host } from './types';
+  import { addressOf, count, emptyHost, hostTexts, type Host } from './types';
+  import { matches, needleOf } from '../ui/match';
   import { motion } from '../ui/motion';
   import { modules } from '../ui/modules.svelte';
   import { files } from '../files/files.svelte';
@@ -33,14 +34,8 @@
 
   let filter = $state('');
 
-  const needle = $derived(filter.trim().toLowerCase());
-  const shown = $derived(
-    ssh.hosts.filter(
-      (h) =>
-        !needle ||
-        [h.alias, h.hostname, h.user, h.group, ...h.tags].some((text) => text.toLowerCase().includes(needle)),
-    ),
-  );
+  const needle = $derived(needleOf(filter));
+  const shown = $derived(ssh.hosts.filter((h) => matches(needle, ...hostTexts(h, ssh.defaultUser))));
   // The hosts come sorted by group: they are cut into sections.
   const sections = $derived.by(() => {
     const out: { group: string; hosts: Host[] }[] = [];
@@ -240,7 +235,7 @@
           {#if !ssh.loaded}
             Loading hosts…
           {:else if ssh.hosts.length}
-            No host matches “{filter}”.
+            No host matches “{filter.trim()}”.
           {:else}
             No hosts. Add one, or import them from ~/.ssh/config, a Ramure file, FileZilla or PuTTY.
           {/if}

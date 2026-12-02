@@ -5,7 +5,8 @@
   import Icon from '../ui/Icon.svelte';
   import { modules } from '../ui/modules.svelte';
   import { ssh } from '../ssh/ssh.svelte';
-  import { addressOf, type Host } from '../ssh/types';
+  import { addressOf, hostTexts, type Host } from '../ssh/types';
+  import { matches, needleOf } from '../ui/match';
   import { files, type Pane } from './files.svelte';
 
   let { pane }: { pane: Pane } = $props();
@@ -13,12 +14,8 @@
   let filter = $state('');
   let home = $state('');
 
-  const needle = $derived(filter.trim().toLowerCase());
-  const shown = $derived(
-    ssh.hosts.filter(
-      (h) => !needle || [h.alias, h.hostname, h.user, h.group, ...h.tags].some((text) => text.toLowerCase().includes(needle)),
-    ),
-  );
+  const needle = $derived(needleOf(filter));
+  const shown = $derived(ssh.hosts.filter((h) => matches(needle, ...hostTexts(h, ssh.defaultUser))));
   // The hosts come sorted by group, as in the book: they are cut into sections.
   const sections = $derived.by(() => {
     const out: { group: string; hosts: Host[] }[] = [];
@@ -29,7 +26,7 @@
     }
     return out;
   });
-  const local = $derived(!needle || 'this machine'.includes(needle));
+  const local = $derived(matches(needle, 'This machine'));
 
   onMount(() => {
     invoke<string>('files_home', { place: { kind: 'local' } }).then((path) => (home = path)).catch(() => {});
@@ -105,7 +102,7 @@
         <button class="btn small" type="button" onclick={() => modules.show('ssh')}><Icon name="terminal" size={14} /> Show SSH terminal</button>
       </div>
     {:else if needle && !local && !shown.length}
-      <p class="none">No location matches “{filter}”.</p>
+      <p class="none">No location matches “{filter.trim()}”.</p>
     {/if}
   </div>
 </div>
