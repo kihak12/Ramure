@@ -9,6 +9,7 @@ import { recallEditor, showEditorWindow } from './editorWindow.svelte';
 import { OPERATION } from './repo.svelte';
 import { workspace } from './workspace.svelte';
 import { prefs, savePrefs } from './prefs.svelte';
+import { ides } from './ide.svelte';
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
@@ -124,6 +125,24 @@ export function gitCommands(): Command[] {
   }
   add({ id: 'open', group: 'Actions', icon: 'folder', title: 'Open repository…', run: () => void workspace.pick() });
   if (repo && open) add({ id: 'open-folder', group: 'Actions', icon: 'folder', title: 'Open repository folder', keywords: 'file manager explorer files show reveal', run: () => void openRepoFolder(repo) });
+  // The IDEs (guidelines, 9.7): the one a click opens, under its shortcut, then each one found,
+  // shown in the tab row or not. Opening an IDE changes nothing in git: never disabled by it.
+  if (repo && open) {
+    const current = ides.preferred;
+    add({
+      id: 'open-ide',
+      group: 'Actions',
+      icon: 'code',
+      title: current ? 'Open in the IDE' : 'Open in an IDE',
+      hint: current ? current.name : 'no IDE found',
+      disabled: !current,
+      keywords: 'ide editor code project',
+      run: () => current && void ides.open(current, repo.path),
+    });
+    for (const ide of ides.all) {
+      add({ id: `open-ide-${ide.id}`, group: 'Actions', icon: 'code', title: `Open in ${ide.name}`, keywords: `ide editor code project ${ide.short}`, run: () => void ides.open(ide, repo.path) });
+    }
+  }
   add({ id: 'clone', group: 'Actions', icon: 'cloud', title: 'Clone repository…', keywords: 'clone', run: () => (workspace.cloning = true) });
   add({ id: 'init', group: 'Actions', icon: 'plus', title: 'Initialize repository…', keywords: 'init new create', run: () => void workspace.init() });
   add({ id: 'tab-new', group: 'Actions', icon: 'plus', title: 'New tab', run: () => workspace.newTab() });

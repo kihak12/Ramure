@@ -3,6 +3,7 @@
 
 mod files;
 mod git;
+mod ide;
 mod journal;
 mod local;
 mod ssh;
@@ -132,6 +133,9 @@ pub fn run() {
             journal::journal_default_dir,
             journal::journal_open_dir,
             system::open_folder,
+            ide::ide_list,
+            ide::ide_program,
+            ide::ide_open,
             system::open_file,
             system::program_found,
             system::open_copy_dir,
