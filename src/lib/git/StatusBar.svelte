@@ -5,6 +5,7 @@
   import type { Repo } from './repo.svelte';
   import { motion } from '../ui/motion';
   import { announcer } from '../ui/announce.svelte';
+  import { ago } from '../ui/dates';
 
   let { repo }: { repo: Repo } = $props();
 
@@ -42,8 +43,7 @@
     if (!result || !repo.refs?.remoteNames.length) return '';
     if (!repo.settings.autoFetch) return 'Automatic fetch off';
     if (!repo.lastFetch) return `Automatic fetch every ${repo.settings.autoFetch} min`;
-    const minutes = Math.floor((now - repo.lastFetch.at) / 60_000);
-    const when = minutes < 1 ? 'just now' : `${minutes} min ago`;
+    const when = ago(repo.lastFetch.at, now);
     return repo.lastFetch.ok ? `Last fetch ${when}` : `Last fetch failed, ${when}`;
   });
 
@@ -52,9 +52,15 @@
     return () => window.clearInterval(timer);
   });
 
-  // What git starts doing, said once: "Switching to main…" (11).
+  // What git is doing, in a few words (guidelines, 9.13).
+  const doing = $derived(
+    repo.switching ? `Switching to ${repo.switching}…` : repo.busy === 'reword' ? 'Rewording…' : repo.busy === 'fetch' ? 'Fetching…' : 'Working…',
+  );
+
+  // What git starts doing, said once: "Switching to main…"; not an automatic fetch, which the
+  // user did not ask for (11).
   $effect(() => {
-    if (repo.busy) announcer.say(repo.switching ? `Switching to ${repo.switching}…` : repo.busy === 'reword' ? 'Rewording…' : 'Working…');
+    if (repo.busy && !repo.autoFetching) announcer.say(doing);
   });
 </script>
 
@@ -78,10 +84,12 @@
        would be read at each scroll and each minute. What git does is said once (11). -->
   <div class="stats">
     {#if repo.busy}
-      {@const doing = repo.switching ? `Switching to ${repo.switching}…` : repo.busy === 'reword' ? 'Rewording…' : 'Working…'}
       <span class="busy" title={doing}><span class="spinner" aria-hidden="true"></span><span class="doing">{doing}</span></span>
     {/if}
-    {#if fetchText}<span class="fetch" class:bad={repo.lastFetch?.ok === false} title={fetchText}>{fetchText}</span>{/if}
+    {#if fetchText}
+      {@const failed = repo.lastFetch?.ok === false}
+      <span class="fetch" class:bad={failed} title={failed ? `${fetchText}. Fetch to see why.` : fetchText}>{fetchText}</span>
+    {/if}
     {#if repo.loading}
       <span>Loading…</span>
     {:else if result}

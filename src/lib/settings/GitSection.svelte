@@ -90,7 +90,7 @@
 
 <section class="group" aria-labelledby="group-sync">
   <h3 id="group-sync">Sync</h3>
-  <SettingRow id="set-fetch" name="Automatic fetch" help="In minutes. 0 turns it off." error={minutesError}>
+  <SettingRow id="set-fetch" name="Automatic fetch" help="How often, in minutes. A repository fetched longer ago is fetched as soon as it opens. 0 turns it off." error={minutesError}>
     <span class="unit">
       <input
         id="set-fetch"

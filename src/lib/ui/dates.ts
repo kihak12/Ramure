@@ -31,5 +31,14 @@ export function dateTime(ms: number): string {
   return `${date(ms, format)}${format === 'text' ? ', ' : ' '}${time(ms)}`;
 }
 
+/** How long ago `at` was, in a short sentence: "just now", "5 min ago", "3 h ago", "2 d ago" (9.13, 9.23). */
+export function ago(at: number, now = Date.now()): string {
+  const minutes = Math.floor((now - at) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours} h ago` : `${Math.floor(hours / 24)} d ago`;
+}
+
 /** A moment in full, in a tooltip: "Wednesday, November 25, 2026 at 14:30:05". */
 export const fullDateTime = (ms: number) => `${long.format(ms)} at ${time(ms)}`;

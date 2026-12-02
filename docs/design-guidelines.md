@@ -199,6 +199,7 @@ Every theme must meet them, in light and in dark.
 | `--muted` on `--panel`, `--side`, `--sel`, `--raised`, `--hover`, `--hover-side`, `--warn-soft` | 4.5:1 |
 | `--on-accent` on `--accent`, `--bad` and each branch color, at rest and on hover | 4.5:1 |
 | `--ok`, `--warn`, `--bad` on `--panel`, `--bg` and `--raised` (the result of a test in a dialog) | 4.5:1 |
+| `--bad` on `--side` (a fetch that failed, in the status bar, 9.13) | 4.5:1 |
 | `--bad` on `--bad-soft` and `--warn-soft` (ghost danger button, destructive menu item, the banner of an operation) | 4.5:1 |
 | `--accent` and each branch color on `--panel` | 3:1 |
 | `--accent` on `--accent-soft` (the icon of an active module or of a pressed action) | 3:1 |
@@ -1274,7 +1275,19 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   command that lists the files of a commit, when the commit is selected, is not one of them: it
   stays the last command.
 - During an operation, the right side starts with the waiting ring and a few words:
-  "Switching to main…", or "Working…" when the operation has no name of its own.
+  "Switching to main…", "Fetching…", or "Working…" when the operation has no name of its own.
+- **The last fetch** follows, for a repository that has a remote: "Last fetch just now" under a
+  minute, then "Last fetch 3 min ago", "… 2 h ago", "… 4 d ago", the time of a fetch made
+  elsewhere included (9.18, "Automatic fetch"); "Last fetch failed, 3 min ago" in `--bad`;
+  "Automatic fetch every 5 min" while no fetch is known; "Automatic fetch off" when the setting
+  is 0. It is the text that is cut first when room runs short, whole in its tooltip.
+- **An automatic fetch** shows as a fetch asked for, though the user did not ask for it: the
+  waiting ring on the tab and in the status bar, with "Fetching…", and the actions that change the
+  repository unavailable until it ends, as during any operation of git (8, 9.2). Showing it says
+  why they are. It is not announced (11). Its failure is said in the status bar only, with no
+  notification: the next fetch may succeed, and the user may be offline on purpose. Its tooltip
+  says what to do: "Last fetch failed, 3 min ago. Fetch to see why." A fetch asked for shows git's
+  output (9.11).
 - **The command log**, which the last command opens over the graph, is a stop of the tab order
   right after its button while it is open, though drawn above it, as a menu follows what opened
   it; its ring is drawn inside its edge, and the keyboard scrolls it. Escape closes it, after a
@@ -1948,8 +1961,31 @@ set to reads at a glance.
   afternoon both ways, "The time that goes with a date, to the second: 14:30:05 or 2:30:05 PM."
 - A choice applies at once, everywhere: the Modified column of the Files module (9.24), the
   commit detail (9.22), the date column of the graph (10.1), the date of an update (9.23), the
-  time of a tunnel's last failure (9.15). Relative dates ("3 days ago") stay relative, and the
-  session logs, which are files, keep the format of section 12.
+  time of a tunnel's last failure (9.15). Relative dates stay relative: short where room is
+  short, "3 min ago", "2 h ago", "4 d ago" (9.13, 9.23), written out on the start page, "3 days
+  ago", "yesterday". The session logs, which are files, keep the format of section 12.
+
+**Automatic fetch** is a setting of the "Git" section, group "Sync": a number of minutes, from
+0 to 60, 5 by default; its help: "How often, in minutes. A repository fetched longer ago is
+fetched as soon as it opens. 0 turns it off."
+
+- It fetches, never pulls. A fetch only updates the remote branches: it changes nothing of the
+  working tree, the branches or the index, and may run unasked. A pull merges or rebases into the
+  current branch, may stop on a conflict and changes files the user may be editing: it stays an
+  action of the user, which the counts "2 to pull" invite.
+- An open repository, shown in its tab or not, is fetched when its last fetch is older than the
+  setting. The last fetch is read from git: the time of `.git/FETCH_HEAD`, which every fetch
+  writes, in Ramure or in a terminal, that of the tab (9.20) included; empty, it was left by a
+  fetch that failed. A restart does not forget it, and a fetch made elsewhere a moment ago is not
+  made again.
+- This is checked at once each time the history of a repository is loaded, when it opens from
+  the start page, "Open", a clone or the tabs restored at launch, and when the window comes back
+  after it was hidden; then every 20 s. Each time the last fetch known seems old, git is read
+  again before fetching. A repository never fetched, with no `FETCH_HEAD`, is fetched at the
+  first check: at once when it opens, within 20 s when the setting goes from 0 to a number.
+- It waits while git works in the repository and while the window is hidden; a repository with
+  no remote has nothing to fetch.
+- 0 turns it off: nothing is fetched, on opening either. The status bar says how it goes (9.13).
 
 **Files** is a section, group "Opening files", for "Open" of the Files module (9.24):
 
@@ -3348,8 +3384,8 @@ many parallel branches has a wide graph, and a card of the same width shows fewe
   the answer to "Check for updates", an operation that stopped, what git starts doing, the line
   of the keyboard cursor in a diff, a warning that comes, a copy that starts ("Copying
   report.pdf…", its later states in its row), the reason of a refusal (F2 on a commit that cannot
-  be reworded), a note that comes under a field; never what changes on its own, the
-  timings of the status bar, the clock of the last fetch, each line of a clone. A count told by an
+  be reworded), a note that comes under a field; never what changes on its own, an
+  automatic fetch (9.13), the timings of the status bar, the clock of the last fetch, each line of a clone. A count told by an
   icon says its meaning in words: "2 to pull", "3 modified"; a busy mark is an image with a name
   ("Working"); a button that opens a menu says whether it is open (`aria-expanded`).
 - **Both themes.** A screen is not finished until it has been checked in light and in dark.

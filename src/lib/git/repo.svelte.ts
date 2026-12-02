@@ -97,6 +97,8 @@ export class Repo {
   loading = $state(false);
   /** Operation running (`fetch`, `commit`, `index`…); empty when the repository is free. */
   busy = $state('');
+  /** The fetch that runs is an automatic one, which is not announced (guidelines, 9.13). */
+  autoFetching = $state(false);
   /** Branch targeted by the switch in progress, to show the wait where it was asked for. */
   switching = $state<string | null>(null);
   error = $state('');
@@ -203,7 +205,6 @@ export class Repo {
 
   // Current commit when the history was last loaded; `undefined` while it is unknown.
   #logHead: string | null | undefined;
-  #opened = Date.now();
   #diffToken = 0;
   #detailTimer = 0;
 
@@ -261,7 +262,6 @@ export class Repo {
         this.message = '';
         this.amend = false;
         this.lastFetch = null;
-        this.#opened = Date.now();
         this.closeDiff();
         this.conflictFile = null;
       }
@@ -280,7 +280,8 @@ export class Repo {
       }
       this.#logHead = undefined;
       void this.refreshStatus(true);
-      void this.refreshRefs();
+      // A repository fetched long ago, or never, fetches at once (guidelines, 9.18).
+      void this.refreshRefs().then(() => this.#fetchIfStale());
       await tick();
       // Two frames later, the graph is really on screen.
       requestAnimationFrame(() =>
@@ -552,6 +553,7 @@ export class Repo {
       }, SYNC[action].done, spared);
       return rejected ? 'rejected' : undefined;
     }
+    this.autoFetching = true;
     this.busy = action;
     let changed = false;
     try {
@@ -562,6 +564,7 @@ export class Repo {
       this.lastFetch = { at: Date.now(), ok: false };
     } finally {
       this.busy = '';
+      this.autoFetching = false;
     }
     // Nothing new: no need to redraw the graph.
     if (changed) await this.reload();
@@ -717,16 +720,43 @@ export class Repo {
     this.#rewordBack();
   }
 
-  /** Starts the automatic fetch; returns the function that stops it. */
+  /**
+   * Starts the automatic fetch (guidelines, 9.13 and 9.18) and returns the function that stops it:
+   * every few minutes while the repository is open; at once when it is opened, or when the window
+   * comes back, if its last fetch, made here or elsewhere, is older than that. A fetch, never a
+   * pull: it changes nothing the user works on.
+   */
   startAutoFetch() {
-    const timer = window.setInterval(() => {
-      const every = this.settings.autoFetch;
-      if (!every || !this.result || this.locked || document.hidden) return;
-      if (!this.refs?.remoteNames.length) return;
-      const last = this.lastFetch?.at ?? this.#opened;
-      if (Date.now() - last >= every * 60_000) void this.sync('fetch', true);
-    }, 20_000);
-    return () => window.clearInterval(timer);
+    const timer = window.setInterval(() => void this.#fetchIfStale(), 20_000);
+    const back = () => {
+      if (!document.hidden) void this.#fetchIfStale();
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }
+
+  /** Whether the repository may fetch now and its last fetch known here is older than the
+   *  setting, or unknown. */
+  #due() {
+    const every = this.settings.autoFetch;
+    if (!every || !this.result || this.locked || document.hidden) return false;
+    if (!this.refs?.remoteNames.length) return false;
+    return Date.now() - (this.lastFetch?.at ?? 0) >= every * 60_000;
+  }
+
+  /** Fetches if the last fetch is old, or if there was none. Before, git is read again: the time
+   *  of `.git/FETCH_HEAD`, which a fetch made outside Ramure writes too. */
+  async #fetchIfStale() {
+    if (!this.#due()) return;
+    const repo = this.result?.repo;
+    const last = await invoke<{ at: number; ok: boolean } | null>('git_last_fetch', { repo }).catch(() => null);
+    if (this.result?.repo !== repo) return;
+    // The status bar says it, failed or not, and the next check counts from it.
+    if (last && (!this.lastFetch || last.at > this.lastFetch.at)) this.lastFetch = last;
+    if (this.#due()) void this.sync('fetch', true);
   }
 
   // --- Diff -------------------------------------------------------------------------------

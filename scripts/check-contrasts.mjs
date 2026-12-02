@@ -121,6 +121,8 @@ function check(name, t, dark) {
   // A ghost danger button and the destructive item of a menu, hovered, and in the banner of a
   // stopped operation.
   for (const bg of ['--bad-soft', '--warn-soft']) need(`--bad on ${bg}`, contrast(t['--bad'], t[bg]), 4.5);
+  // A fetch that failed, in the status bar, on the window background (9.13).
+  need('--bad on --side', contrast(t['--bad'], t['--side']), 4.5);
   // A transfer that ended badly, on its tinted box (9.24): the icon of an incomplete one, the way
   // of a failed one.
   need('--warn on --warn-soft', contrast(t['--warn'], t['--warn-soft']), 3);
