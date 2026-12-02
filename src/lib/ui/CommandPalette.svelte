@@ -1,7 +1,8 @@
 <script lang="ts">
   import { veil } from './veil';
   import Icon from './Icon.svelte';
-  import { fold, palette, score, type Command } from './palette.svelte';
+  import { fold } from './match';
+  import { palette, score, type Command } from './palette.svelte';
 
   const MAX_RESULTS = 80;
 

@@ -835,6 +835,21 @@ its own buttons.
   tooltip.
 - A filter field carries a 14 px magnifier on its left, in `--muted`; its hint names what it
   filters, and so does its accessible name.
+- **What a filter finds.** A row is kept when one of its texts, a name, an address as it is
+  shown (`deploy@web1.example.com:2222`, 9.21), a group, holds what is typed, read the same way
+  on both sides: case and accents ignored, and the separators of a name, a space, `-`, `_`, `/`,
+  `.`, `:` and `+`, all alike, a run of them counting as one. A space typed stands for any of
+  them, and so does any of them typed: "add a" and "add_a" find `add-a-modal` and
+  `feature/add_a_modal`, not `add-network`; "main add" finds the stash "On main: Add a modal";
+  "ctrl f" finds "Ctrl + F"; "equipe" finds "Équipe". Any other character, an `@` or a `#`, is
+  searched as it is. The separators at both ends of what is typed are left out, so that the rows
+  do not jump while the next word is begun ("origin/" looks for "origin"), and a search of
+  separators alone keeps every row; the sentence that says nothing matches quotes what was typed
+  without the spaces at its ends. Every filter field reads it so, one helper for all
+  (`src/lib/ui/match.ts`). The search of a terminal (9.15), which looks for the text as it is,
+  and the palette (9.12), which ranks the commands by each word typed, follow their own rules;
+  the palette ignores case and accents, and starts a word after the same separators, with the
+  same helper.
 - A unit follows the field it belongs to, 6 px away, in 12 px, `--muted`: "min".
 
 ### 9.4 Branch and tag labels

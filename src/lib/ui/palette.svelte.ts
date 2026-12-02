@@ -1,5 +1,6 @@
 // Command palette: one search over the actions available (Ctrl + K).
 import type { IconName } from './Icon.svelte';
+import { fold, isSeparator } from './match';
 
 export interface Command {
   id: string;
@@ -37,13 +38,6 @@ class Palette {
 
 export const palette = new Palette();
 
-/** Lower case without diacritics: a name with accents is found when typed without them. */
-export const fold = (text: string) =>
-  text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-
 /**
  * Scores a command for a search; 0 if it does not match. Each word of the search must appear: at
  * the start of the title (the best), at the start of a word, elsewhere, or letter by letter in
@@ -56,7 +50,7 @@ export function score(command: Command, words: string[]): number {
   for (const word of words) {
     const at = title.indexOf(word);
     if (at === 0) total += 100;
-    else if (at > 0 && /[\s/\-_.:]/.test(title[at - 1])) total += 60;
+    else if (at > 0 && isSeparator(title[at - 1])) total += 60;
     else if (at > 0) total += 40;
     else if (extra.includes(word)) total += 25;
     else if (subsequence(title, word)) total += 8;
