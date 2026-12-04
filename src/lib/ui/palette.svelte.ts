@@ -1,6 +1,6 @@
-// Command palette: one search over the actions available (Ctrl + K).
+// Command palette: one search over the actions available (Ctrl + K). How it finds and orders
+// them is in `rank.ts`.
 import type { IconName } from './Icon.svelte';
-import { fold, isSeparator } from './match';
 
 export interface Command {
   id: string;
@@ -37,31 +37,3 @@ class Palette {
 }
 
 export const palette = new Palette();
-
-/**
- * Scores a command for a search; 0 if it does not match. Each word of the search must appear: at
- * the start of the title (the best), at the start of a word, elsewhere, or letter by letter in
- * order (the worst).
- */
-export function score(command: Command, words: string[]): number {
-  const title = fold(command.title);
-  const extra = fold(`${command.keywords ?? ''} ${command.hint ?? ''}`);
-  let total = 1;
-  for (const word of words) {
-    const at = title.indexOf(word);
-    if (at === 0) total += 100;
-    else if (at > 0 && isSeparator(title[at - 1])) total += 60;
-    else if (at > 0) total += 40;
-    else if (extra.includes(word)) total += 25;
-    else if (subsequence(title, word)) total += 8;
-    else return 0;
-  }
-  // For an equal match, the shortest title is the most precise.
-  return total - Math.min(title.length, 60) / 100;
-}
-
-function subsequence(text: string, word: string) {
-  let i = 0;
-  for (const ch of text) if (ch === word[i]) i++;
-  return i === word.length;
-}

@@ -45,7 +45,7 @@ export function gitCommands(): Command[] {
     }
     add({ id: 'fetch', group: 'Actions', icon: 'fetch', title: 'Fetch', keywords: 'remote download update', hint: why([!idle, BUSY]) ?? 'git fetch --all --prune', disabled: !idle, run: () => void repo.sync('fetch') });
     add({ id: 'pull', group: 'Actions', icon: 'pull', title: 'Pull', keywords: 'remote update', hint: why([!status?.upstream, 'no remote branch'], [!idle, BUSY]) ?? status?.upstream ?? undefined, disabled: !idle || !status?.upstream, run: () => void repo.sync('pull') });
-    add({ id: 'push', group: 'Actions', icon: 'push', title: status?.upstream || !branch ? 'Push' : 'Publish branch', keywords: 'remote upload publish', hint: why([!branch, 'no branch: HEAD is detached'], [!idle, BUSY]) ?? (status?.ahead ? `${plural(status.ahead, 'commit')} to push` : undefined), disabled: !idle || !branch, run: () => void push(repo) });
+    add({ id: 'push', group: 'Actions', icon: 'push', title: status?.upstream || !branch ? 'Push' : 'Publish branch', keywords: 'push remote upload publish', hint: why([!branch, 'no branch: HEAD is detached'], [!idle, BUSY]) ?? (status?.ahead ? `${plural(status.ahead, 'commit')} to push` : undefined), disabled: !idle || !branch, run: () => void push(repo) });
     add({ id: 'push-force', group: 'Actions', icon: 'push', title: 'Force push…', keywords: 'push force lease', hint: why([!status?.upstream, 'no remote branch'], [!idle, BUSY]), disabled: !idle || !status?.upstream, run: () => void forcePush(repo) });
     const reword = repo.current && !repo.current.wip ? repo.rewordCheck(repo.current) : null;
     add({

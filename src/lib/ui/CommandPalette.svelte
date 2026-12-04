@@ -1,8 +1,8 @@
 <script lang="ts">
   import { veil } from './veil';
   import Icon from './Icon.svelte';
-  import { fold } from './match';
-  import { palette, score, type Command } from './palette.svelte';
+  import { palette, type Command } from './palette.svelte';
+  import { rank } from './rank';
 
   const MAX_RESULTS = 80;
 
@@ -13,19 +13,9 @@
 
   const commands = $derived(palette.commands);
 
-  // Results in display order: by group, then from the most relevant to the least.
-  const results = $derived.by(() => {
-    if (!commands) return [];
-    const words = fold(query).split(/\s+/).filter(Boolean);
-    const order = new Map<string, number>();
-    for (const command of commands) if (!order.has(command.group)) order.set(command.group, order.size);
-    return commands
-      .map((command, index) => ({ command, index, points: words.length ? score(command, words) : 1 }))
-      .filter((entry) => entry.points > 0)
-      .sort((a, b) => order.get(a.command.group)! - order.get(b.command.group)! || b.points - a.points || a.index - b.index)
-      .slice(0, MAX_RESULTS)
-      .map((entry) => entry.command);
-  });
+  // Results in display order: the group of the best match first, the best match first in its
+  // group (guidelines, 9.12).
+  const results = $derived(commands ? rank(commands, query).slice(0, MAX_RESULTS) : []);
 
   $effect(() => {
     if (!element) return;
@@ -153,7 +143,7 @@
             {#if command.shortcut}<span class="keys">{#each command.shortcut.split(' + ') as part, n (n)}<kbd>{part}</kbd>{/each}</span>{/if}
           </div>
         {:else}
-          <p class="none">No results for “{query}”</p>
+          <p class="none">No results for “{query.trim()}”</p>
         {/each}
       </div>
 
