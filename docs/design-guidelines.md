@@ -1418,8 +1418,9 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
 - Added line: a background at `--tint-added` of `--ok`, a "+" sign in `--ok`. Removed line: a
   background at `--tint-removed` of `--bad`, a "−" sign in `--bad` (2.7).
 - The sign is always there: color alone never says whether a line is added or removed.
-- **Its layout**, "Unified" or "Side by side", is a choice in segments (9.19) in the header of the
-  card, named "Diff layout" for a screen reader: one stop, on the layout shown, the arrows change
+- **Its layout**, "Unified" or "Side by side", is a choice in compact segments (9.19) in the header
+  of the card, 28 px high, its segments of 24 px as its small buttons, each as wide as its name,
+  named "Diff layout" for a screen reader: one stop, on the layout shown, the arrows change
   it. It never shrinks: the hint, then the counts, give way first, and the name of the file keeps
   80 px; when even that does not fit, the header wraps, rather than cut "Close".
 - **The keyboard.** A diff opens in the center, to the left of the list of files that opened it:
@@ -2177,7 +2178,8 @@ the combination of its row.
 
 A few options, all in view, for a setting whose options need a word of explanation or are
 better seen than named: the theme, the way to pull, the style of the graph, the layout of the
-diff; or two or three short ones, in segments: the clock, the layout of an open diff (9.14). Nothing has to be opened to compare
+diff in the settings; or two or three short ones, in segments: the clock; in compact segments, the layout of an
+open diff (9.14). Nothing has to be opened to compare
 them.
 
 The control of a setting follows from its options: on or off, a switch (9.3); two or three short
@@ -2199,7 +2201,8 @@ better seen, tiles; many options, or plain values, a list (9.3).
   tint say it in its place. The name of the setting names the group (`aria-labelledby`); where no
   text on screen names it, its accessible name does ("Diff layout", 9.14). Plain
   values go to segments when they are two or three, to a list (9.3) from four.
-- **Compact segments**, for the header of a list ("List" / "Tree" of the changed files, 9.6):
+- **Compact segments**, for the header of a list ("List" / "Tree" of the changed files, 9.6) or
+  of a card, among small buttons (the layout of a diff, 9.14):
   28 px high, 1 px inside the border and between the segments (derived values, not gaps of 4.1),
   segments of 24 px, the target of a small button (11), their names at 12 px as that of a small
   button; an icon at 14 px may come before the name, 6 px from it, in its color. Each segment
