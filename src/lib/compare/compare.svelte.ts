@@ -5,7 +5,9 @@ import type { EditorState } from '@codemirror/state';
 import { invoke } from '@tauri-apps/api/core';
 import { announcer } from '../ui/announce.svelte';
 import { toasts } from '../ui/toasts.svelte';
-import { compare, type Comparison, type Difference, type Options } from './diff';
+import type { Comparison, Difference, Options } from './diff';
+import { work, type Answer, type Question, type Sent } from './work';
+import CompareWorker from './compare.worker.ts?worker';
 import { formatJson, looksLikeJson } from './format';
 import type { PaneInfo, Side } from './ComparePane.svelte';
 
@@ -29,14 +31,25 @@ export interface PaneApi {
 /** What the core says when the clipboard holds no text (`src-tauri/src/system.rs`). */
 const EMPTY_CLIPBOARD = 'The clipboard holds no text.';
 
-/** Past this size, in all, the texts are not compared (guidelines, 9.29). */
-export const MAX_BYTES = 10_000_000;
+/** Past this size, in all, the texts are not compared (guidelines, 9.29). The sizes count
+ *  characters, a million to the MB, as a text in English weighs. */
+export const MAX_BYTES = 20_000_000;
+/** Up to this size, in all, the texts are compared a moment after each change; past it, once
+ *  the typing has stopped for longer (guidelines, 9.29). */
+const LIVE_BYTES = 1_000_000;
+/** What the toolbar says, and a screen reader hears, when the texts are not compared (9.29). */
+export const TOO_LARGE = 'These texts are too large to compare: shorten them to 20 MB in all.';
+export const FAILED = 'These texts could not be compared. Change one to try again.';
+/** A comparison longer than this says so in the toolbar: "Comparing…" (9.29). */
+const SLOW_MS = 300;
 
 const NAME: Record<Side, string> = { left: 'Left', right: 'Right' };
 
 /** "whitespace is", "case is", "whitespace and case are": what is ignored, in a sentence. */
 export const ignoredWords = (o: Options) => (o.whitespace && o.case ? 'whitespace and case are' : o.whitespace ? 'whitespace is' : 'case is');
-const fmt = (n: number) => n.toLocaleString('en-US');
+/** One formatter for every count: making one per number is slow, past a thousand marks. */
+const numbers = new Intl.NumberFormat('en-US');
+export const fmt = (n: number) => numbers.format(n);
 
 /** "lines 12 to 14 on the left", "line 3 on the right", "no line on the left". */
 function where(from: number, to: number, side: Side) {
@@ -65,9 +78,24 @@ class Comparer {
   onlyDiffers = $state<'whitespace' | 'case' | 'both' | null>(null);
   /** No difference, and the same characters too: nothing was ignored to find them alike. */
   exact = $state(false);
+  /** The options of the comparison shown: what its sentence says was ignored. */
+  comparedWith = $state<Options>({ whitespace: false, case: false });
+  /** A comparison has been running for more than 300 ms, or a first one is due on texts past
+   *  1 MB, with nothing of a last one to keep: the toolbar says so (9.29). */
+  comparing = $state(false);
+  /** The last comparison failed: the toolbar says so until a text or an option changes (9.29). */
+  failed = $state(false);
   /** Why a text could not be formatted; gone as soon as it changes (guidelines, 9.29). */
   errors = $state<Record<Side, string>>({ left: '', right: '' });
   #timer = 0;
+  /** The number of the last question asked: an older answer is dropped. */
+  #asked = 0;
+  /** The question the worker is on, if any: a newer one stops it. */
+  #working = 0;
+  #worker: Worker | null | undefined;
+  /** Who waits for the answer to each question; null: it failed. */
+  #answers = new Map<number, (answer: Answer | null) => void>();
+  #slow = 0;
   /** The lines of the texts as last compared, and who faces whom. */
   #lines: Record<Side, string[]> = { left: [], right: [] };
   #partners: Record<Side, Int32Array> = { left: new Int32Array(0), right: new Int32Array(0) };
@@ -78,50 +106,154 @@ class Comparer {
     if (!pane) return;
     this.texts[side] = { lines: pane.lineCount(), empty: pane.length() === 0, json: looksLikeJson(pane.start()) };
     if (this.errors[side]) this.errors[side] = '';
+    // A change is the new try a failure asks for: its sentence goes at once.
+    this.failed = false;
     window.clearTimeout(this.#timer);
-    const size = (this.panes.left?.length() ?? 0) + (this.panes.right?.length() ?? 0);
-    this.#timer = window.setTimeout(() => this.run(), size > 1_000_000 ? 400 : 150);
-  }
-
-  /** Compares the two texts as they are, at once. */
-  run() {
-    window.clearTimeout(this.#timer);
-    const { left, right } = this.panes;
-    if (!left || !right) return;
-    this.tooLarge = left.length() + right.length() > MAX_BYTES;
-    if (this.tooLarge || !left.length() || !right.length()) {
-      this.comparison = null;
-      this.current = -1;
-      this.onlyDiffers = null;
-      this.exact = false;
-      left.setInfo(null);
-      right.setInfo(null);
+    const left = this.panes.left?.length() ?? 0;
+    const right = this.panes.right?.length() ?? 0;
+    const size = left + right;
+    // An empty text, or texts past the limit, leave nothing to compare: the toolbar says so at
+    // once, never beside a counter that no longer holds (9.29). Once this change is drawn: an
+    // editor takes no new change while it reports one.
+    if (!left || !right || size > MAX_BYTES) {
+      queueMicrotask(() => void this.run());
       return;
     }
-    this.#lines = { left: left.lines(), right: right.lines() };
-    const options = this.options;
-    const comparison = compare(this.#lines.left, this.#lines.right, options);
-    // Whitespace or case alone, which would show lines that look alike: said in the toolbar. Not
-    // past 2 MB, where it would take as long again as the comparison.
-    this.onlyDiffers = null;
-    if (comparison.differences.length && left.length() + right.length() <= 2_000_000) {
-      const none = (o: Options) => !compare(this.#lines.left, this.#lines.right, o).differences.length;
-      if (!options.whitespace && none({ ...options, whitespace: true })) this.onlyDiffers = 'whitespace';
-      else if (!options.case && none({ ...options, case: true })) this.onlyDiffers = 'case';
-      else if (!options.whitespace && !options.case && none({ whitespace: true, case: true })) this.onlyDiffers = 'both';
+    // Back under the limit, the refusal goes at once; the comparison comes once the typing stops,
+    // or at once for a first one up to 1 MB: nothing of a last one stands meanwhile (9.29).
+    this.tooLarge = false;
+    if (this.#first(size)) this.comparing = true;
+    const wait = size > LIVE_BYTES ? 600 : this.comparison ? 150 : 0;
+    this.#timer = window.setTimeout(() => void this.run(), wait);
+  }
+
+  /** Compares the two texts as they are, at once, apart from the interface; resolves once the
+   *  answer is drawn, or once the texts need none. A question that a newer one replaces never
+   *  resolves: what it would have said is not said (guidelines, 9.29). */
+  run(): Promise<void> {
+    window.clearTimeout(this.#timer);
+    const { left, right } = this.panes;
+    if (!left || !right) return Promise.resolve();
+    const size = left.length() + right.length();
+    const wasTooLarge = this.tooLarge;
+    this.tooLarge = size > MAX_BYTES;
+    this.failed = false;
+    if (this.tooLarge || !left.length() || !right.length()) {
+      // A question still out has no answer to give any more.
+      this.#asked++;
+      this.#settle();
+      this.#clear();
+      // A refusal is heard at once, once, when it begins (11).
+      if (this.tooLarge && !wasTooLarge) announcer.say(TOO_LARGE, true);
+      return Promise.resolve();
     }
-    this.exact = !comparison.differences.length && (!(options.whitespace || options.case) || left.text() === right.text());
-    const partners = { left: new Int32Array(this.#lines.left.length).fill(-2), right: new Int32Array(this.#lines.right.length).fill(-2) };
-    for (const d of comparison.differences) {
-      for (const r of d.rows) {
-        if (r.a !== null) partners.left[r.a] = r.b ?? -1;
-        if (r.b !== null) partners.right[r.b] = r.a ?? -1;
+    const lines = { left: left.lines(), right: right.lines() };
+    const question: Question = { id: ++this.#asked, left: lines.left, right: lines.right, options: { ...this.options }, size };
+    window.clearTimeout(this.#slow);
+    if (this.#first(size)) {
+      this.comparing = true;
+    } else {
+      this.#slow = window.setTimeout(() => {
+        if (this.#asked === question.id) this.comparing = true;
+      }, SLOW_MS);
+    }
+    return this.#ask(question).then((answer) => {
+      if (!answer || answer.id !== this.#asked) return;
+      this.#settle();
+      this.#lines = lines;
+      this.#partners = answer.partners;
+      this.onlyDiffers = answer.onlyDiffers;
+      this.exact = answer.exact;
+      this.comparedWith = question.options;
+      this.comparison = answer.comparison;
+      if (this.current >= answer.comparison.differences.length) this.current = answer.comparison.differences.length - 1;
+      this.#draw();
+    });
+  }
+
+  /** No comparison to keep in the toolbar meanwhile, and one that takes time: past 1 MB, the
+   *  first comparison of two texts says so at once, rather than leave the toolbar empty (9.29). */
+  #first(size: number) {
+    return !this.comparison && size > LIVE_BYTES;
+  }
+
+  /** The comparison of question `id` failed. If it is the last asked, the marks of the last one
+   *  go, since they no longer match the texts, and the toolbar says so (guidelines, 9.29). */
+  #fail(id: number, why: unknown) {
+    console.error('The comparison failed:', why);
+    if (id !== this.#asked) return;
+    this.#settle();
+    this.#clear();
+    this.failed = true;
+    announcer.say(FAILED, true);
+  }
+
+  /** No comparison is running any more: "Comparing…" goes. */
+  #settle() {
+    window.clearTimeout(this.#slow);
+    this.comparing = false;
+  }
+
+  /** No comparison to show: the marks go from the texts. */
+  #clear() {
+    if (!this.comparison) return;
+    this.comparison = null;
+    this.current = -1;
+    this.onlyDiffers = null;
+    this.exact = false;
+    this.panes.left?.setInfo(null);
+    this.panes.right?.setInfo(null);
+  }
+
+  /** Asks the worker; where none can start, compares at once. A question the worker is still on
+   *  is dropped with the worker, which a new one replaces. */
+  #ask(question: Question): Promise<Answer | null> {
+    if (this.#worker && this.#working) {
+      this.#worker.terminate();
+      this.#worker = undefined;
+      this.#answers.clear();
+    }
+    if (this.#worker === undefined) {
+      try {
+        const worker = new CompareWorker();
+        worker.onmessage = (event: MessageEvent<Answer>) => {
+          this.#working = 0;
+          this.#answers.get(event.data.id)?.(event.data);
+          this.#answers.delete(event.data.id);
+        };
+        // A comparison that fails gives no answer, and the next question starts a new worker.
+        worker.onerror = (event) => {
+          event.preventDefault();
+          worker.terminate();
+          if (this.#worker === worker) this.#worker = undefined;
+          const failed = this.#working;
+          this.#working = 0;
+          const waiting = this.#answers.get(failed);
+          this.#answers.clear();
+          this.#fail(failed, event.message);
+          waiting?.(null);
+        };
+        this.#worker = worker;
+      } catch {
+        this.#worker = null;
       }
     }
-    this.#partners = partners;
-    this.comparison = comparison;
-    if (this.current >= comparison.differences.length) this.current = comparison.differences.length - 1;
-    this.#draw();
+    const worker = this.#worker;
+    if (!worker) {
+      try {
+        return Promise.resolve(work(question));
+      } catch (e) {
+        this.#fail(question.id, e);
+        return Promise.resolve(null);
+      }
+    }
+    return new Promise((resolve) => {
+      this.#answers.set(question.id, resolve);
+      this.#working = question.id;
+      // Each text whole: one string is copied to the worker much faster than its lines one by one.
+      const sent: Sent = { ...question, left: question.left.join('\n'), right: question.right.join('\n') };
+      worker.postMessage(sent);
+    });
   }
 
   /** Gives each text what it draws: the lines facing it, its blanks, the current difference. */
@@ -138,11 +270,12 @@ class Comparer {
    *  what that gives is said (guidelines, 9.29). */
   toggle(option: keyof Options) {
     this.options = { ...this.options, [option]: !this.options[option] };
-    this.run();
-    const c = this.comparison;
-    if (!c) return;
-    const n = c.differences.length;
-    announcer.say(n ? `${fmt(n)} difference${n === 1 ? '' : 's'}` : this.exact ? 'The texts are identical.' : `The texts are identical when ${ignoredWords(this.options)} ignored.`);
+    void this.run().then(() => {
+      const c = this.comparison;
+      if (!c) return;
+      const n = c.differences.length;
+      announcer.say(n ? `${fmt(n)} difference${n === 1 ? '' : 's'}` : this.exact ? 'The texts are identical.' : `The texts are identical when ${ignoredWords(this.options)} ignored.`);
+    });
   }
 
   /** Makes difference `i` the current one; `bring`: to the middle of the texts, and said. */
@@ -216,14 +349,14 @@ class Comparer {
     this.#format(side);
     // The keyboard goes back to the text, where Ctrl + Z undoes it; an error keeps its caret.
     if (!this.errors[side]) this.panes[side]?.focus();
-    this.run();
+    void this.run();
   }
 
   /** Both texts; one notification offers to undo both at once (guidelines, 9.29). */
   formatBoth() {
     const left = this.#format('left');
     const right = this.#format('right');
-    this.run();
+    void this.run();
     // An error keeps its caret in its text; otherwise the keyboard goes to the left text.
     if (!this.errors.left && !this.errors.right) this.panes.left?.focus();
     if (!left.ok || !right.ok || (left.text === null && right.text === null)) return;
@@ -233,7 +366,7 @@ class Comparer {
         // Only a text formatted, and still as formatted: one typed into since keeps its typing.
         if (left.text !== null && this.panes.left?.text() === left.text) this.panes.left.undo();
         if (right.text !== null && this.panes.right?.text() === right.text) this.panes.right.undo();
-        this.run();
+        void this.run();
       },
     });
   }
@@ -255,7 +388,7 @@ class Comparer {
     }
     pane.replace(text, 'input.paste');
     pane.focus();
-    this.run();
+    void this.run();
   }
 
   async copy(side: Side) {
@@ -276,12 +409,12 @@ class Comparer {
     if (!pane || !pane.length()) return;
     pane.replace('', 'delete.clear');
     pane.focus();
-    this.run();
+    void this.run();
     toasts.ok(`${NAME[side]} text cleared`, '', {
       label: 'Undo',
       run: () => {
         if (pane.length() === 0) pane.undo();
-        this.run();
+        void this.run();
       },
     });
   }
@@ -294,7 +427,7 @@ class Comparer {
     this.errors = { left: '', right: '' };
     this.changed('left');
     this.changed('right');
-    this.run();
+    void this.run();
   }
 }
 

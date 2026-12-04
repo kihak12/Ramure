@@ -1,7 +1,7 @@
 // The comparison of two texts (guidelines, 9.29): the differences of their lines, the rows the two
 // panes line up, the blanks that keep them aligned, and the words that changed inside a line. Pure,
 // so that `npm test` reads it as it is.
-import { diffLines } from '../git/threeway.ts';
+import { diffLines, type Hunk } from '../git/threeway.ts';
 
 /** A row of a difference: a line of each side facing the other, or a line facing a blank. */
 export interface Row {
@@ -25,6 +25,84 @@ export interface Difference {
 export interface Blank {
   line: number;
   rows: number;
+}
+
+// --- Anchors: the lines found once on each side (guidelines, 9.29) ---------------------------
+// The line diff stops at 2,000 edits and makes the rest one hunk: a long log with thousands of
+// changes would be one red block. The lines found once in each text, in the order of both, cut the
+// texts first, as a patience diff does; the line diff runs between two of them.
+
+/** Past this many lines on each side, a stretch between two anchors is cut again by its own. */
+const ANCHOR_AGAIN = 1000;
+/** How many times a stretch is cut again, at most. */
+const MAX_DEPTH = 4;
+
+/** The pairs of lines found once in `a` and once in `b`, from `fromA` and `fromB` on, in the order
+ *  of both: the longest run of them that keeps the order, as patience sorting finds it. */
+function anchorsOf(a: string[], fromA: number, toA: number, b: string[], fromB: number, toB: number): [number, number][] {
+  const inA = new Map<string, number>();
+  for (let i = fromA; i < toA; i++) inA.set(a[i], inA.has(a[i]) ? -1 : i);
+  const inB = new Map<string, number>();
+  for (let j = fromB; j < toB; j++) inB.set(b[j], inB.has(b[j]) ? -1 : j);
+  const pairs: [number, number][] = [];
+  for (let j = fromB; j < toB; j++) {
+    const i = inA.get(b[j]);
+    if (i !== undefined && i >= 0 && inB.get(b[j]) === j) pairs.push([i, j]);
+  }
+  // The longest run whose lines of `a` go up, in the order of `b`: patience sorting.
+  const tails: number[] = [];
+  const back = new Int32Array(pairs.length).fill(-1);
+  for (let k = 0; k < pairs.length; k++) {
+    let lo = 0;
+    let hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (pairs[tails[mid]][0] < pairs[k][0]) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo > 0) back[k] = tails[lo - 1];
+    tails[lo] = k;
+  }
+  const run: [number, number][] = [];
+  for (let k = tails.length ? tails[tails.length - 1] : -1; k >= 0; k = back[k]) run.push(pairs[k]);
+  return run.reverse();
+}
+
+/** The differences of lines `fromA`-`toA` of `a` and `fromB`-`toB` of `b`, cut at their anchors. */
+function anchoredHunks(a: string[], fromA: number, toA: number, b: string[], fromB: number, toB: number, depth: number, into: Hunk[]) {
+  // The same start and end need no anchor.
+  while (fromA < toA && fromB < toB && a[fromA] === b[fromB]) {
+    fromA++;
+    fromB++;
+  }
+  while (toA > fromA && toB > fromB && a[toA - 1] === b[toB - 1]) {
+    toA--;
+    toB--;
+  }
+  if (fromA === toA && fromB === toB) return;
+  const anchors = toA - fromA > 1 && toB - fromB > 1 && depth < MAX_DEPTH ? anchorsOf(a, fromA, toA, b, fromB, toB) : [];
+  if (!anchors.length) {
+    for (const h of diffLines(a.slice(fromA, toA), b.slice(fromB, toB))) {
+      into.push({ fromA: h.fromA + fromA, toA: h.toA + fromA, fromB: h.fromB + fromB, toB: h.toB + fromB });
+    }
+    return;
+  }
+  let i = fromA;
+  let j = fromB;
+  for (const [ai, bj] of [...anchors, [toA, toB] as [number, number]]) {
+    // A long stretch between two anchors has anchors of its own: it is cut again.
+    const again = ai - i > ANCHOR_AGAIN && bj - j > ANCHOR_AGAIN ? depth + 1 : MAX_DEPTH;
+    anchoredHunks(a, i, ai, b, j, bj, again, into);
+    i = ai + 1;
+    j = bj + 1;
+  }
+}
+
+/** The differences of two texts of lines: cut at their anchors, then the line diff between them. */
+export function diffAnchored(a: string[], b: string[]): Hunk[] {
+  const hunks: Hunk[] = [];
+  anchoredHunks(a, 0, a.length, b, 0, b.length, 0, hunks);
+  return hunks;
 }
 
 /** What does not count as a difference (guidelines, 9.29). */
@@ -138,7 +216,7 @@ export function compare(left: string[], right: string[], options: Options = COUN
   const plain = !options.whitespace && !options.case;
   const a = plain ? left : left.map((line) => keyOf(line, options));
   const b = plain ? right : right.map((line) => keyOf(line, options));
-  const differences = diffLines(a, b).map((h) => ({ ...h, rows: rowsOf(a, b, h.fromA, h.toA, h.fromB, h.toB) }));
+  const differences = diffAnchored(a, b).map((h) => ({ ...h, rows: rowsOf(a, b, h.fromA, h.toA, h.fromB, h.toB) }));
   return {
     differences,
     removed: differences.reduce((sum, d) => sum + d.toA - d.fromA, 0),

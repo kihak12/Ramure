@@ -2,7 +2,7 @@
   import Icon from '../ui/Icon.svelte';
   import { display, keys } from '../ui/keys.svelte';
   import ComparePane, { ROW, type Side } from './ComparePane.svelte';
-  import { comparer, ignoredWords, placeOf } from './compare.svelte';
+  import { comparer, FAILED, fmt, ignoredWords, placeOf, TOO_LARGE } from './compare.svelte';
 
   let left = $state<ComparePane>();
   let right = $state<ComparePane>();
@@ -12,7 +12,6 @@
     return () => (comparer.panes = { left: null, right: null });
   });
 
-  const fmt = (n: number) => n.toLocaleString('en-US');
   const NAME: Record<Side, string> = { left: 'Left', right: 'Right' };
 
   const comparison = $derived(comparer.comparison);
@@ -22,19 +21,30 @@
   /** Compared, with no difference: the sentence takes its check (guidelines, 9.29). */
   const identical = $derived(!!comparison && !count);
 
-  /** What the toolbar says of the two texts, when there is no difference to go through. */
+  /** What the last comparison found, when there is no difference to go through. It stays while
+   *  a newer one runs, as its marks do (guidelines, 9.29). */
+  const outcome = $derived.by(() => {
+    if (identical) {
+      if (comparer.exact) return 'The texts are identical.';
+      return `The texts are identical when ${ignoredWords(comparer.comparedWith)} ignored.`;
+    }
+    const only = comparer.onlyDiffers;
+    return only === 'both' ? 'Only whitespace and case differ.' : only ? `Only ${only} differs.` : '';
+  });
+  /** The texts cannot be compared: what to do is said, with the warning icon (9.29). */
+  const refused = $derived(comparer.tooLarge || comparer.failed);
+  /** What the toolbar says of the two texts. What it says of the texts themselves goes as soon
+   *  as it no longer holds; what it says of the last comparison stays until the next one. */
   const sentence = $derived.by(() => {
-    if (comparer.tooLarge) return 'These texts are too large to compare: 10 MB at most in all.';
+    if (comparer.tooLarge) return TOO_LARGE;
+    if (comparer.failed) return FAILED;
+    // A comparison that takes time says so; the marks of the last one stay meanwhile (9.29).
+    if (comparer.comparing) return 'Comparing…';
     const { left, right } = comparer.texts;
     if (left.empty && right.empty) return '';
     if (left.empty) return 'Add a text on the left to compare.';
     if (right.empty) return 'Add a text on the right to compare.';
-    if (identical) {
-      if (comparer.exact) return 'The texts are identical.';
-      return `The texts are identical when ${ignoredWords(comparer.options)} ignored.`;
-    }
-    const only = comparer.onlyDiffers;
-    return only === 'both' ? 'Only whitespace and case differ.' : only ? `Only ${only} differs.` : '';
+    return outcome;
   });
 
   /** The shortcut of "Format both", as the settings have it (9.1, 9.18). */
@@ -174,9 +184,9 @@
       <span class="lines mono"><span class="plus">+{fmt(comparison.added)}</span> <span class="minus">−{fmt(comparison.removed)}</span></span>
     {/if}
     {#if sentence}
-      <span class="state" class:same={identical} title={sentence}>
-        {#if identical}<Icon name="check" size={14} />{/if}
-        <span>{sentence}</span>
+      <span class="state" class:same={identical && !comparer.comparing} class:refused title={sentence}>
+        {#if refused}<Icon name="warning" size={14} />{:else if comparer.comparing}<span class="spinner" aria-hidden="true"></span>{:else if identical}<Icon name="check" size={14} />{/if}
+        <span class="words">{sentence}</span>
       </span>
     {/if}
     <div class="end">
@@ -315,7 +325,7 @@
     gap: 6px;
     color: var(--muted);
   }
-  .state span {
+  .state .words {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -325,6 +335,18 @@
   }
   .state.same :global(.icon) {
     color: var(--ok);
+  }
+  /* The texts cannot be compared: a warning, as the note of a text that is not JSON (9.29). */
+  /* The 12 px ring in the 14 px box of the icons it stands in for: the words do not move (4.1). */
+  .state .spinner {
+    margin: 1px;
+  }
+  .state.refused {
+    color: var(--ink);
+  }
+  .state.refused :global(.icon) {
+    flex: none;
+    color: var(--warn);
   }
   .end {
     flex: none;

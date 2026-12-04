@@ -661,7 +661,8 @@ The waiting ring is 12 px, in `--accent` or in the color of the text around it, 
 where the user asked for the operation: on the tab of the repository, on the label or the row of
 the branch being switched to, in the status bar, on the row and the tab of a host being connected
 to, on the row of a tunnel that starts (9.15), on the row of a file of a server downloaded to be
-opened (9.24), before the heading of the files of a commit while git lists them (9.27). It is the shared class `.spinner` of
+opened (9.24), before the heading of the files of a commit while git lists them (9.27), before
+"Comparing…" in the toolbar of the text comparator (9.29). It is the shared class `.spinner` of
 `src/app.css`, whose `--spinner` property gives it another color. Words always say the state
 beside it, so the ring itself is hidden from screen readers. Two exceptions, where the ring
 stands alone and carries the name of the state: on the tab of a host being connected to, in the
@@ -3521,13 +3522,15 @@ command, read at a glance, fixed in place and copied back.
   the texts, across the visits to the other modules, and not when Ramure quits. A line that
   differs only by what is ignored is shown as it is, with no tint. Pressing one compares the
   texts again at once, and says what that gives to a screen reader (11): "3 differences", or
-  "The texts are identical when whitespace is ignored." Each can be given a shortcut in the
+  "The texts are identical when whitespace is ignored."; a text changed before that answer
+  takes its place, and is not announced, as typing. Each can be given a shortcut in the
   settings (9.18), none by default, as "Swap sides"; their tooltips then name it (9.1).
 - **When whitespace, or case, is the only difference**, which would show lines that look alike,
   the toolbar says "Only whitespace differs.", "Only case differs." or "Only whitespace and case
   differ.", the toggles being in the same line: no second button of the same name beside the
   sentence. Meanwhile, the spaces or the letters that differ take the tint of a word that
-  changed, so that their place can be seen. When what is ignored leaves nothing, the check
+  changed, so that their place can be seen. Past 2 MB in all, this is not looked for: it would
+  take as long as the comparison again. When what is ignored leaves nothing, the check
   and "The texts are identical when whitespace is ignored.", "… when case is ignored.", or "…
   when whitespace and case are ignored."
 - **The differences** speak the language of the diff (9.14). A line only on the left, or changed,
@@ -3536,11 +3539,13 @@ command, read at a glance, fixed in place and copied back.
   line facing it has the hatch of 9.14 on the other side, which keeps the rows of the two texts
   level. In two lines facing one another, the words that changed take the tint of their line,
   stronger by `--tint-line-pick`; past 2,000 characters, a line is tinted whole. The line endings,
-  CRLF or LF, are never a difference. Past 2,000 changes, the middle of the texts is one
-  difference. The line of the caret keeps the tint of its difference, the tint of the caret over
-  it. The selection is lighter than in the other editors, at `--tint-line-pick` of `--accent`, and
-  drawn under the tints of the lines and of the words, so that the code still reads over a
-  difference (2.4); it stays while the text does not have the keyboard.
+  CRLF or LF, are never a difference. The lines found once on each side are anchors, as a
+  patience diff takes them: the texts are cut at them, so that a long text with thousands of
+  changes keeps its differences apart. Past 2,000 changes between two anchors, what lies between
+  them is one difference. The line of the caret keeps the tint of its difference, the tint of the
+  caret over it. The selection is lighter than in the other editors, at `--tint-line-pick` of
+  `--accent`, and drawn under the tints of the lines and of the words, so that the code still
+  reads over a difference (2.4); it stays while the text does not have the keyboard.
 - **The toolbar**, from the left: the previous arrow, "Difference 3 of 7", the next arrow, as in
   the conflict editor (9.26), "7 differences" before one is reached, their tooltips "Previous
   difference (Shift + F8)" and "Next difference (F8)"; then the counts of lines, "+12 −8", as in
@@ -3553,7 +3558,7 @@ command, read at a glance, fixed in place and copied back.
   mark on the strip is ringed in `--accent`, as the current conflict (9.26). F8 announces it,
   "Difference 3 of 7, lines 12 to 14 on the left, lines 12 to 15 on the right", a side of one line
   "line 3 on the right", a side with no line "no line on the left"; a comparison done while typing
-  is not announced (11).
+  or after a paste is not announced (11), "Comparing…" neither.
 - **The overview strip** shows every difference in the whole texts, each level with its lines
   when the texts are shorter than the area: its lines on the left in the left half, in `--bad`,
   those on the right in the right half, in `--ok`. Its tooltip, "Difference 3 · lines 12 to 14 on
@@ -3600,9 +3605,31 @@ command, read at a glance, fixed in place and copied back.
   whitespace", and "Ignore case" or "Stop ignoring case", disabled with their reason in a
   fragment ("no difference", "nothing to clear", "not JSON"). The texts are named "Left text" and
   "Right text" for a screen reader.
-- **Large texts.** The comparison of two texts of 200,000 lines takes a few tenths of a second;
-  only the lines in view are drawn. Past 10 MB in all, the texts are not compared: the toolbar
-  says "These texts are too large to compare: 10 MB at most in all.", and they stay editable.
+- **Large texts.** The comparison runs apart from the interface, so that the window never waits
+  for it: the texts stay editable, and an answer that comes after a newer question is dropped.
+  Only the lines in view are drawn. The sizes count characters, a million to the MB, as a text
+  in English weighs. Up to 1 MB in all, the texts are compared a moment after each change; up
+  to 20 MB, once the typing has stopped for longer.
+  - **While a comparison runs**, what the toolbar said of the last comparison stays, as its marks
+    do, which follow the typing: the counter, its arrows, the counts, or a sentence such as "The
+    texts are identical.". The counter and its arrows act on that comparison until the new one
+    answers. Past 300 ms, the waiting ring (8) and "Comparing…" take the place of the sentence,
+    beside the counts.
+  - **What the toolbar says of the texts themselves**, one empty, too large, or not compared, never
+    stays once it no longer holds. A text emptied, or texts past the limit, are said at once, and
+    the counter of the last comparison goes with its marks. Before the first answer for two texts,
+    nothing is kept: up to 1 MB in all, they are compared at once, with no wait for the typing to
+    stop, and the place of the sentence stays empty for that moment, a frame or two; past 1 MB, the
+    ring and "Comparing…" show at once.
+  - **Past 20 MB in all**, the texts are not compared, and stay editable, even when one of them is
+    empty: adding a text would not help. The toolbar says "These texts are too large to compare:
+    shorten them to 20 MB in all.", after the warning icon in `--warn`, the words in `--ink`, as
+    the note of a text that is not JSON. A screen reader hears it at once, as an error (11), once,
+    when the texts go past the limit.
+  - **A comparison that fails** takes the marks away from the texts: they would no longer match.
+    The toolbar says "These texts could not be compared. Change one to try again.", drawn and heard
+    as the sentence over the limit. A change to a text, or to an option, compares them again, and
+    the sentence goes at once.
 
 ## 10. Commit graph
 

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { changedWords, compare } from '../src/lib/compare/diff.ts';
 import { formatJson, looksLikeJson } from '../src/lib/compare/format.ts';
+import { work } from '../src/lib/compare/work.ts';
 
 const lines = (text) => text.split('\n');
 /** The rows of the differences, as "left | right", a blank as "·". */
@@ -126,4 +127,37 @@ test('ignoring whitespace, the spaces of a changed line are not marked', () => {
   assert.deepEqual(b.map((s) => 'pool  =  25'.slice(s.from, s.to)), ['25']);
   // Counted, they are.
   assert.ok(changedWords('  pool = 10', 'pool = 10').a.length > 0);
+});
+
+test('thousands of changes in a long text stay apart, cut at the lines found once on each side', () => {
+  const a = Array.from({ length: 30_000 }, (_, i) => `line ${i}`);
+  const b = a.map((line, i) => (i % 10 === 5 ? `${line} changed` : line));
+  const c = compare(a, b);
+  // 3,000 changes: past the 2,000 edits of the line diff, which would make them one block.
+  assert.equal(c.differences.length, 3_000);
+  assert.ok(c.differences.every((d) => d.toA - d.fromA === 1 && d.toB - d.fromB === 1));
+  assert.deepEqual([c.removed, c.added], [3_000, 3_000]);
+});
+
+test('lines that repeat are no anchors, and an insertion still faces its blank', () => {
+  const a = lines('}\n}\nx = 1\n}\n}');
+  const b = lines('}\n}\nnew\nx = 1\n}\n}');
+  const c = compare(a, b);
+  assert.deepEqual(shape(c, a, b), [['· | new']]);
+  assert.deepEqual(c.left, [{ line: 2, rows: 1 }]);
+});
+
+test('the answer of a comparison says who faces whom, and what alone differs', () => {
+  const left = lines('host = a\nport = 1\nsame');
+  const right = lines('host  =  a\nport = 2\nsame');
+  const answer = work({ id: 7, left, right, options: { whitespace: false, case: false }, size: 40 });
+  assert.equal(answer.id, 7);
+  // Line 0 differs by its spaces, line 1 by its value; line 2 is the same.
+  assert.deepEqual([...answer.partners.left], [0, 1, -2]);
+  assert.equal(answer.onlyDiffers, null);
+  const spaces = work({ id: 8, left, right: lines('host  =  a\nport = 1\nsame'), options: { whitespace: false, case: false }, size: 40 });
+  assert.equal(spaces.onlyDiffers, 'whitespace');
+  // Ignored, the same: not "exact", the characters differ.
+  const ignored = work({ id: 9, left, right: lines('host  =  a\nport = 1\nsame'), options: { whitespace: true, case: false }, size: 40 });
+  assert.deepEqual([ignored.comparison.differences.length, ignored.exact], [0, false]);
 });
