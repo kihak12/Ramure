@@ -224,6 +224,8 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
   says where.
 - **Paste**, **Copy**, **Clear** each text, and **Swap sides**. The texts stay in memory while
   Ramure runs, and are never written to disk.
+- **Large texts**, up to 20 MB in all, are compared apart from the interface: the window never
+  waits, and a long log with thousands of changes keeps its differences apart.
 
 ### Settings, shortcuts and command log
 
