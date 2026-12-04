@@ -220,29 +220,30 @@ export class Repo {
 
   // --- Calls to the Rust core -------------------------------------------------------------
 
-  record(commands: CommandLog[], readsDiff = false) {
-    if (readsDiff) commands = commands.map((c) => ({ ...c, readsDiff }));
+  record(commands: CommandLog[], unnamed = false) {
+    if (unnamed) commands = commands.map((c) => ({ ...c, unnamed }));
     if (commands.length) this.journal = [...this.journal, ...commands].slice(-JOURNAL_MAX);
   }
 
   /**
    * Calls a git command of the Rust core and adds its commands to the log, success or not.
-   * `readsDiff`: the command only reads a diff to show it, which the status bar does not name.
+   * `unnamed`: the status bar does not name it, a read or the automatic fetch: a second later, it
+   * would hide the command the user started that did something (guidelines, 9.13).
    */
-  async git<T>(command: string, args: Record<string, unknown> = {}, readsDiff = false): Promise<T> {
-    return (await this.#call<T>(command, args, readsDiff)).data;
+  async git<T>(command: string, args: Record<string, unknown> = {}, unnamed = false): Promise<T> {
+    return (await this.#call<T>(command, args, unnamed)).data;
   }
 
   /** `git`, with the commands it ran: their time is that of git. */
-  async #call<T>(command: string, args: Record<string, unknown> = {}, readsDiff = false): Promise<Done<T>> {
+  async #call<T>(command: string, args: Record<string, unknown> = {}, unnamed = false): Promise<Done<T>> {
     try {
       const reply = await invoke<Done<T>>(command, { repo: this.result?.repo, ...args });
-      this.record(reply.commands, readsDiff);
+      this.record(reply.commands, unnamed);
       return reply;
     } catch (e) {
       if (e && typeof e === 'object' && 'message' in e) {
         const failed = e as { message: string; commands?: CommandLog[] };
-        this.record(failed.commands ?? [], readsDiff);
+        this.record(failed.commands ?? [], unnamed);
         throw new Error(failed.message);
       }
       throw new Error(typeof e === 'string' ? e : String(e));
@@ -284,7 +285,8 @@ export class Repo {
         this.conflictFile = null;
       }
       this.result = data;
-      this.record(data.commands);
+      // The history read: it shows the repository, it does not change it (9.13).
+      this.record(data.commands, true);
       // A draft of a commit that is no longer there goes with it.
       if (this.reword && !data.commits.some((c) => c.sha === this.reword?.sha)) this.reword = null;
       if (previous?.wip) this.selected = data.commits[0]?.wip ? 0 : -1;
@@ -342,7 +344,7 @@ export class Repo {
     const repo = this.result?.repo;
     if (!repo) return;
     try {
-      const next = await this.git<Status>('git_status');
+      const next = await this.git<Status>('git_status', {}, true);
       if (repo === this.result?.repo) this.applyStatus(next, fromLoad);
     } catch (e) {
       if (!fromLoad) toasts.err('Could not read repository status', errorText(e));
@@ -353,7 +355,7 @@ export class Repo {
     const repo = this.result?.repo;
     if (!repo) return;
     try {
-      const next = await this.git<Refs>('git_refs');
+      const next = await this.git<Refs>('git_refs', {}, true);
       if (repo === this.result?.repo) this.refs = next;
     } catch {
       /* the sidebar keeps its last list; the error is in the command log */
@@ -420,7 +422,7 @@ export class Repo {
     // No discard without its copy: the dialog said that Undo brings the changes back (9.28).
     let snaps: FileSnap[];
     try {
-      snaps = await this.git<FileSnap[]>('git_undo_files', { tracked, untracked });
+      snaps = await this.git<FileSnap[]>('git_undo_files', { tracked, untracked }, true);
     } catch (e) {
       toasts.err('Nothing was discarded', `The changes could not be copied first, so that Undo could bring them back. Try again. ${errorText(e)}`);
       return;
@@ -479,7 +481,7 @@ export class Repo {
 
   /** Versions of a conflicted file: base, both sides, and the file with its markers. */
   readConflict(file: FileChange) {
-    return this.git<ConflictFile>('git_conflict_read', { path: file.path });
+    return this.git<ConflictFile>('git_conflict_read', { path: file.path }, true);
   }
 
   /** Writes the result of the resolution and marks the file as resolved. */
@@ -503,7 +505,7 @@ export class Repo {
     this.amend = on;
     if (!on || this.message.trim() || !this.result) return;
     try {
-      this.message = await this.git<string>('git_head_message');
+      this.message = await this.git<string>('git_head_message', {}, true);
     } catch {
       /* the field stays empty: the user types their message */
     }
@@ -600,7 +602,7 @@ export class Repo {
     this.busy = action;
     let changed = false;
     try {
-      const outcome = await this.git<Outcome>('git_sync', { action });
+      const outcome = await this.git<Outcome>('git_sync', { action }, true);
       this.lastFetch = { at: Date.now(), ok: true };
       changed = outcome.output !== '';
     } catch {
@@ -817,7 +819,7 @@ export class Repo {
   async planRebase(sha: string) {
     if (!this.result || this.busy) return;
     try {
-      this.rebasePlan = await this.git<RebasePlan>('git_rebase_plan', { sha });
+      this.rebasePlan = await this.git<RebasePlan>('git_rebase_plan', { sha }, true);
     } catch (e) {
       toasts.err('Could not start interactive rebase', errorText(e));
     }
@@ -1138,10 +1140,11 @@ export class Repo {
     this.#detailTimer = window.setTimeout(async () => {
       try {
         const start = performance.now();
-        const reply = await this.#call<CommitDetail>('git_commit_detail', {
-          sha: commit.sha,
-          parent: commit.parents[0] ?? null,
-        });
+        const reply = await this.#call<CommitDetail>(
+          'git_commit_detail',
+          { sha: commit.sha, parent: commit.parents[0] ?? null },
+          true,
+        );
         // Another commit was selected meanwhile: its files are the ones to show.
         if (key !== this.currentKey) return;
         this.detail = reply.data;

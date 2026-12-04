@@ -158,7 +158,7 @@ pub async fn git_clone(
         Ok(pair) => pair,
         Err(e) => return Err(Failed { message: e.to_string(), commands: Vec::new() }),
     };
-    let commands = vec![CommandLog { command: command_line, ms: ms(start), ok: result.is_ok() }];
+    let commands = vec![CommandLog { command: command_line, ms: ms(start), ok: result.is_ok(), read: false }];
     match result {
         Ok(()) => Ok(Done { data: dest, commands }),
         Err(message) => Err(Failed { message, commands }),

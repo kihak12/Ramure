@@ -24,6 +24,26 @@ pub struct CommandLog {
     pub command: String,
     pub ms: f64,
     pub ok: bool,
+    /// The command only reads: the status bar does not name it, the command log lists it
+    /// (guidelines, 9.13).
+    pub read: bool,
+}
+
+/// Whether git, run with `args`, only reads: it changes no reference, no index and no working
+/// file. A command that is not known here changes something, and the status bar names it.
+pub fn reads(args: &[&str]) -> bool {
+    let Some((&command, rest)) = args.split_first() else { return false };
+    let mut names = rest.iter().copied().filter(|a| !a.starts_with('-'));
+    match command {
+        "status" | "log" | "show" | "diff" | "diff-tree" | "rev-parse" | "rev-list" | "merge-base"
+        | "for-each-ref" | "show-ref" | "ls-files" | "cat-file" | "check-ref-format" => true,
+        // With one name, it says what HEAD points to; with a second one, it changes it.
+        "symbolic-ref" => !rest.iter().any(|a| matches!(*a, "-d" | "--delete")) && names.count() <= 1,
+        // Alone, it lists the remotes; "add", "set-url" or "remove" change them.
+        "remote" => matches!(names.next(), None | Some("get-url" | "show")),
+        "stash" => matches!(names.next(), Some("list" | "show")),
+        _ => false,
+    }
 }
 
 /// Result of an operation that succeeded, with the commands it ran.
@@ -182,6 +202,7 @@ pub fn step_with(
         command: format!("git {}", args.join(" ")),
         ms: ms(start),
         ok: result.is_ok(),
+        read: reads(args),
     });
     result
 }
@@ -237,6 +258,39 @@ mod tests {
         let raw = b"Rebasing (1/3)\rRebasing (2/3)\rRebasing (3/3)\r\x1b[KSuccessfully rebased.\nremote: \x1b[32mok\x1b[0m\r\n\n";
         assert_eq!(plain(raw), "Successfully rebased.\nremote: ok");
         assert_eq!(plain(b""), "");
+    }
+
+    #[test]
+    fn reads_are_told_from_the_commands_that_change_something() {
+        for args in [
+            &["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"][..],
+            &["log", "-1", "--format=%s"],
+            &["diff", "--numstat", "-z", "-M", "8918368", "1de100d"],
+            &["rev-parse", "--verify", "--quiet", "HEAD"],
+            &["for-each-ref", "--format=%(refname)", "refs/heads"],
+            &["symbolic-ref", "--short", "--quiet", "HEAD"],
+            &["remote"],
+            &["stash", "list", "--format=%gd"],
+            &["stash", "show", "-p", "stash@{0}"],
+        ] {
+            assert!(reads(args), "{args:?} only reads");
+        }
+        for args in [
+            &["add", "--", "a.txt"][..],
+            &["commit", "-q", "-F", "-"],
+            &["fetch", "--all", "--prune"],
+            &["tag", "v1", "1de100d"],
+            &["symbolic-ref", "HEAD", "refs/heads/main"],
+            &["symbolic-ref", "--delete", "HEAD"],
+            &["remote", "add", "origin", "git@example.com:a/b.git"],
+            &["remote", "set-url", "origin", "git@example.com:a/b.git"],
+            &["stash", "push", "-u"],
+            &["stash", "pop", "stash@{0}"],
+            &["update-ref", "refs/remotes/origin/main", "1de100d"],
+            &[],
+        ] {
+            assert!(!reads(args), "{args:?} changes something");
+        }
     }
 
     #[test]
