@@ -630,6 +630,7 @@ button: the cross and the "+" of a tab bar, the close button of a notification o
 - The lane under the pointer (10.2): it stands out with no fade, once the pointer has rested
   `--t-fast` on it, so that sweeping the rows does not make it blink; it goes back at once.
 - The scrolling of the graph, of the diff and of the terminal.
+- The width of "Graph" when the scroll stops (10.1): it changes at once.
 - The move of the selection from the keyboard: it is immediate.
 - The width of a card that is hidden or shown: the graph would be laid out again at every frame.
 - The text of a diff or of a terminal.
@@ -3630,8 +3631,17 @@ The lanes that no longer fit are cut at the right edge of "Graph"; hiding a side
 gives them back. A commit on a cut lane has no dot: its band starts at the edge of the column,
 and the tooltip of its message adds its author.
 
-These steps follow the room the message would really have, after the graph: a repository with
-many parallel branches has a wide graph, and a card of the same width shows fewer columns.
+These steps follow the room the message would really have, after the graph: where many branches
+run side by side, the graph is wider, and a card of the same width shows fewer columns.
+
+**"Graph" is as wide as the rows on screen need**, not as the whole history: its lanes are those
+of the rows on screen, with the lines that come into the first one and leave the last one. A
+stretch of history where many branches run side by side widens it while it is on screen, and
+gives the room back to the message once it has left: a branch that ran beside the others two
+years ago does not narrow the message of today's commits. The same rows always give the same
+width, wherever the scroll came from. The width changes once the scroll has stopped, after
+250 ms with no scroll, at once and with no animation (8), never while the rows move under the
+eye; during a scroll, the lanes that do not fit yet are cut as above.
 
 ### 10.2 Drawing
 
