@@ -52,6 +52,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'files-pane-prev', group: 'Panes', title: 'Previous pane', keys: 'Ctrl+Shift+Tab', scope: 'files' },
   { id: 'compare-format-both', group: 'Texts', title: 'Format both sides', keys: 'Alt+Shift+F', scope: 'compare' },
   { id: 'compare-swap', group: 'Texts', title: 'Swap sides', keys: '', scope: 'compare' },
+  { id: 'compare-whitespace', group: 'Texts', title: 'Ignore whitespace, or stop ignoring it', keys: '', scope: 'compare' },
+  { id: 'compare-case', group: 'Texts', title: 'Ignore case, or stop ignoring it', keys: '', scope: 'compare' },
   { id: 'tab-new', group: 'Tabs', title: 'New tab', keys: 'Ctrl+T', scope: 'git' },
   { id: 'tab-close', group: 'Tabs', title: 'Close tab', keys: 'Ctrl+W', scope: 'git' },
   { id: 'tab-next', group: 'Tabs', title: 'Next tab', keys: 'Ctrl+Tab', scope: 'git' },

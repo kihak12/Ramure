@@ -64,5 +64,21 @@ export function compareCommands(): Command[] {
     ...perSide('left'),
     ...perSide('right'),
     { id: 'compare-swap', group: 'Texts', icon: 'swap', title: 'Swap sides', keywords: 'exchange left right reverse', run: () => comparer.swap() },
+    {
+      id: 'compare-whitespace',
+      group: 'Texts',
+      icon: 'whitespace',
+      title: comparer.options.whitespace ? 'Stop ignoring whitespace' : 'Ignore whitespace',
+      keywords: 'spaces tabs indentation trailing blank option',
+      run: () => comparer.toggle('whitespace'),
+    },
+    {
+      id: 'compare-case',
+      group: 'Texts',
+      icon: 'case',
+      title: comparer.options.case ? 'Stop ignoring case' : 'Ignore case',
+      keywords: 'uppercase lowercase capitals letters option',
+      run: () => comparer.toggle('case'),
+    },
   ];
 }
