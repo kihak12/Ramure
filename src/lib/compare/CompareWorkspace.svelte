@@ -2,7 +2,7 @@
   import Icon from '../ui/Icon.svelte';
   import { display, keys } from '../ui/keys.svelte';
   import ComparePane, { ROW, type Side } from './ComparePane.svelte';
-  import { comparer, placeOf } from './compare.svelte';
+  import { comparer, ignoredWords, placeOf } from './compare.svelte';
 
   let left = $state<ComparePane>();
   let right = $state<ComparePane>();
@@ -19,6 +19,9 @@
   const count = $derived(comparison?.differences.length ?? 0);
   const at = $derived(Math.min(comparer.current, count - 1));
 
+  /** Compared, with no difference: the sentence takes its check (guidelines, 9.29). */
+  const identical = $derived(!!comparison && !count);
+
   /** What the toolbar says of the two texts, when there is no difference to go through. */
   const sentence = $derived.by(() => {
     if (comparer.tooLarge) return 'These texts are too large to compare: 10 MB at most in all.';
@@ -26,11 +29,21 @@
     if (left.empty && right.empty) return '';
     if (left.empty) return 'Add a text on the left to compare.';
     if (right.empty) return 'Add a text on the right to compare.';
-    return comparison && !count ? 'The texts are identical.' : '';
+    if (identical) {
+      if (comparer.exact) return 'The texts are identical.';
+      return `The texts are identical when ${ignoredWords(comparer.options)} ignored.`;
+    }
+    const only = comparer.onlyDiffers;
+    return only === 'both' ? 'Only whitespace and case differ.' : only ? `Only ${only} differs.` : '';
   });
 
   /** The shortcut of "Format both", as the settings have it (9.1, 9.18). */
   const formatKey = $derived(keys.binding('compare-format-both'));
+  /** A tooltip and the shortcut of its action, when one is given in the settings (9.1). */
+  const withKey = (text: string, id: string) => {
+    const combo = keys.binding(id);
+    return combo ? `${text} (${display(combo)})` : text;
+  };
   /** Why "Format both" cannot run: neither text is JSON, or both are empty (guidelines, 9.29). */
   const formatBothReason = $derived(
     !comparer.formatReason('left') || !comparer.formatReason('right')
@@ -161,13 +174,24 @@
       <span class="lines mono"><span class="plus">+{fmt(comparison.added)}</span> <span class="minus">−{fmt(comparison.removed)}</span></span>
     {/if}
     {#if sentence}
-      <span class="state" class:same={sentence === 'The texts are identical.'} title={sentence}>
-        {#if sentence === 'The texts are identical.'}<Icon name="check" size={14} />{/if}
+      <span class="state" class:same={identical} title={sentence}>
+        {#if identical}<Icon name="check" size={14} />{/if}
         <span>{sentence}</span>
       </span>
     {/if}
     <div class="end">
-      <button class="btn ghost small" type="button" title="Exchange the two texts, each with its history" onclick={() => comparer.swap()}><Icon name="swap" size={14} /> Swap sides</button>
+      <!-- What does not count as a difference: two toggles, named by what they change (9.1). -->
+      <button
+        class="btn ghost small toggle"
+        type="button"
+        aria-pressed={comparer.options.whitespace}
+        title={withKey('Spaces and tabs at the ends of a line, and runs of them, do not count', 'compare-whitespace')}
+        onclick={() => comparer.toggle('whitespace')}>Ignore whitespace</button
+      >
+      <button class="btn ghost small toggle" type="button" aria-pressed={comparer.options.case} title={withKey('“SELECT” and “select” are the same', 'compare-case')} onclick={() => comparer.toggle('case')}
+        >Ignore case</button
+      >
+      <button class="btn ghost small" type="button" title={withKey('Exchange the two texts, each with its history', 'compare-swap')} onclick={() => comparer.swap()}><Icon name="swap" size={14} /> Swap sides</button>
       <button class="btn small" type="button" disabled={!!formatBothReason} title={formatBothReason || `Format both texts as JSON${formatKey ? ` (${display(formatKey)})` : ''}`} onclick={() => comparer.formatBoth()}
         >Format both</button
       >
@@ -306,7 +330,7 @@
     flex: none;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     margin-left: auto;
   }
   /* Two texts of the same width: their bars, their notes, their bodies share the rows. */

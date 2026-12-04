@@ -101,3 +101,29 @@ test('only an object or an array is offered to the formatter', () => {
   assert.equal(looksLikeJson('SELECT 1'), false);
   assert.equal(looksLikeJson(''), false);
 });
+
+test('ignoring whitespace, its ends and its runs do not count, a space where there was none does', () => {
+  const a = lines('host = localhost\n  port = 8080\nname = a b');
+  const b = lines('host = localhost   \n\tport  =  8080\nname = ab');
+  assert.equal(compare(a, b).differences.length, 1);
+  const c = compare(a, b, { whitespace: true, case: false });
+  assert.deepEqual(shape(c, a, b), [['name = a b | name = ab']]);
+});
+
+test('ignoring case, a keyword in capitals is the same', () => {
+  const a = lines('SELECT id FROM users\nWHERE id = 1');
+  const b = lines('select id from users\nwhere id = 2');
+  const c = compare(a, b, { whitespace: false, case: true });
+  assert.deepEqual(shape(c, a, b), [['WHERE id = 1 | where id = 2']]);
+  // Its words: only the number, not the keyword in another case.
+  const { a: wa, b: wb } = changedWords(a[1], b[1], { whitespace: false, case: true });
+  assert.deepEqual([wa.map((s) => a[1].slice(s.from, s.to)), wb.map((s) => b[1].slice(s.from, s.to))], [['1'], ['2']]);
+});
+
+test('ignoring whitespace, the spaces of a changed line are not marked', () => {
+  const { a, b } = changedWords('  pool = 10  ', 'pool  =  25', { whitespace: true, case: false });
+  assert.deepEqual(a.map((s) => '  pool = 10  '.slice(s.from, s.to)), ['10']);
+  assert.deepEqual(b.map((s) => 'pool  =  25'.slice(s.from, s.to)), ['25']);
+  // Counted, they are.
+  assert.ok(changedWords('  pool = 10', 'pool = 10').a.length > 0);
+});

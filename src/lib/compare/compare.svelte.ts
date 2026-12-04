@@ -5,7 +5,7 @@ import type { EditorState } from '@codemirror/state';
 import { invoke } from '@tauri-apps/api/core';
 import { announcer } from '../ui/announce.svelte';
 import { toasts } from '../ui/toasts.svelte';
-import { compare, type Comparison, type Difference } from './diff';
+import { compare, type Comparison, type Difference, type Options } from './diff';
 import { formatJson, looksLikeJson } from './format';
 import type { PaneInfo, Side } from './ComparePane.svelte';
 
@@ -33,6 +33,9 @@ const EMPTY_CLIPBOARD = 'The clipboard holds no text.';
 export const MAX_BYTES = 10_000_000;
 
 const NAME: Record<Side, string> = { left: 'Left', right: 'Right' };
+
+/** "whitespace is", "case is", "whitespace and case are": what is ignored, in a sentence. */
+export const ignoredWords = (o: Options) => (o.whitespace && o.case ? 'whitespace and case are' : o.whitespace ? 'whitespace is' : 'case is');
 const fmt = (n: number) => n.toLocaleString('en-US');
 
 /** "lines 12 to 14 on the left", "line 3 on the right", "no line on the left". */
@@ -56,6 +59,12 @@ class Comparer {
   current = $state(-1);
   texts = $state<Record<Side, TextState>>({ left: { lines: 1, empty: true, json: false }, right: { lines: 1, empty: true, json: false } });
   tooLarge = $state(false);
+  /** What does not count as a difference: off when the module opens, never kept (9.29). */
+  options = $state<Options>({ whitespace: false, case: false });
+  /** What alone differs, when ignoring it would leave nothing: said in the toolbar (9.29). */
+  onlyDiffers = $state<'whitespace' | 'case' | 'both' | null>(null);
+  /** No difference, and the same characters too: nothing was ignored to find them alike. */
+  exact = $state(false);
   /** Why a text could not be formatted; gone as soon as it changes (guidelines, 9.29). */
   errors = $state<Record<Side, string>>({ left: '', right: '' });
   #timer = 0;
@@ -83,12 +92,25 @@ class Comparer {
     if (this.tooLarge || !left.length() || !right.length()) {
       this.comparison = null;
       this.current = -1;
+      this.onlyDiffers = null;
+      this.exact = false;
       left.setInfo(null);
       right.setInfo(null);
       return;
     }
     this.#lines = { left: left.lines(), right: right.lines() };
-    const comparison = compare(this.#lines.left, this.#lines.right);
+    const options = this.options;
+    const comparison = compare(this.#lines.left, this.#lines.right, options);
+    // Whitespace or case alone, which would show lines that look alike: said in the toolbar. Not
+    // past 2 MB, where it would take as long again as the comparison.
+    this.onlyDiffers = null;
+    if (comparison.differences.length && left.length() + right.length() <= 2_000_000) {
+      const none = (o: Options) => !compare(this.#lines.left, this.#lines.right, o).differences.length;
+      if (!options.whitespace && none({ ...options, whitespace: true })) this.onlyDiffers = 'whitespace';
+      else if (!options.case && none({ ...options, case: true })) this.onlyDiffers = 'case';
+      else if (!options.whitespace && !options.case && none({ whitespace: true, case: true })) this.onlyDiffers = 'both';
+    }
+    this.exact = !comparison.differences.length && (!(options.whitespace || options.case) || left.text() === right.text());
     const partners = { left: new Int32Array(this.#lines.left.length).fill(-2), right: new Int32Array(this.#lines.right.length).fill(-2) };
     for (const d of comparison.differences) {
       for (const r of d.rows) {
@@ -107,8 +129,20 @@ class Comparer {
     const c = this.comparison;
     if (!c) return;
     const d = c.differences[this.current];
-    this.panes.left?.setInfo({ partner: this.#partners.left, other: (i) => this.#lines.right[i] ?? '', blanks: c.left, current: d ? [d.fromA, d.toA] : null });
-    this.panes.right?.setInfo({ partner: this.#partners.right, other: (i) => this.#lines.left[i] ?? '', blanks: c.right, current: d ? [d.fromB, d.toB] : null });
+    const options = this.options;
+    this.panes.left?.setInfo({ partner: this.#partners.left, other: (i) => this.#lines.right[i] ?? '', blanks: c.left, current: d ? [d.fromA, d.toA] : null, options });
+    this.panes.right?.setInfo({ partner: this.#partners.right, other: (i) => this.#lines.left[i] ?? '', blanks: c.right, current: d ? [d.fromB, d.toB] : null, options });
+  }
+
+  /** Ignores whitespace, or case, or counts it again; the texts are compared again at once, and
+   *  what that gives is said (guidelines, 9.29). */
+  toggle(option: keyof Options) {
+    this.options = { ...this.options, [option]: !this.options[option] };
+    this.run();
+    const c = this.comparison;
+    if (!c) return;
+    const n = c.differences.length;
+    announcer.say(n ? `${fmt(n)} difference${n === 1 ? '' : 's'}` : this.exact ? 'The texts are identical.' : `The texts are identical when ${ignoredWords(this.options)} ignored.`);
   }
 
   /** Makes difference `i` the current one; `bring`: to the middle of the texts, and said. */

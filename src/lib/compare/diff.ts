@@ -27,6 +27,22 @@ export interface Blank {
   rows: number;
 }
 
+/** What does not count as a difference (guidelines, 9.29). */
+export interface Options {
+  /** Spaces and tabs at the ends of a line, and runs of them inside it, as `git diff -b`. */
+  whitespace: boolean;
+  case: boolean;
+}
+
+const COUNT_ALL: Options = { whitespace: false, case: false };
+
+/** What a line, or a part of one, is compared by. */
+export function keyOf(text: string, options: Options): string {
+  let key = options.whitespace ? text.replace(/[ \t]+/g, ' ').trim() : text;
+  if (options.case) key = key.toLowerCase();
+  return key;
+}
+
 export interface Comparison {
   differences: Difference[];
   /** Lines of the left text in a difference, and of the right one. */
@@ -117,9 +133,12 @@ function blanksOf(differences: Difference[], side: 'a' | 'b'): Blank[] {
   return blanks;
 }
 
-/** The comparison of the lines of two texts. */
-export function compare(left: string[], right: string[]): Comparison {
-  const differences = diffLines(left, right).map((h) => ({ ...h, rows: rowsOf(left, right, h.fromA, h.toA, h.fromB, h.toB) }));
+/** The comparison of the lines of two texts, what `options` ignores left out. */
+export function compare(left: string[], right: string[], options: Options = COUNT_ALL): Comparison {
+  const plain = !options.whitespace && !options.case;
+  const a = plain ? left : left.map((line) => keyOf(line, options));
+  const b = plain ? right : right.map((line) => keyOf(line, options));
+  const differences = diffLines(a, b).map((h) => ({ ...h, rows: rowsOf(a, b, h.fromA, h.toA, h.fromB, h.toB) }));
   return {
     differences,
     removed: differences.reduce((sum, d) => sum + d.toA - d.fromA, 0),
@@ -141,11 +160,16 @@ const MAX_WORDS_LINE = 2000;
 /** Words, runs of spaces, and each other character on its own. */
 const TOKEN = /[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu;
 
-/** The parts of two lines facing one another that differ, word by word; none past 2,000 characters. */
-export function changedWords(a: string, b: string): { a: Span[]; b: Span[] } {
+/**
+ * The parts of two lines facing one another that differ, word by word; none past 2,000
+ * characters. What `options` ignores is not marked: a run of spaces against another, a word
+ * against the same in another case.
+ */
+export function changedWords(a: string, b: string, options: Options = COUNT_ALL): { a: Span[]; b: Span[] } {
   if (a.length > MAX_WORDS_LINE || b.length > MAX_WORDS_LINE) return { a: [], b: [] };
   const ta = a.match(TOKEN) ?? [];
   const tb = b.match(TOKEN) ?? [];
+  const key = (token: string) => (options.whitespace && /^\s+$/.test(token) ? ' ' : options.case ? token.toLowerCase() : token);
   const offsets = (tokens: string[]) => {
     const at = [0];
     for (const t of tokens) at.push(at[at.length - 1] + t.length);
@@ -154,9 +178,17 @@ export function changedWords(a: string, b: string): { a: Span[]; b: Span[] } {
   const oa = offsets(ta);
   const ob = offsets(tb);
   const spans = { a: [] as Span[], b: [] as Span[] };
-  for (const h of diffLines(ta, tb)) {
-    if (h.toA > h.fromA) spans.a.push({ from: oa[h.fromA], to: oa[h.toA] });
-    if (h.toB > h.fromB) spans.b.push({ from: ob[h.fromB], to: ob[h.toB] });
+  /** A part that changed; ignoring whitespace, without the spaces at its ends, none if only spaces. */
+  const push = (into: Span[], text: string, from: number, to: number) => {
+    if (options.whitespace) {
+      while (from < to && /\s/.test(text[from])) from++;
+      while (to > from && /\s/.test(text[to - 1])) to--;
+    }
+    if (to > from) into.push({ from, to });
+  };
+  for (const h of diffLines(ta.map(key), tb.map(key))) {
+    if (h.toA > h.fromA) push(spans.a, a, oa[h.fromA], oa[h.toA]);
+    if (h.toB > h.fromB) push(spans.b, b, ob[h.fromB], ob[h.toB]);
   }
   return spans;
 }

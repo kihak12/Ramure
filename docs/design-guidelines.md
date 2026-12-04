@@ -574,7 +574,8 @@ The interface has four levels. Each is recognized by its background.
   the frame with an arrow that leaves it toward the top right for a window of its own, two sheets
   side by side, a line in each at a different height, for the Compare module, and two arrows that
   pass one another, one to the right above, one to the left below, for swapping two sides, the
-  clipboard, a board with its clip at the top, for pasting (9.29),
+  clipboard, a board with its clip at the top, for pasting, the open box of a space for
+  whitespace, and a capital and a small letter for case (9.29),
   the angle
   brackets `</>` for an IDE whose own icon is not found (7, 9.7), the arrow that turns back to the
   left for undoing an action and its mirror for redoing it (9.28): a half circle that rises from
@@ -3490,6 +3491,23 @@ command, read at a glance, fixed in place and copied back.
   nothing. Identical texts: the check icon in `--ok` and "The texts are identical." With no
   difference to go through, the counter and its arrows are not shown: the sentence takes their
   place.
+- **Two options** change what counts as a difference, two toggles (9.1) of the toolbar, named by
+  what they change: "Ignore whitespace" and "Ignore case". Ignoring whitespace, the spaces and
+  the tabs at the start and the end of a line, and a run of them inside it, do not count, as
+  `git diff -b`; a space where there was none still does, and so do the line breaks. Ignoring
+  case, "SELECT" and "select" are the same. Both are off when Ramure starts; they are kept, as
+  the texts, across the visits to the other modules, and not when Ramure quits. A line that
+  differs only by what is ignored is shown as it is, with no tint. Pressing one compares the
+  texts again at once, and says what that gives to a screen reader (11): "3 differences", or
+  "The texts are identical when whitespace is ignored." Each can be given a shortcut in the
+  settings (9.18), none by default, as "Swap sides"; their tooltips then name it (9.1).
+- **When whitespace, or case, is the only difference**, which would show lines that look alike,
+  the toolbar says "Only whitespace differs.", "Only case differs." or "Only whitespace and case
+  differ.", the toggles being in the same line: no second button of the same name beside the
+  sentence. Meanwhile, the spaces or the letters that differ take the tint of a word that
+  changed, so that their place can be seen. When what is ignored leaves nothing, the check
+  and "The texts are identical when whitespace is ignored.", "… when case is ignored.", or "…
+  when whitespace and case are ignored."
 - **The differences** speak the language of the diff (9.14). A line only on the left, or changed,
   is on `--tint-removed` of `--bad`, a "−" in `--bad` in its sign column; on the right, on
   `--tint-added` of `--ok`, with a "+". A line typed over faces the line it was; a line with no
@@ -3504,9 +3522,10 @@ command, read at a glance, fixed in place and copied back.
 - **The toolbar**, from the left: the previous arrow, "Difference 3 of 7", the next arrow, as in
   the conflict editor (9.26), "7 differences" before one is reached, their tooltips "Previous
   difference (Shift + F8)" and "Next difference (F8)"; then the counts of lines, "+12 −8", as in
-  the header of a diff; at the right, "Swap sides", a small ghost button with its icon, and
-  "Format both", a small standard button. When room runs short, the sentence of the state gives
-  way first, then the counts; the counter and its arrows never.
+  the header of a diff; at the right, the two options, then "Swap sides", a small ghost button
+  with its icon, and "Format both", a small standard button. When room runs short, the sentence
+  of the state gives way first, then the counts; the counter and its arrows never, nor the
+  options.
 - **The current difference**, reached with F8, Shift + F8, the arrows, the strip or a click in
   it, comes to the middle of the texts. Its line numbers are in `--ink` and weight 650, and its
   mark on the strip is ringed in `--accent`, as the current conflict (9.26). F8 announces it,
@@ -3555,7 +3574,8 @@ command, read at a glance, fixed in place and copied back.
   Shift + F8 work from anywhere in the module, a text included. The palette has, in this module,
   "Next difference", "Previous difference", "Format both sides", "Format left text", "Format
   right text", "Paste in left text", "Paste in right text", "Copy left text", "Copy right text",
-  "Clear left text", "Clear right text" and "Swap sides", disabled with their reason in a
+  "Clear left text", "Clear right text", "Swap sides", "Ignore whitespace" or "Stop ignoring
+  whitespace", and "Ignore case" or "Stop ignoring case", disabled with their reason in a
   fragment ("no difference", "nothing to clear", "not JSON"). The texts are named "Left text" and
   "Right text" for a screen reader.
 - **Large texts.** The comparison of two texts of 200,000 lines takes a few tenths of a second;

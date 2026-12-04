@@ -11,7 +11,7 @@
     gutter,
     gutterLineClass,
   } from '@codemirror/view';
-  import { changedWords, type Blank } from './diff';
+  import { changedWords, type Blank, type Options } from './diff';
 
   export type Side = 'left' | 'right';
 
@@ -28,6 +28,8 @@
     blanks: Blank[];
     /** Lines `from` to `to` (excluded) of the current difference in this text; null for none. */
     current: [number, number] | null;
+    /** What does not count as a difference, nor as a word that changed. */
+    options: Options;
   }
 
   /** The height of a row: the line height of the theme below. */
@@ -106,7 +108,7 @@
           ranges.push(line.range(l.from));
           if (partner >= 0) {
             const other = info.other(partner);
-            const spans = side === 'left' ? changedWords(l.text, other).a : changedWords(other, l.text).b;
+            const spans = side === 'left' ? changedWords(l.text, other, info.options).a : changedWords(other, l.text, info.options).b;
             for (const s of spans) if (s.to > s.from) ranges.push(word.range(l.from + s.from, l.from + s.to));
           }
         }
