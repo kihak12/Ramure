@@ -1,3 +1,9 @@
+<script module lang="ts">
+  // "Show whole message" holds for the commits that follow, as long as the application runs
+  // (guidelines, 9.27).
+  const message = $state({ whole: false });
+</script>
+
 <script lang="ts">
   import Icon from '../ui/Icon.svelte';
   import { toasts } from '../ui/toasts.svelte';
@@ -6,7 +12,7 @@
   import ChangesView from './ChangesView.svelte';
   import MessageField from './MessageField.svelte';
   import WipStrip from './WipStrip.svelte';
-  import { readMessage } from './message';
+  import { readMessage, type Item } from './message';
   import type { Repo } from './repo.svelte';
   import type { CommitRow } from './types';
   import { dateTime, fullDateTime } from '../ui/dates';
@@ -14,6 +20,8 @@
   import { prefs, savePrefs } from './prefs.svelte';
 
   let { repo, commit }: { repo: Repo; commit: CommitRow } = $props();
+  // Hidden tabs stay mounted: the ids belong to each panel.
+  const uid = $props.id();
 
   /** The date, its time kept on one line with AM or PM. */
   const fullDate = (ms: number) => fullDateTime(ms);
@@ -24,6 +32,55 @@
   const body = $derived(detail ? detail.message.split('\n').slice(1).join('\n').trim() : '');
   // The description joined to the width of the panel, its trailers set apart (guidelines, 9.27).
   const view = $derived(readMessage(body));
+
+  // Eight lines at most: a message that holds in eight lines at the width of the panel is shown
+  // whole, a longer one is cut at the end of its sixth line, so that the files stay in view as the
+  // arrows go from commit to commit (guidelines, 9.27). The cut itself is `.cut` in the styles.
+  const WHOLE = 8;
+  let text = $state<HTMLDivElement>();
+  let long = $state(false);
+  // The button stays while it has the focus, even once the message fits: the focus is never lost (11).
+  let held = $state(false);
+
+  /**
+   * Counts the lines of the whole message. The cut is lifted while it is measured, in the same
+   * frame: a clamped box lays out the lines it hides shorter, and the message would then read as
+   * short, lose its cut, read as long again, and so on.
+   */
+  function measure(el: HTMLElement) {
+    const cut = el.classList.contains('cut');
+    if (cut) el.classList.remove('cut');
+    const height = el.scrollHeight;
+    if (cut) el.classList.add('cut');
+    const style = getComputedStyle(el);
+    const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.35;
+    // The paragraphs are 8 px apart, the trailers 12 px under the description: not lines.
+    const gaps = Math.max(0, view.paragraphs.length - 1) * 8 + (view.trailers.length && view.paragraphs.length ? 12 : 0);
+    long = Math.round((height - gaps) / line) > WHOLE;
+  }
+
+  // Counted again for each message, and when the panel changes width.
+  $effect(() => {
+    void view;
+    const el = text;
+    if (!el) return;
+    measure(el);
+    const observer = new ResizeObserver(() => measure(el));
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+
+  /** Where the lines of each item start, and the room of its sign, which hangs (guidelines, 9.27). */
+  function hang(items: Item[]) {
+    const signs: number[] = []; // the length of the sign of the item open at each depth above
+    return items.map((item) => {
+      signs.length = item.depth;
+      const start = `calc(${signs.reduce((n, s) => n + s, 0)}ch + ${signs.length * 0.5}em)`;
+      signs.push(item.sign.length);
+      // A bullet says nothing to a screen reader; a number does.
+      return { ...item, start, room: `calc(${item.sign.length}ch + 0.5em)`, bullet: !/\d/.test(item.sign) };
+    });
+  }
   // Lines added and removed by the whole commit, when git counted them.
   const totals = $derived.by(() => {
     const counted = detail?.files.filter((f) => f.lines && !f.lines.binary) ?? [];
@@ -64,10 +121,19 @@
     });
   });
 
-  // F2 or the palette on a commit that cannot be reworded: the reason turns to a warning, with
-  // its icon, and is announced (guidelines, 9.1).
-  const refused = untrack(() => repo.rewordRefused);
-  const nudged = $derived(repo.rewordRefused > refused);
+  // F2 on a commit that cannot be reworded: the reason shows under the message, as
+  // a warning with its icon (the repository announces it). It goes with the commit: the panel is
+  // mounted again for each commit (`{#key}` in RepoView), so the next one starts with none
+  // (guidelines, 9.1 and 9.25).
+  let refused = untrack(() => repo.rewordRefused);
+  let tried = $state(false);
+  $effect(() => {
+    const count = repo.rewordRefused;
+    if (count <= refused) return;
+    refused = count;
+    tried = true;
+  });
+  const nudged = $derived(tried && !!check.reason && !repo.locked);
 
 
   /** Why "Save message" is disabled, also its tooltip. */
@@ -130,9 +196,11 @@
         type="button"
         disabled={!!check.reason || repo.locked}
         title={check.reason || 'Give this commit a new message (F2 in the graph)'}
-        aria-describedby={check.reason && !repo.locked ? 'reword-why' : undefined}
+        aria-describedby={check.reason && !repo.locked ? `${uid}-why` : undefined}
         onclick={() => repo.startReword()}>Reword</button
       >
+      <!-- Why it is disabled, for a screen reader: the panel does not say it at rest (9.25). -->
+      {#if check.reason && !repo.locked}<span id="{uid}-why" hidden>{check.reason}</span>{/if}
     {/if}
   </div>
 
@@ -195,21 +263,43 @@
       <p class="title">{commit.subject}</p>
       {@render facts()}
     </div>
-    {#if view.paragraphs.length || view.trailers.length || (check.reason && !repo.locked)}
+    {#if view.paragraphs.length || view.trailers.length || nudged}
       <hr />
       <div class="zone message">
-        {#each view.paragraphs as paragraph, i (i)}
-          <p class:pre={paragraph.pre}>{paragraph.text}</p>
-        {/each}
-        {#if view.trailers.length}<p class="trailers">{view.trailers.join('\n')}</p>{/if}
-        <!-- A disabled "Reword" says why, under the message (guidelines, 9.1 and 9.25). -->
-        {#if check.reason && !repo.locked}
-          <p class="why" class:nudged id="reword-why">
-            {#key nudged}
-              {#if nudged}<Icon name="warning" size={14} />{/if}
-              <span>{check.reason}</span>
-            {/key}
-          </p>
+        {#if view.paragraphs.length || view.trailers.length}
+          <div class="text" class:cut={long && !message.whole} id="{uid}-message" bind:this={text}>
+            {#each view.paragraphs as paragraph, i (i)}
+              {#if paragraph.items}
+                <!-- One item per line, its sign hanging (guidelines, 9.27). -->
+                <div class="list">
+                  {#if paragraph.text}<p>{paragraph.text}</p>{/if}
+                  <ul>
+                    {#each hang(paragraph.items) as item, j (j)}
+                      <li style:--start={item.start} style:--sign={item.room}><span class="sign" aria-hidden={item.bullet ? 'true' : undefined}>{item.sign}</span>{item.text}</li>
+                    {/each}
+                  </ul>
+                </div>
+              {:else}
+                <p class:pre={paragraph.pre}>{paragraph.text}</p>
+              {/if}
+            {/each}
+            {#if view.trailers.length}<p class="trailers">{view.trailers.join('\n')}</p>{/if}
+          </div>
+          {#if long || held}
+            <button
+              class="btn ghost small more"
+              onfocus={() => (held = true)}
+              onblur={() => (held = false)}
+              type="button"
+              aria-expanded={message.whole}
+              aria-controls="{uid}-message"
+              onclick={() => (message.whole = !message.whole)}>{message.whole ? 'Show less' : 'Show whole message'}</button
+            >
+          {/if}
+        {/if}
+        <!-- F2 tried "Reword": why it cannot be done, last (guidelines, 9.1 and 9.25). -->
+        {#if nudged}
+          <p class="why"><Icon name="warning" size={14} /> <span>{check.reason}</span></p>
         {/if}
       </div>
     {/if}
@@ -355,13 +445,11 @@
     font-size: var(--fs-small);
     overflow-wrap: anywhere;
   }
+  /* Shown only once the user tried "Reword": a warning, with its icon (guidelines, 9.25). */
   .why {
     display: flex;
     gap: 6px;
     align-items: flex-start;
-    transition: color var(--t-fast) var(--ease);
-  }
-  .why.nudged {
     color: var(--warn);
   }
   .why :global(.icon) {
@@ -431,20 +519,57 @@
   }
   /* The description in --ink: the subject stands out by its size and weight (guidelines, 9.27). */
   .message {
-    gap: 8px;
+    gap: 0;
     overflow-wrap: anywhere;
+  }
+  /* Paragraphs 8 px apart, the trailers 12 px under the description: margins, which the cut
+     box keeps, where a gap would not hold. */
+  .text > * + * {
+    margin-top: 8px;
+  }
+  .text > .trailers {
+    margin-top: 12px;
+  }
+  /* A long message, cut at the end of its sixth line with an ellipsis (guidelines, 9.27). */
+  .text.cut {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 6;
+    line-clamp: 6;
+    overflow: hidden;
   }
   .message .pre {
     white-space: pre-wrap;
   }
+  .list ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  /* The sign hangs: the lines of an item line up with its first word, an item under another
+     with the first word of that one (guidelines, 9.27). */
+  .list li {
+    padding-left: calc(var(--start) + var(--sign));
+    text-indent: calc(-1 * var(--sign));
+  }
+  .sign {
+    display: inline-block;
+    width: var(--sign);
+    text-indent: 0;
+  }
   .trailers {
-    margin-top: 4px;
     white-space: pre-wrap;
     color: var(--muted);
     font-size: var(--fs-small);
   }
-  .message .why {
-    margin-top: 4px;
+  /* 6 px under the message, its label lined up with the text: the 8 px of its padding go into
+     the margin (guidelines, 9.27). */
+  .more {
+    align-self: flex-start;
+    margin: 6px 0 0 -8px;
+  }
+  .why:not(:first-child) {
+    margin-top: 12px;
   }
   /* The heading and the totals on one line; for a merge, "(against the first parent)" under them. */
   .files-head {

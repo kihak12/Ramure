@@ -13,8 +13,58 @@ test('the lines of a paragraph cut at 72 columns are joined', () => {
   assert.deepEqual(view.trailers, []);
 });
 
-test('a list, a quote or an indented block is kept as written', () => {
-  for (const block of ['- one\n- two', '* one\n* two', '1. one\n2. two', '1) one\n2) two', '> quoted\n> text', '\tindented\nby a tab', 'Code:\n    let x = 1;', '# Heading\ntext']) {
+test('a quote, a heading or an indented block is kept as written', () => {
+  for (const block of ['> quoted\n> text', '\tindented\nby a tab', 'Code:\n    let x = 1;', '# Heading\ntext']) {
+    assert.deepEqual(readMessage(block).paragraphs, [{ text: block, pre: true }], block);
+  }
+});
+
+test('a list keeps one item per line, its sign as written', () => {
+  for (const [block, signs] of [
+    ['- one\n- two', ['-', '-']],
+    ['* one\n* two', ['*', '*']],
+    ['• one\n• two', ['•', '•']],
+    ['1. one\n2. two', ['1.', '2.']],
+    ['1) one\n2) two', ['1)', '2)']],
+  ]) {
+    assert.deepEqual(
+      readMessage(block).paragraphs,
+      [{ text: '', pre: false, items: [{ sign: signs[0], text: 'one', depth: 0 }, { sign: signs[1], text: 'two', depth: 0 }] }],
+      block,
+    );
+  }
+});
+
+test('the indented lines under an item are joined to it', () => {
+  const block = "- The test helper joined paths written with '/',\n  which Windows keeps: the expected paths differed.\n- The .desktop test wrote a Windows path";
+  assert.deepEqual(readMessage(block).paragraphs[0].items, [
+    { sign: '-', text: "The test helper joined paths written with '/', which Windows keeps: the expected paths differed.", depth: 0 },
+    { sign: '-', text: 'The .desktop test wrote a Windows path', depth: 0 },
+  ]);
+});
+
+test('an item indented under another one is one level deeper', () => {
+  const items = readMessage('- one\n  - one a\n    goes on\n  - one b\n- two').paragraphs[0].items;
+  assert.deepEqual(
+    items.map((item) => [item.text, item.depth]),
+    [
+      ['one', 0],
+      ['one a goes on', 1],
+      ['one b', 1],
+      ['two', 0],
+    ],
+  );
+});
+
+test('the lines before the first item lead the list', () => {
+  const paragraph = readMessage('Changes in this\nrelease:\n- one\n- two').paragraphs[0];
+  assert.equal(paragraph.text, 'Changes in this release:');
+  assert.equal(paragraph.items.length, 2);
+});
+
+test('a list that is not clean is kept as written', () => {
+  // A line that is not indented after an item, a quote in the list, an indented line before it.
+  for (const block of ['- one\ntwo', '- one\n> quoted', 'Code:\n    x = 1\n- one']) {
     assert.deepEqual(readMessage(block).paragraphs, [{ text: block, pre: true }], block);
   }
 });
