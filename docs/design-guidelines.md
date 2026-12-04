@@ -913,8 +913,9 @@ its own buttons.
   without the spaces at its ends. Every filter field reads it so, one helper for all
   (`src/lib/ui/match.ts`). The search of a terminal (9.15), which looks for the text as it is,
   and the palette (9.12), which ranks the commands by each word typed, follow their own rules;
-  the palette ignores case and accents, and starts a word after the same separators, with the
-  same helper.
+  the palette ignores case and accents, and cuts what is typed into words at the same
+  separators, with the same helper; in what it searches, it starts a word after any mark that is
+  not a letter or a digit.
 - A unit follows the field it belongs to, 6 px away, in 12 px, `--muted`: "min".
 
 ### 9.4 Branch and tag labels
@@ -1377,6 +1378,29 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   command that can be run to the next; Home and End go to the first and the last while the field
   is empty, and move in the text once something is typed, the list scrolled to its very end.
   Enter runs the command; Escape closes the palette and gives the keyboard back to what had it.
+- **The search.** What is typed is cut into words at spaces and at the separators of 9.3:
+  "feature/graph" looks for "feature" and "graph", and a separator alone is nothing typed. Each
+  word is looked for in the title of a command, then in its other words and in its hint, case
+  and accents aside (9.3); a command is listed when every word is found. In a title, its other
+  words and its hint, a word starts after any mark that is not a letter or a digit, a separator,
+  "(" or a quotation mark, and ends before one ("Force push…"). From the best match to the weakest: the title starts with
+  the word; a word of the title starts with it; its letters start words of the title, or follow
+  one another there, in order ("nt" finds "New tab", "swm" finds "Switch to main"); it is inside
+  a word of the title; one of the other words, or a word of the hint, starts with it. The word
+  whole, from the start of a word to its end, counts more than its start. Letters scattered
+  inside a word do not match: "main" does not find "New terminal in this repository". A title
+  that reads otherwise than what is looked for, "Publish branch" for "Push", has that word among
+  its other words.
+- **The order.** While nothing is typed, the groups and their rows keep their order. Once
+  something is typed, the group whose best row that can be run matches best comes first, then
+  the others in the same way, the groups with no row that can be run last; in a group, the rows
+  that match best first. For an equal match, the shortest title, the most precise, then the group
+  order. So the first row that can be run, the one Enter runs, is the best match among those
+  that can be run, whatever its group: "main" puts "Switch to main" first, "pull" puts "Pull"
+  above "Pull with rebase". A row that cannot be run stays in its group with its reason, even
+  when it matches better.
+- When nothing matches, the palette says "No results for “…”", what was typed quoted without
+  the spaces at its ends (9.3).
 - What a row says on its right, a path, a count or a git command, in the code font (3.1), is cut
   with an ellipsis and whole in its tooltip.
 - A command that cannot be run now is shown grayed, at 45%, with the reason on its row, a

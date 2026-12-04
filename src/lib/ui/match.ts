@@ -6,10 +6,11 @@
 export const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** The separators of a name, a run of them counting as one: a space, -, _, /, ., the : of
- *  "On main: …" and the + of "Ctrl + F". Any other character is searched as it is. */
-const SEPARATORS = /[\s\-_/.:+]+/g;
+ *  "On main: …" and the + of "Ctrl + F". Any other character is searched as it is. The palette
+ *  cuts what is typed into words at them (9.12). */
+export const SEPARATORS = /[\s\-_/.:+]+/g;
 
-/** Whether `char` is one of the separators of a name: where a word starts, for the palette. */
+/** Whether `char` is one of the separators of a name. */
 export const isSeparator = (char: string) => /^[\s\-_/.:+]$/.test(char);
 
 /** A text as a filter reads it: folded, each run of separators one space. */
