@@ -68,6 +68,15 @@ const DISTANCES = [
 
 const findings = [];
 
+// The selected row of the graph (9.6): in light, --ink at a share over the card, read from the
+// tokens; in dark, --sel.
+const SEL_GRAPH = /--sel-graph:\s*color-mix\(in srgb, var\(--ink\) (\d+)%, var\(--panel\)\);/.exec(block(':root,') ?? '');
+if (!SEL_GRAPH) findings.push('--sel-graph: its light value is not --ink at a share over --panel');
+for (const selector of ["  :root:not([data-theme='light']),", "[data-theme='dark'],"]) {
+  if (!/--sel-graph:\s*var\(--sel\);/.test(block(selector) ?? '')) findings.push(`--sel-graph: its dark value is not --sel in the block ${selector.trim()}`);
+}
+const selGraph = (t, dark) => (dark ? t['--sel'] : mix(t['--ink'], Number(SEL_GRAPH?.[1] ?? 0) / 100, t['--panel']));
+
 /** The strengths of the tints of a block (section 2.7): `--tint-veil` → 0.24. */
 function tints(body) {
   const out = {};
@@ -132,6 +141,21 @@ function check(name, t, dark) {
   need('--accent on --panel', contrast(t['--accent'], t['--panel']), 3);
   // The icon of a folder in a dialog (9.10).
   need('--accent on --raised', contrast(t['--accent'], t['--raised']), 3);
+  // The selected row of the graph (9.6): its text reads on it, it stands apart from the card and
+  // from the hover, and it is not taken for the band of a branch (10.2).
+  const graphSel = selGraph(t, dark);
+  need('--ink on the selected row of the graph', contrast(t['--ink'], graphSel), 7);
+  // The icons of the counts of the changes in progress keep their state color there.
+  for (const state of ['--ok', '--warn', '--bad']) need(`${state} icon of a count on the selected row of the graph`, contrast(t[state], graphSel), 3);
+  for (const [what, b, day, night] of [
+    ['--panel', t['--panel'], 15, 24],
+    ['--hover', t['--hover'], 11, 15],
+    ...lanes.map(([lane, c]) => [`the ${lane} band`, mix(c, CAPSULE, t['--panel']), 9, 10]),
+  ]) {
+    const minimum = dark ? night : day;
+    const value = distance(graphSel, b);
+    if (value < minimum) findings.push(`${name}: distance between the selected row of the graph and ${what} at ${value.toFixed(1)}, needs ${minimum}`);
+  }
   // The selection of a pane that is not the active one (9.24): the text, the date and the folder
   // icon read on it, and it stands apart from the row at rest, the hovered row and the selection.
   const quiet = mix(t['--muted'], s['--tint-sel-quiet'], t['--panel']);
@@ -169,15 +193,16 @@ function check(name, t, dark) {
     need(`--on-accent on hovered ${lane}`, contrast(t['--on-accent'], mix(c, TOWARD_INK, t['--ink'])), 4.5);
     need(`--ink on a ${lane} label`, contrast(t['--ink'], mix(c, LABEL_REST, t['--panel'])), 7);
     need(`--ink on a hovered ${lane} label`, contrast(t['--ink'], mix(c, LABEL_HOVER, t['--panel'])), 7);
-    for (const bg of ['--panel', '--hover', '--sel']) {
+    // On the selected row, the capsule lies on the card (10.2): the row at rest gives it.
+    for (const bg of ['--panel', '--hover']) {
       need(`--ink on a ${lane} capsule, row in ${bg}`, contrast(t['--ink'], mix(c, CAPSULE, t[bg])), 7);
       // The capsule of a commit of the lane under the pointer (10.2).
       need(`--ink on a ${lane} capsule of the lane under the pointer, row in ${bg}`, contrast(t['--ink'], mix(c, s['--tint-lane-veil'], t[bg])), 7);
     }
     // The 3 px line of the lane under the pointer, on its own sleeve, on a row at rest, hovered
     // or selected (10.2).
-    for (const bg of ['--panel', '--hover', '--sel']) {
-      need(`${lane} line on its sleeve, row in ${bg}`, contrast(c, mix(c, s['--tint-lane'], t[bg])), 2);
+    for (const [bg, under] of [['--panel', t['--panel']], ['--hover', t['--hover']], ['--sel-graph', selGraph(t, dark)]]) {
+      need(`${lane} line on its sleeve, row in ${bg}`, contrast(c, mix(c, s['--tint-lane'], under)), 2);
     }
     // The header of the pane of a host, tinted with its color (9.24): --ink is the capsule's.
     need(`${lane} dot on the header of a host pane`, contrast(c, mix(c, CAPSULE, t['--panel'])), 3);
