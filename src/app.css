@@ -22,6 +22,9 @@
   --hover: #e0ebfd;
   --hover-side: #ccdaf0;
   --sel: #b9d7ff;
+  /* The selected row of the graph, whose rows carry the colors of the branches: neutral in light,
+     where --sel would be taken for the band of the lane of its hue (guidelines, 9.6). */
+  --sel-graph: color-mix(in srgb, var(--ink) 20%, var(--panel));
   --accent: #126bed;
   --accent-soft: #d8e7fe;
   --on-accent: #ffffff;
@@ -144,6 +147,7 @@
     --hover: #1f2d42;
     --hover-side: #13213a;
     --sel: #14396a;
+    --sel-graph: var(--sel);
     --accent: #64a5ff;
     --accent-soft: #12325e;
     --on-accent: #08131f;
@@ -221,6 +225,7 @@
   --hover: #1f2d42;
   --hover-side: #13213a;
   --sel: #14396a;
+  --sel-graph: var(--sel);
   --accent: #64a5ff;
   --accent-soft: #12325e;
   --on-accent: #08131f;
