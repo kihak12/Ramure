@@ -1,14 +1,22 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
   import { open } from '@tauri-apps/plugin-dialog';
-  import { DEFAULTS, prefs, savePrefs } from '../git/prefs.svelte';
+  import { DEFAULTS, prefs, savePrefs, type TerminalColors } from '../git/prefs.svelte';
+  import Choice from '../ui/Choice.svelte';
   import Icon from '../ui/Icon.svelte';
   import { journalDir } from '../ssh/journal';
   import Switch from '../ui/Switch.svelte';
   import SectionHeader from './SectionHeader.svelte';
   import SettingRow from './SettingRow.svelte';
 
-  const changed = $derived(prefs.sshReconnect !== DEFAULTS.sshReconnect || prefs.journalDir !== DEFAULTS.journalDir);
+  const changed = $derived(
+    prefs.terminalColors !== DEFAULTS.terminalColors || prefs.sshReconnect !== DEFAULTS.sshReconnect || prefs.journalDir !== DEFAULTS.journalDir,
+  );
+  /** The colors of every terminal: those of the app, or dark whatever the app (guidelines, 9.15). */
+  const COLORS = [
+    { value: 'app', label: 'Like the app' },
+    { value: 'dark', label: 'Always dark' },
+  ] as const satisfies readonly { value: TerminalColors; label: string }[];
   const setReconnect = (on: boolean) => savePrefs({ sshReconnect: on });
 
   // The log folder: the one chosen, or the default one, shown as it will be used (9.18).
@@ -43,11 +51,26 @@
   title="Terminal and SSH"
   {changed}
   onreset={() => {
-    const before = { sshReconnect: prefs.sshReconnect, journalDir: prefs.journalDir };
-    savePrefs({ sshReconnect: DEFAULTS.sshReconnect, journalDir: DEFAULTS.journalDir });
+    const before = { terminalColors: prefs.terminalColors, sshReconnect: prefs.sshReconnect, journalDir: prefs.journalDir };
+    savePrefs({ terminalColors: DEFAULTS.terminalColors, sshReconnect: DEFAULTS.sshReconnect, journalDir: DEFAULTS.journalDir });
     return () => savePrefs(before);
   }}
 />
+
+<section class="group" aria-labelledby="group-terminal-look">
+  <h3 id="group-terminal-look">Appearance</h3>
+  <SettingRow id="set-terminal-colors" name="Terminal colors" help="Always dark keeps the terminals dark when the app is light, in the colors of its theme." named>
+    <Choice
+      name="set-terminal-colors"
+      layout="segments"
+      labelledby="set-terminal-colors-name"
+      describedby="set-terminal-colors-help"
+      value={prefs.terminalColors}
+      options={COLORS}
+      onchange={(terminalColors: TerminalColors) => savePrefs({ terminalColors })}
+    />
+  </SettingRow>
+</section>
 
 <section class="group" aria-labelledby="group-connection">
   <h3 id="group-connection">Connection</h3>

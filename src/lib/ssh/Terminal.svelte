@@ -190,6 +190,11 @@
   let secret = $state('');
 
   let termEl = $state<HTMLDivElement>();
+  /** The area of the terminal, which carries its tokens: dark when the setting asks (9.15). */
+  let stageEl = $state<HTMLDivElement>();
+  const alwaysDark = $derived(prefs.terminalColors === 'dark');
+  /** A token as the area of the terminal has it: dark there when "Always dark" is chosen. */
+  const token = (name: string) => getComputedStyle(stageEl ?? document.documentElement).getPropertyValue(name).trim();
   let term: Terminal | undefined;
   let fit: FitAddon | undefined;
   let search: SearchAddon | undefined;
@@ -233,8 +238,7 @@
   /** The colors of the results, read from the tokens when searching: they follow the theme.
    *  A result is the accent at 30% over the background of the terminal (guidelines, section 9.15). */
   function searchOptions(incremental = false): ISearchOptions {
-    const css = getComputedStyle(document.documentElement);
-    const v = (name: string) => css.getPropertyValue(name).trim();
+    const v = token;
     const match = blend(v('--accent'), MATCH, v('--term-bg'));
     return {
       caseSensitive,
@@ -628,8 +632,7 @@
   }
 
   onMount(() => {
-    const css = getComputedStyle(document.documentElement);
-    const v = (name: string) => css.getPropertyValue(name).trim();
+    const v = token;
     // The 16 ANSI colors, in the order of xterm.js: 0 to 7, then their bright versions (guidelines, 2.6).
     const ANSI = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'] as const;
     const bright = (name: string) => `bright${name[0].toUpperCase()}${name.slice(1)}`;
@@ -694,6 +697,7 @@
     const stopTheme = $effect.root(() => {
       $effect(() => {
         void appTheme.key;
+        void alwaysDark;
         terminal.options.theme = theme();
       });
     });
@@ -870,120 +874,131 @@
     </div>
   {/if}
 
-  <div class="stage">
-    <!-- Under a panel, the terminal is not a stop of the keyboard: its hidden input would be one
-         that cannot be seen (guidelines, 11). -->
-    <div class="term" bind:this={termEl} inert={phase.step !== 'connected' && !strip}></div>
+  <!-- A well in its card, its border that of the app; inside it, the tokens of the terminal,
+       dark whatever the app when the setting asks (guidelines, 6 and 9.15). -->
+  <div class="well">
+    <div class="stage" bind:this={stageEl} data-theme={alwaysDark ? 'dark' : undefined} data-palette={alwaysDark ? prefs.palette : undefined}>
+      <!-- Under a panel, the terminal is not a stop of the keyboard: its hidden input would be one
+           that cannot be seen (guidelines, 11). -->
+      <div class="term" bind:this={termEl} inert={phase.step !== 'connected' && !strip}></div>
 
-    {#if phase.step !== 'connected' && !strip}
-      <div class="veil">
-        <div class="card" class:bad={phase.step === 'hostKeyChanged'} bind:this={cardEl}>
-          {#if phase.step === 'connecting'}
-            <span class="spinner wait" aria-hidden="true"></span>
-            <p class="lead">
-              {#if local}Opening local terminal…{:else}{retry ? 'Reconnecting' : 'Connecting'} to <b class="mono">{target}</b>…{/if}
-            </p>
-          {:else if phase.step === 'hostKey'}
-            <h3><Icon name="warning" /> Unknown server</h3>
-            <p>
-              <b class="mono">{host.hostname}</b> is not in <code>known_hosts</code>. Check that this {phase.algorithm}
-              fingerprint is the server’s before you trust it:
-            </p>
-            <p class="print mono">{phase.fingerprint}</p>
-            <div class="row">
-              <button class="btn primary" type="button" onclick={() => void connect({ accept: phase.step === 'hostKey' ? phase.fingerprint : undefined, remember: true })}>
-                Trust and remember
-              </button>
-              <button class="btn" type="button" onclick={() => void connect({ accept: phase.step === 'hostKey' ? phase.fingerprint : undefined, remember: false })}>
-                Trust this time
-              </button>
-              <button class="btn ghost" type="button" onclick={onclose}>Cancel</button>
-            </div>
-          {:else if phase.step === 'hostKeyChanged'}
-            <h3><Icon name="warning" /> Server fingerprint changed</h3>
-            <p>
-              The fingerprint presented by <b class="mono">{host.hostname}</b> no longer matches the one saved on line
-              {phase.line} of <code>known_hosts</code>. The connection is blocked: the server may have been reinstalled, or
-              someone may be intercepting the connection.
-            </p>
-            <p class="print mono">{phase.fingerprint}</p>
-            <p class="muted">If the change is legitimate, remove the old line from <code>known_hosts</code>, then reconnect.</p>
-            <div class="row">
-              <button class="btn" type="button" onclick={reconnect}>Try again</button>
-              <button class="btn ghost" type="button" onclick={onclose}>Close tab</button>
-            </div>
-          {:else if phase.step === 'passphrase' || phase.step === 'password'}
-            <form onsubmit={submitSecret}>
-              <h3>{phase.step === 'passphrase' ? 'Key passphrase' : `Password for ${host.user}`}</h3>
-              <p class="muted">
-                {#if phase.step === 'passphrase'}
-                  The key <span class="mono">{phase.path}</span> is protected.
-                {:else}
-                  For <span class="mono">{target}</span>.
-                {/if}
+      {#if phase.step !== 'connected' && !strip}
+        <div class="veil">
+          <!-- The panel keeps the colors of the app, over a terminal always dark (9.15). -->
+          <div
+            class="card"
+            class:bad={phase.step === 'hostKeyChanged'}
+            bind:this={cardEl}
+            data-theme={alwaysDark ? (appTheme.dark ? 'dark' : 'light') : undefined}
+            data-palette={alwaysDark ? prefs.palette : undefined}
+          >
+            {#if phase.step === 'connecting'}
+              <span class="spinner wait" aria-hidden="true"></span>
+              <p class="lead">
+                {#if local}Opening local terminal…{:else}{retry ? 'Reconnecting' : 'Connecting'} to <b class="mono">{target}</b>…{/if}
               </p>
-              <!-- Secret refused: the field turns to its error state, its message under it (guidelines, section 9.3). -->
-              <div class="secret">
-                <input
-                  class="field"
-                  class:invalid={!!phase.error}
-                  type="password"
-                  autocomplete="off"
-                  bind:this={secretEl}
-                  aria-label={phase.step === 'passphrase' ? 'Passphrase' : 'Password'}
-                  aria-invalid={phase.error ? 'true' : undefined}
-                  aria-describedby={phase.error ? `secret-error-${session.key}` : undefined}
-                  bind:value={secret}
-                />
-                {#if phase.error}<p class="err small" id="secret-error-{session.key}" role="alert">{phase.error}</p>{/if}
-              </div>
-              <!-- Keeping the secret: offered when the system keyring responds; otherwise that is said. -->
-              {#if keyring}
-                <label class="keep">
-                  <input type="checkbox" bind:checked={keep} />
-                  <span>Remember in the system keyring</span>
-                </label>
-              {:else if keyring === false}
-                <p class="muted">{NO_KEYRING[phase.step]}</p>
-              {/if}
+            {:else if phase.step === 'hostKey'}
+              <h3><Icon name="warning" /> Unknown server</h3>
+              <p>
+                <b class="mono">{host.hostname}</b> is not in <code>known_hosts</code>. Check that this {phase.algorithm}
+                fingerprint is the server’s before you trust it:
+              </p>
+              <p class="print mono">{phase.fingerprint}</p>
               <div class="row">
-                <button class="btn primary" type="submit" disabled={!secret}>Connect</button>
+                <button class="btn primary" type="button" onclick={() => void connect({ accept: phase.step === 'hostKey' ? phase.fingerprint : undefined, remember: true })}>
+                  Trust and remember
+                </button>
+                <button class="btn" type="button" onclick={() => void connect({ accept: phase.step === 'hostKey' ? phase.fingerprint : undefined, remember: false })}>
+                  Trust this time
+                </button>
                 <button class="btn ghost" type="button" onclick={onclose}>Cancel</button>
               </div>
-            </form>
-          {:else if phase.step === 'lost'}
-            <h3><Icon name="warning" /> Connection lost</h3>
-            <!-- The countdown changes every second: it is not read, only the announcement is. -->
-            <p aria-hidden="true">{waitText}</p>
-            <p class="spoken">{announce}</p>
-            <!-- The line of the reason keeps its place: the buttons do not move from one attempt to the
-                 next. Empty, it holds a non-breaking space, which keeps its height. -->
-            <p class="muted reason">{phase.reason || '\u00a0'}</p>
-            <!-- With tunnels, a line of its own says so, from the first attempt on (guidelines, 9.15). -->
-            {#if ssh.tunnelsPaused(session)}<p class="muted">{ssh.tunnelsPaused(session)}</p>{/if}
-            <div class="row">
-              <button class="btn primary" type="button" bind:this={retryButton} onclick={retryNow}><Icon name="refresh" size={14} /> Reconnect now</button>
-              <button class="btn ghost" type="button" onclick={stopRetrying}>Stop</button>
-            </div>
-          {:else}
-            <h3>
-              {#if local}Shell stopped{:else}{phase.step === 'error'
-                  ? 'Connection failed'
-                  : phase.lost
-                    ? 'Connection lost'
-                    : 'Session ended'}{/if}
-            </h3>
-            <!-- How it ended is announced by the effect above, a failure at once. -->
-            <p class:err={phase.step === 'error'}>{phase.message}</p>
-            <div class="row">
-              <!-- A local terminal is never "reconnected": it is restarted. -->
-              <button class="btn primary" type="button" bind:this={endButton} onclick={reconnect}><Icon name="refresh" size={14} /> {local ? 'Restart' : 'Reconnect'}</button>
-              <button class="btn ghost" type="button" onclick={onclose}>Close tab</button>
-            </div>
-          {/if}
+            {:else if phase.step === 'hostKeyChanged'}
+              <h3><Icon name="warning" /> Server fingerprint changed</h3>
+              <p>
+                The fingerprint presented by <b class="mono">{host.hostname}</b> no longer matches the one saved on line
+                {phase.line} of <code>known_hosts</code>. The connection is blocked: the server may have been reinstalled, or
+                someone may be intercepting the connection.
+              </p>
+              <p class="print mono">{phase.fingerprint}</p>
+              <p class="muted">If the change is legitimate, remove the old line from <code>known_hosts</code>, then reconnect.</p>
+              <div class="row">
+                <button class="btn" type="button" onclick={reconnect}>Try again</button>
+                <button class="btn ghost" type="button" onclick={onclose}>Close tab</button>
+              </div>
+            {:else if phase.step === 'passphrase' || phase.step === 'password'}
+              <form onsubmit={submitSecret}>
+                <h3>{phase.step === 'passphrase' ? 'Key passphrase' : `Password for ${host.user}`}</h3>
+                <p class="muted">
+                  {#if phase.step === 'passphrase'}
+                    The key <span class="mono">{phase.path}</span> is protected.
+                  {:else}
+                    For <span class="mono">{target}</span>.
+                  {/if}
+                </p>
+                <!-- Secret refused: the field turns to its error state, its message under it (guidelines, section 9.3). -->
+                <div class="secret">
+                  <input
+                    class="field"
+                    class:invalid={!!phase.error}
+                    type="password"
+                    autocomplete="off"
+                    bind:this={secretEl}
+                    aria-label={phase.step === 'passphrase' ? 'Passphrase' : 'Password'}
+                    aria-invalid={phase.error ? 'true' : undefined}
+                    aria-describedby={phase.error ? `secret-error-${session.key}` : undefined}
+                    bind:value={secret}
+                  />
+                  {#if phase.error}<p class="err small" id="secret-error-{session.key}" role="alert">{phase.error}</p>{/if}
+                </div>
+                <!-- Keeping the secret: offered when the system keyring responds; otherwise that is said. -->
+                {#if keyring}
+                  <label class="keep">
+                    <input type="checkbox" bind:checked={keep} />
+                    <span>Remember in the system keyring</span>
+                  </label>
+                {:else if keyring === false}
+                  <p class="muted">{NO_KEYRING[phase.step]}</p>
+                {/if}
+                <div class="row">
+                  <button class="btn primary" type="submit" disabled={!secret}>Connect</button>
+                  <button class="btn ghost" type="button" onclick={onclose}>Cancel</button>
+                </div>
+              </form>
+            {:else if phase.step === 'lost'}
+              <h3><Icon name="warning" /> Connection lost</h3>
+              <!-- The countdown changes every second: it is not read, only the announcement is. -->
+              <p aria-hidden="true">{waitText}</p>
+              <p class="spoken">{announce}</p>
+              <!-- The line of the reason keeps its place: the buttons do not move from one attempt to the
+                   next. Empty, it holds a non-breaking space, which keeps its height. -->
+              <p class="muted reason">{phase.reason || '\u00a0'}</p>
+              <!-- With tunnels, a line of its own says so, from the first attempt on (guidelines, 9.15). -->
+              {#if ssh.tunnelsPaused(session)}<p class="muted">{ssh.tunnelsPaused(session)}</p>{/if}
+              <div class="row">
+                <button class="btn primary" type="button" bind:this={retryButton} onclick={retryNow}><Icon name="refresh" size={14} /> Reconnect now</button>
+                <button class="btn ghost" type="button" onclick={stopRetrying}>Stop</button>
+              </div>
+            {:else}
+              <h3>
+                {#if local}Shell stopped{:else}{phase.step === 'error'
+                    ? 'Connection failed'
+                    : phase.lost
+                      ? 'Connection lost'
+                      : 'Session ended'}{/if}
+              </h3>
+              <!-- How it ended is announced by the effect above, a failure at once. -->
+              <p class:err={phase.step === 'error'}>{phase.message}</p>
+              <div class="row">
+                <!-- A local terminal is never "reconnected": it is restarted. -->
+                <button class="btn primary" type="button" bind:this={endButton} onclick={reconnect}><Icon name="refresh" size={14} /> {local ? 'Restart' : 'Reconnect'}</button>
+                <button class="btn ghost" type="button" onclick={onclose}>Close tab</button>
+              </div>
+            {/if}
+          </div>
         </div>
-      </div>
-    {/if}
+      {/if}
+    </div>
   </div>
 
   {#if strip && phase.step !== 'connected'}
@@ -1135,9 +1150,22 @@
       opacity: 0.35;
     }
   }
+  /* A well, as a field: 8 px from the card and from what is above, its 1 px --line border and
+     8 px corners set it apart from the card and the window, even where --term-bg is close to
+     them (guidelines, 6 and 9.15). */
+  .well {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    margin: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
   .stage {
     flex: 1;
     position: relative;
+    min-width: 0;
     min-height: 0;
     background: var(--term-bg);
   }
@@ -1186,7 +1214,7 @@
     gap: 10px;
     padding: 16px 20px;
     border: 1px solid var(--line);
-    border-radius: var(--radius-l);
+    border-radius: var(--radius);
     background: var(--raised);
     box-shadow: var(--shadow-pop);
     animation: pop-in var(--t-med) var(--ease);

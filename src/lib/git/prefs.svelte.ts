@@ -16,6 +16,8 @@ export type Palette = 'slate' | 'ink' | 'undergrowth' | 'ember';
 /** The order of a date, and the clock (guidelines, 9.18): see `src/lib/ui/dates.ts`. */
 export type DateFormat = 'mdy' | 'dmy' | 'ymd' | 'text';
 export type Clock = '24' | '12';
+/** The colors of the terminals: those of the app, or dark whatever the app (guidelines, 9.15). */
+export type TerminalColors = 'app' | 'dark';
 /** A file whose extension or name is `match` opens in `program` (guidelines, 9.18, "Files"). */
 export interface OpenWith {
   match: string;
@@ -38,6 +40,7 @@ export interface Settings {
   changesView: ChangesView;
   theme: ThemeChoice;
   palette: Palette;
+  terminalColors: TerminalColors;
   /** A lost SSH connection opens again on its own (guidelines, section 9.15). */
   sshReconnect: boolean;
   /** The folder of session logs; empty for the default one (guidelines, 9.15, 9.18). */
@@ -69,7 +72,7 @@ export interface Ide {
   icon: string | null;
 }
 
-export const DEFAULTS: Readonly<Settings> = { limit: 10000, autoFetch: 5, pullMode: 'ff-only', graphStyle: 'ribbon', diffMode: 'unified', changesView: 'list', theme: 'system', palette: 'slate', sshReconnect: true, journalDir: '', updateCheck: true, dateFormat: 'mdy', clock: '24', textEditor: '', openWith: [], ideHidden: [], ideAdded: [], ideLast: '' };
+export const DEFAULTS: Readonly<Settings> = { limit: 10000, autoFetch: 5, pullMode: 'ff-only', graphStyle: 'ribbon', diffMode: 'unified', changesView: 'list', theme: 'system', palette: 'slate', terminalColors: 'app', sshReconnect: true, journalDir: '', updateCheck: true, dateFormat: 'mdy', clock: '24', textEditor: '', openWith: [], ideHidden: [], ideAdded: [], ideLast: '' };
 
 /** Bounds of the automatic fetch, in minutes. */
 export const AUTO_FETCH = { min: 0, max: 60 } as const;

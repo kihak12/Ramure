@@ -16,7 +16,9 @@ export const CENTER_MIN = 360;
 export type Side = keyof typeof SIDES;
 
 /** Height of the terminal of a repository: by default, at least, and what the graph always keeps. */
-export const TERMINAL = { initial: 240, min: 130, share: 0.4 } as const;
+// 170 px: the header, the margins and the border of the well, and five rows of the terminal,
+// about 20 px each (guidelines, 9.15 and 9.20).
+export const TERMINAL = { initial: 240, min: 170, share: 0.4 } as const;
 export const GRAPH_MIN = 200;
 
 export interface Layout {
