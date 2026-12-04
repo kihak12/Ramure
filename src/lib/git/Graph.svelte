@@ -52,10 +52,33 @@
   const ROW = $derived(metrics.row);
 
   const commits = $derived(repo.commits);
-  // Width that all the lanes would ask for, never less than the column header.
-  const lanesW = $derived(
-    Math.max(GRAPH_MIN, Math.min(metrics.max, metrics.pad * 2 + Math.max(0, (repo.result?.maxLanes ?? 1) - 1) * metrics.lane + 6)),
-  );
+
+  // --- Width of "Graph" (guidelines, 10.1) --------------------------------------------------
+  // The lanes of the rows on screen, not those of the whole history: a stretch where many
+  // branches ran side by side widens the graph only while it is in view. The width changes when
+  // the scroll stops, never while the rows move under the eye.
+  const SETTLE = 250; // ms with no scroll event: the scroll has stopped
+  let scrolling = $state(false);
+  let settleTimer = 0;
+  let span = $state<[number, number]>([0, 0]); // the rows whose lanes count: those on screen, once still
+  $effect(() => {
+    const first = Math.floor(scrollTop / ROW);
+    const last = Math.min(commits.length, Math.ceil((scrollTop + viewH) / ROW));
+    if (!scrolling) span = [first, last];
+  });
+  const lanesNeeded = $derived.by(() => {
+    const [start, end] = span;
+    let need = 1;
+    // The row above the first one counts too: its segments come down into it.
+    for (let i = Math.max(0, start - 1); i < Math.min(commits.length, end); i++) {
+      const commit = commits[i];
+      need = Math.max(need, commit.lane + 1);
+      for (const [from, to] of commit.edges) need = Math.max(need, from + 1, to + 1);
+    }
+    return need;
+  });
+  // Width that these lanes ask for, never less than the column header.
+  const lanesW = $derived(Math.max(GRAPH_MIN, Math.min(metrics.max, metrics.pad * 2 + Math.max(0, lanesNeeded - 1) * metrics.lane + 6)));
 
   // --- Columns (guidelines, section 10.1) ---------------------------------------------------
   // The message comes first. When it would get less than 200 px, the other columns give way, in
@@ -395,6 +418,10 @@
     if (!scroller) return;
     wide = null;
     scrollTop = scroller.scrollTop;
+    // The width of "Graph" waits for the scroll to stop (guidelines, 10.1).
+    scrolling = true;
+    window.clearTimeout(settleTimer);
+    settleTimer = window.setTimeout(() => (scrolling = false), SETTLE);
     lastScroll = performance.now();
     if (!raf) {
       lastFrame = lastScroll;
