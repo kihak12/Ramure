@@ -1413,7 +1413,9 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
 
 - 26 px high, 11.5 px text in `--muted`, on the window background.
 - On the left, the branch and the last git command, in the code font. On the right, the
-  timings. The parts of the right side are 12 px apart.
+  operation under way, the last fetch and the count of commits, 12 px apart. No timing: they are
+  in the command log (below), where who looks for them finds them, and the bar of a tool that
+  works does not read as that of a build being measured.
 - **When room runs short.** The branch keeps its place, 200 px at most, as in the toolbar (9.2),
   cut beyond with an ellipsis, whole in its tooltip and for a screen reader; the words of an
   operation ("Fetching…", "Switching to main…") keep theirs, 300 px at most. The others give way
@@ -1421,21 +1423,27 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   - the last command first, cut with an ellipsis down to 120 px, whole in its tooltip; a shorter
     one stays whole, at the left of its place;
   - then the parts of the right side, from its right end, each hidden whole rather than cut into a
-    fragment that says nothing: the timings of the files of a commit, the timings of the last
-    scroll, the timings of the graph, the count of commits, the fetch text. While the history
-    loads, "Loading…" takes the place of the count and of all the timings.
-- **The timings of the files of a commit** come last, once the files of the selected commit are
-  shown: "files: git 54 ms · shown in 180 ms", the time of git, then the whole wait from the
-  request to git until the rows are drawn, its tooltip saying so, as the timings of the graph
-  do. The short pause before the request, which lets the arrows pass over commits without
-  running git for each, is not counted. They go when another
-  commit is selected, until its files are shown, and when the working changes are.
-- A command that only reads a diff to show it in the diff card (9.14), the diff of a file, of a
-  file of a commit or of a stash, is not the last command of the status bar: opening a diff does
-  nothing to the repository, and its command would hide the last one that did. The same holds
-  when it fails: the diff card shows the error. The command log lists it with the others. The
-  command that lists the files of a commit, when the commit is selected, is not one of them: it
-  stays the last command.
+    fragment that says nothing: the count of commits, the fetch text. While the history loads,
+    "Loading…" takes the place of the count.
+- **The last command** is the last one the user started that changes something, in the
+  repository, its index or its working files: a commit, a stage, a fetch, a switch, a revert.
+  The reads are not named, nor the automatic fetch: a second after the command that did
+  something, they would hide it. That is:
+  - the reads an operation runs around its command, and the history, the status and the
+    branches read again after it or after a change made elsewhere;
+  - the files of the commit just selected, and a diff shown in the diff card (9.14), failed or
+    not, which the detail panel and the diff card say;
+  - the reads that prepare a dialog or a field: what stands in the way of a switch, the message
+    of the last commit when Amend is ticked, the plan of a rebase, the two sides of a conflict,
+    the copy kept before a discard;
+  - the automatic fetch, which the user did not start, and which the last fetch dates, on the
+    right.
+
+  The command log lists them all. Until the user starts one, the button reads "Command log", in
+  the interface font, since it is not a command; then its accessible name says what it opens
+  before the command: "Command log: $ git fetch --all --prune". A SHA in the command is cut to its
+  first 7 characters, the short SHA of the rest of the interface: `git revert --no-edit 1de100d`;
+  the tooltip gives the command whole.
 - During an operation, the right side starts with the waiting ring and a few words:
   "Switching to main…", "Fetching…", "Undoing…", "Redoing…", or "Working…" when the operation
   has no name of its own.
@@ -1455,7 +1463,20 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   announced (11). Its failure is said in the status bar only, with no notification: the next
   fetch may succeed, and the user may be offline on purpose. Its tooltip says what to do: "Last
   fetch failed, 3 min ago. Fetch to see why." A fetch asked for shows git's output (9.11).
-- **The command log**, which the last command opens over the graph, is a stop of the tab order
+- **The command log** opens with the timings, "Timings" over them, in the interface font, a
+  total in `--ink` at `--fw-strong`, each line with a tooltip that says what it measures:
+  - "Graph: git 66 ms · lanes 0 ms · shown in 453 ms", the time of git log, of the layout of the
+    lanes, then the whole wait until the graph is shown;
+  - "Files: git 54 ms · shown in 180 ms", once the files of the selected commit are shown: the
+    time of git, then the whole wait from the request to git until the rows are drawn. The short
+    pause before the request, which lets the arrows pass over commits without running git for
+    each, is not counted. The line goes when another commit is selected, until its files are
+    shown, and when the working changes are;
+  - "Scrolling: 8.2 ms a frame, worst 21 ms", after a scroll: the average time between two
+    frames, and the 99th percentile.
+  Then "Command log · most recent first" and the commands, each with its time. While the
+  history loads, the timings wait for it, and the log starts with the commands.
+- The command log, which the last command opens over the graph, is a stop of the tab order
   right after its button while it is open, though drawn above it, as a menu follows what opened
   it; its ring is drawn inside its edge, and the keyboard scrolls it. Escape closes it, after a
   menu or a dialog open over it, which use it first, and gives the keyboard back to its button
@@ -3826,7 +3847,7 @@ eye; during a scroll, the lanes that do not fit yet are cut as above.
   of the keyboard cursor in a diff, a warning that comes, a copy that starts ("Copying
   report.pdf…", its later states in its row), the reason of a refusal (F2 on a commit that cannot
   be reworded), a note that comes under a field; never what changes on its own, an
-  automatic fetch (9.13), the timings of the status bar, the clock of the last fetch, each line of a clone. A count told by an
+  automatic fetch (9.13), the timings of the command log, the clock of the last fetch, each line of a clone. A count told by an
   icon says its meaning in words: "2 to pull", "3 modified"; a busy mark is an image with a name
   ("Working"); a button that opens a menu says whether it is open (`aria-expanded`).
 - **Both themes.** A screen is not finished until it has been checked in light and in dark.
@@ -3863,8 +3884,9 @@ apply to that text.
 - **"Cancel" and "Undo" are not the same word.** "Cancel" leaves a dialog or stops what has not
   happened yet; "Undo" takes back what was just done, in a notification (9.11) and in the
   toolbar, where "Redo" brings it again (9.28).
-- **The git commands** that are run are always shown as they are: all of them in the command log,
-  the last one in the status bar, unless it only reads a diff to show it (9.13).
+- **The git commands** that are run are shown: all of them in the command log, whole; in the
+  status bar, the last one the user started that changes something, its SHAs cut to 7
+  characters, whole in its tooltip (9.13).
 
 Git vocabulary is used as git uses it: the interface says what git says, so that what is read
 here is what is read in the documentation of git and in a terminal.

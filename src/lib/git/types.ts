@@ -27,8 +27,12 @@ export interface CommandLog {
   command: string;
   ms: number;
   ok: boolean;
-  /** Set by the interface when the command only read a diff to show it: the status bar skips it. */
-  readsDiff?: boolean;
+  /** Set by the core: the command only reads, it changes no reference, no index and no working
+   *  file. The status bar does not name it, the log lists it (guidelines, 9.13). */
+  read: boolean;
+  /** Set by the interface when the status bar does not name any command of a call: one that
+   *  only reads, or the automatic fetch, which the user did not start (9.13). */
+  unnamed?: boolean;
 }
 
 export interface LogResult {

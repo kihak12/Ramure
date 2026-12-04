@@ -23,7 +23,7 @@ const commits = (count: number) => `${count} commit${count === 1 ? '' : 's'}`;
 async function stashFirst(repo: Repo, name: string, remote: boolean, label = name): Promise<boolean> {
   let blockers: string[];
   try {
-    blockers = await repo.git<string[]>('git_switch_blockers', { name, remote });
+    blockers = await repo.git<string[]>('git_switch_blockers', { name, remote }, true);
   } catch {
     // The check could not be made: the switch itself will say what is wrong.
     return true;
@@ -61,7 +61,7 @@ export async function switchToRemote(repo: Repo, remote: string) {
   const failed = `Could not switch to ${local}`;
   let relation: Relation;
   try {
-    relation = await repo.git<Relation>('git_remote_relation', { remote });
+    relation = await repo.git<Relation>('git_remote_relation', { remote }, true);
   } catch (e) {
     toasts.err(failed, e instanceof Error ? e.message : String(e));
     return;
