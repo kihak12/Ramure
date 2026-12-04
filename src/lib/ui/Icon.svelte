@@ -70,6 +70,12 @@
     'panel-right': '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M10 3v10"/>',
     panels: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6 3v10M10 3v10"/>',
     'panel-bottom': '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 9.5h12"/>',
+    // Two sheets side by side, a line in each at a different height: the Compare module (7, 9.29).
+    compare: '<rect x="1.5" y="2.5" width="5.5" height="11" rx="1"/><rect x="9" y="2.5" width="5.5" height="11" rx="1"/><path d="M3.25 6h2M10.75 9.5h2"/>',
+    // A clipboard: pasting (7, 9.29).
+    paste: '<rect x="3" y="3" width="10" height="11.5" rx="1"/><path d="M6 3V1.5h4V3M5.5 7.5h5M5.5 10h3.5"/>',
+    // Two arrows that pass one another: swapping two sides (7, 9.29).
+    swap: '<path d="M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13"/>',
     // A frame, and an arrow that leaves it toward the top right: a window of its own.
     window: '<path d="M7.5 3H3.5A1.5 1.5 0 0 0 2 4.5v8A1.5 1.5 0 0 0 3.5 14h8a1.5 1.5 0 0 0 1.5-1.5V8.5"/><path d="M10 2h4v4M14 2 8.5 7.5"/>',
   } as const;

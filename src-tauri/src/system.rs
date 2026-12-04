@@ -1,5 +1,5 @@
 //! What Ramure asks of the system outside its own windows: showing a folder in its file manager,
-//! and opening a file in another program.
+//! opening a file in another program, and reading the clipboard.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -212,4 +212,22 @@ mod tests {
         let error = open_folder(missing.display().to_string()).unwrap_err();
         assert!(error.contains("no longer exists"), "{error}");
     }
+}
+
+/// The text of the clipboard of the system, for "Paste" in the text comparator (guidelines, 9.29):
+/// WebKitGTK does not let a page read it. The error says what to do: paste with Ctrl + V.
+#[tauri::command]
+pub async fn clipboard_text() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut clipboard = arboard::Clipboard::new().map_err(|e| format!("The clipboard could not be opened ({e})."))?;
+        clipboard.get_text().map_err(|e| match e {
+            // An image, or nothing: there is no text to paste. X11 says so of an image with an
+            // error of its own.
+            arboard::Error::ContentNotAvailable | arboard::Error::ConversionFailure => "The clipboard holds no text.".to_string(),
+            arboard::Error::Unknown { description } if description.contains("incorrect type") => "The clipboard holds no text.".to_string(),
+            other => format!("The clipboard could not be read ({other})."),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

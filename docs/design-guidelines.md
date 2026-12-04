@@ -3,7 +3,7 @@
 The reference for Ramure's design: colors, type, spacing, shapes, motion, every component, the
 tone of the interface text and the logo.
 
-- **Scope:** the whole interface: the Git, SSH and Files modules.
+- **Scope:** the whole interface: the Git, SSH, Files and Compare modules.
 - **Ground rule:** when the code and the guidelines disagree, the guidelines are right. A rule
   changes in the guidelines first, through a pull request, and in the code second
   ([section 14](#14-changing-the-guidelines)).
@@ -57,6 +57,7 @@ The two screenshots show the application as it is, on a demonstration repository
    - [9.26 Conflict editor](#926-conflict-editor)
    - [9.27 Commit detail](#927-commit-detail)
    - [9.28 Undo and redo](#928-undo-and-redo)
+   - [9.29 Text comparator](#929-text-comparator)
 10. [Commit graph](#10-commit-graph)
 11. [Accessibility](#11-accessibility)
 12. [Tone of the interface text](#12-tone-of-the-interface-text)
@@ -212,6 +213,8 @@ Every theme must meet them, in light and in dark.
 | `--muted`, the text of a side set aside, on its tint at rest in the conflict editor (9.26) | 4.5:1 |
 | `--ink` on the lines of the current conflict in the common ancestor, 30% of `--muted` (9.26) | 7:1 |
 | The marks of the overview strip of the conflict editor, on `--panel` (9.26): `--warn`, `--ok`, and `--l0` and `--l1` as the other branch colors | 3:1 |
+| `--ink` on the tints of the text comparator, over `--bg` (9.29): a line removed or added, a word that changed in it, the line of the caret over such a line; its selection, at `--tint-line-pick` of `--accent`, alone, under the tint of such a line, and under the line of the caret too | 7:1 |
+| `--ink` on text selected under the tint of a word that changed in a line of the text comparator (9.29): a selection lasts a moment, over a word already marked twice | 6:1 |
 | Each terminal color (2.6) on `--term-bg`, except black in dark and white in light | 4.5:1 |
 
 A hover has to be seen, and the selection has to stand apart from its background and from the
@@ -243,6 +246,11 @@ closer to the hover: there, a hover at 7 was seen, discreet but visible.
 | A line of a diff from the same line hovered to be picked | 7 | 6 |
 | A hovered line of a diff from the same line picked | 5 | 5 |
 | The hatch of a side of a diff with no line, from `--panel` (9.14): seen, and far quieter than a line | 4 | 5 |
+| The hatch of a blank of the text comparator, from `--bg` (9.29) | 4 | 5 |
+| Text selected in the text comparator, from `--bg` (9.29) | 13 | 12 |
+| Text selected under a removed or added line of the text comparator, from that line (9.29) | 10 | 9 |
+| Text selected under a word that changed in such a line, from that word (9.29) | 8 | 7 |
+| Text selected on the line of the caret of the text comparator, from the rest of that line (9.29) | 12 | 11 |
 
 `npm run check` checks the contrasts and the distances of every theme, in light and in dark
 (`scripts/check-contrasts.mjs`).
@@ -333,10 +341,10 @@ not change them: they hold for the four, which `npm run check` checks.
 | `--tint-label-soft` | A label at rest, "Classic" rendering | 24% | 18% |
 | `--tint-label-hover` | A hovered label; the current branch in "Classic"; the ring around the current branch in "Ribbon" | 40% | 28% |
 | `--tint-letter` | The letter of a file state (9.6), the icon of a notification (9.11), the initials of an author in "Classic" (10.3) | 24% | 20% |
-| `--tint-added` | An added line of a diff (9.14) | 22% | 20% |
-| `--tint-removed` | A removed line of a diff | 20% | 20% |
+| `--tint-added` | An added line of a diff (9.14), and of the text comparator, over `--bg` (9.29) | 22% | 20% |
+| `--tint-removed` | A removed line of a diff, and of the text comparator | 20% | 20% |
 | `--tint-line-hover` | What a line of a diff hovered to be picked adds to its tint | 10% | 7% |
-| `--tint-line-pick` | What a picked line, and a change marked inside a line, add to its tint | 18% | 13% |
+| `--tint-line-pick` | What a picked line, and a change marked inside a line, add to its tint; the selection of the text comparator, `--accent` (9.29) | 18% | 13% |
 | `--tint-side` | In the conflict editor (9.26), a line of a conflict in a side, a line of the result kept from a side or merged by git from it, and the bar of a side | 10% | 10% |
 | `--tint-side-kept` | A line of a side whose side is kept | 24% | 24% |
 | `--tint-side-chip` | The chip "1" or "2" of a side | 30% | 30% |
@@ -345,7 +353,7 @@ not change them: they hold for the four, which `npm run check` checks.
 | `--tint-keep-border` | The border of a "Keep" button, over `--line` | 55% | 55% |
 | `--tint-current-line` | A line of the current conflict in the common ancestor, `--muted` over `--bg` | 30% | 30% |
 | `--tint-caret-line` | The line of the caret in an editor of text, `--accent`, only while it has the keyboard | 6% | 6% |
-| `--tint-text-sel` | Text selected, `--accent` | 30% | 30% |
+| `--tint-text-sel` | Text selected, `--accent`; in the text comparator, `--tint-line-pick` instead (9.29) | 30% | 30% |
 | `--tint-void` | The hatch of a side of a diff with no line (9.14), `--muted` over the card | 9% | 9% |
 
 - The steps of a line are shorter in dark: the picked line keeps `--ink` at 7:1, and the line at
@@ -443,7 +451,7 @@ From left to right and from top to bottom:
 
 | Area | Dimension | Background |
 |---|---|---|
-| Module rail (Git, SSH, Files); at its foot, the search and the settings | 48 px wide | `--side` |
+| Module rail (Git, SSH, Files, Compare); at its foot, the search and the settings | 48 px wide | `--side` |
 | Tab bar | tabs 30 px high | `--side` |
 | Toolbar | full width | `--side` |
 | The cards of a repository: the branch list, the center, the detail panel. The center holds the graph and, under it, the terminal of the repository when it is shown (9.20) | 8 px apart; the two side cards can be resized (9.16); each card can be hidden (9.17) | `--panel` |
@@ -460,7 +468,8 @@ From left to right and from top to bottom:
   the edge of the window.
 - The settings page takes the place of the module, to the right of the rail (9.18).
 - The SSH module has the host book on its left and the terminals on its right (9.15); the Files
-  module, a row of panes and, under them, the transfers (9.24).
+  module, a row of panes and, under them, the transfers (9.24); the Compare module, one card with
+  a toolbar over two texts side by side (9.29).
 
 ### 4.3 Heights
 
@@ -562,7 +571,11 @@ The interface has four levels. Each is recognized by its background.
   down also for the commits a branch has to push and to pull, in its chips (9.6), where "Push"
   and "Pull", whose drawing carries a bar, are the actions, the three lines for the changed files
   as a list, and the line over two lines set in from it for them as a tree (9.6),
-  the frame with an arrow that leaves it toward the top right for a window of its own, the angle
+  the frame with an arrow that leaves it toward the top right for a window of its own, two sheets
+  side by side, a line in each at a different height, for the Compare module, and two arrows that
+  pass one another, one to the right above, one to the left below, for swapping two sides, the
+  clipboard, a board with its clip at the top, for pasting (9.29),
+  the angle
   brackets `</>` for an IDE whose own icon is not found (7, 9.7), the arrow that turns back to the
   left for undoing an action and its mirror for redoing it (9.28): a half circle that rises from
   one side and ends in a square arrowhead on the other, where the hook arrow of a discard and of a
@@ -607,7 +620,6 @@ button: the cross and the "+" of a tab bar, the close button of a notification o
 - Branch and tag labels, list rows, tabs and menu items never change size, neither on click nor
   on hover. The copy that shows the whole name of a cut label (9.4) leaves the label as it is, and
   appears at once.
-  on hover.
 - The lane under the pointer (10.2): it stands out with no fade, once the pointer has rested
   `--t-fast` on it, so that sweeping the rows does not make it blink; it goes back at once.
 - The scrolling of the graph, of the diff and of the terminal.
@@ -697,7 +709,9 @@ States are the same everywhere:
 - A disabled button whose reason is not plain to see says why: a sentence in `--muted` at
   11.5 px next to it, repeated in its tooltip. If the user tries the action all the same, the
   sentence turns to `--warn` and takes the warning icon. The buttons of a row (9.6), which show
-  only on hover and on keyboard focus, say it in their tooltip alone (9.26, "One editor").
+  only on hover and on keyboard focus, say it in their tooltip alone (9.26, "One editor"); so do
+  "Format" in the bar of a text of the comparator, the "JSON" counter beside it saying already
+  whether it applies, and "Format both", when neither text has that counter (9.29).
 
 #### Hierarchy
 
@@ -1954,8 +1968,9 @@ arrows, a horizontal marker and the vertical resize cursor.
 - Double-click: the default width.
 - Each card has a minimum and a maximum width, and the center card always keeps 360 px. The
   chosen widths are restored at the next launch.
-- The handle is only 8 px wide: it is one of the two exceptions to the 24 px target, with the
-  overview strip of the conflict editor (9.26), and the keyboard makes up for it.
+- The handle is only 8 px wide: it is one of the exceptions to the 24 px target, with the
+  overview strips of the conflict editor (9.26) and of the text comparator (9.29), and the
+  keyboard makes up for it.
 - A screen reader announces its name, its value in pixels ("280 pixels wide", "high" for the
   horizontal handle) and its bounds.
 - A hidden card has no handle (9.17).
@@ -2166,7 +2181,8 @@ the combination of its row.
   whose own keys they are (9.28), a key with neither Ctrl nor Alt that is not a function key, and
   a key that acts inside the module of the action, which would stop working there: F2, which
   renames in the lists; F5 and Alt + ↑ in a pane of the Files module; F7, F8, Shift + F7,
-  Shift + F8 and Ctrl + S in the conflict editor; Ctrl + Enter in the commit message. The
+  Shift + F8 and Ctrl + S in the conflict editor; F8 and Shift + F8 in the text comparator;
+  Ctrl + Enter in the commit message. The
   sentence says what the key does, then what to do: "F2 renames in the lists. Press another
   combination." It goes when the recording ends.
 - When the new combination belonged to another action, a warning box says so under the row.
@@ -3440,6 +3456,112 @@ commands of git.
   back, until you close the repository, pull, merge or rebase." The copy is made before the
   discard: when it cannot be, nothing is discarded, and an error notification says so.
 
+### 9.29 Text comparator
+
+Two texts, pasted or typed, side by side, their differences drawn in place, both of them
+editable: two configurations copied from two servers, two JSON payloads, two outputs of a
+command, read at a glance, fixed in place and copied back.
+
+- **The module.** "Compare texts" in the rail, after "Files", with its icon: two sheets side by
+  side, a line in each at a different height (7). Ctrl + Shift + X, or "Show text comparison" in
+  the palette, shows it from anywhere; shown from the keyboard, it gives the keyboard to the left
+  text (11). It sits on `--side`, with one card 8 px from its edges.
+- **The card**, from top to bottom: the toolbar, a `--line-soft` line under it; the bars of the
+  two texts, 33 px high, as those of the columns of the conflict editor (9.26); the two texts,
+  half the width each, a `--line-soft` line between them; at the right of the right text, the
+  overview strip, 12 px wide.
+- **One comparison**, kept while Ramure runs, across the visits to the other modules. The texts
+  are never written to disk: a configuration or a log pasted there may hold a password. Ramure
+  quits without asking about them.
+- **A text** is an editor in the code font, on `--bg`: its line numbers, a narrow column for the
+  signs, and its own history, Ctrl + Z undoing in it. Its bar holds its name, "Left" or "Right",
+  in weight 650, then its count of lines in `--muted` ("412 lines"), then "JSON" as a counter
+  (9.5) when it reads as JSON, and at the right its actions, small ghost buttons: "Format",
+  "Paste", "Copy", "Clear". Its lines never wrap: a wrapped line would break the rows. The two
+  texts scroll as one, up and down and sideways, so that a difference far to the right stays
+  level.
+- **Empty**, a text says in its middle, in `--muted`, "Paste or type the first text.", or "…the
+  second text." on the right, and its bar "0 lines". Shown from the keyboard, the module puts the
+  caret in the left text, where Ctrl + V works at once; shown with the mouse, it leaves the
+  keyboard on the rail (11), and a click in a text puts the caret there.
+- **The comparison** runs by itself, as soon as both texts hold something, and again a moment
+  after each change, with no button. While one text is empty, the other shows as it is, and the
+  toolbar says "Add a text on the right to compare." (or on the left); both empty, it says
+  nothing. Identical texts: the check icon in `--ok` and "The texts are identical." With no
+  difference to go through, the counter and its arrows are not shown: the sentence takes their
+  place.
+- **The differences** speak the language of the diff (9.14). A line only on the left, or changed,
+  is on `--tint-removed` of `--bad`, a "−" in `--bad` in its sign column; on the right, on
+  `--tint-added` of `--ok`, with a "+". A line typed over faces the line it was; a line with no
+  line facing it has the hatch of 9.14 on the other side, which keeps the rows of the two texts
+  level. In two lines facing one another, the words that changed take the tint of their line,
+  stronger by `--tint-line-pick`; past 2,000 characters, a line is tinted whole. The line endings,
+  CRLF or LF, are never a difference. Past 2,000 changes, the middle of the texts is one
+  difference. The line of the caret keeps the tint of its difference, the tint of the caret over
+  it. The selection is lighter than in the other editors, at `--tint-line-pick` of `--accent`, and
+  drawn under the tints of the lines and of the words, so that the code still reads over a
+  difference (2.4); it stays while the text does not have the keyboard.
+- **The toolbar**, from the left: the previous arrow, "Difference 3 of 7", the next arrow, as in
+  the conflict editor (9.26), "7 differences" before one is reached, their tooltips "Previous
+  difference (Shift + F8)" and "Next difference (F8)"; then the counts of lines, "+12 −8", as in
+  the header of a diff; at the right, "Swap sides", a small ghost button with its icon, and
+  "Format both", a small standard button. When room runs short, the sentence of the state gives
+  way first, then the counts; the counter and its arrows never.
+- **The current difference**, reached with F8, Shift + F8, the arrows, the strip or a click in
+  it, comes to the middle of the texts. Its line numbers are in `--ink` and weight 650, and its
+  mark on the strip is ringed in `--accent`, as the current conflict (9.26). F8 announces it,
+  "Difference 3 of 7, lines 12 to 14 on the left, lines 12 to 15 on the right", a side of one line
+  "line 3 on the right", a side with no line "no line on the left"; a comparison done while typing
+  is not announced (11).
+- **The overview strip** shows every difference in the whole texts, each level with its lines
+  when the texts are shorter than the area: its lines on the left in the left half, in `--bad`,
+  those on the right in the right half, in `--ok`. Its tooltip, "Difference 3 · lines 12 to 14 on
+  the left, lines 12 to 15 on the right", in the words of the announcement. A click goes to the nearest one. It is not a stop of the tab
+  order and is hidden from screen readers: F8 does the same (11). It is a target narrower than
+  24 px, one of the exceptions of 11.
+- **Paste** replaces the whole text with the clipboard, Ctrl + Z bringing the old one back.
+  **Copy** copies the whole text: "Left text copied"; refused by the clipboard, "Could not copy the
+  left text", "The clipboard refused it. Select the text and copy it with Ctrl + C." **Clear**
+  empties it, and is disabled on an empty text: Ctrl + Z in the text brings it back, and the
+  notification "Left text cleared" offers "Undo" for 9 s (9.11). After each, the keyboard goes
+  into the text. The clipboard is read by the core of Ramure, the webview of Linux not letting a
+  page read it; when it cannot be read, an error notification says why, the words of the system
+  between parentheses, then what to do: "The clipboard could not be read (…). Paste with Ctrl + V
+  in the text."; when it holds no text, an image or nothing, "Nothing to paste", "The clipboard holds no
+  text: copy one first." The buttons of the two bars are named for a screen reader as the palette
+  names them, "Paste in left text", "Format right text". **Swap sides**
+  exchanges the two texts, each with its history, and each text keeps its side: its name, its
+  color and its place.
+- **Format**, for JSON in this version, writes the text again in place: only the spaces and the
+  line breaks between its tokens change, two spaces per level; its strings, its numbers, the order
+  and the repeats of its keys stay as written. It is offered when the text starts with "{" or "[",
+  spaces left out; otherwise it is disabled and its tooltip says why: "Format works on JSON for
+  now: this text does not start with “{” or “[”.", or "Nothing to format." Ctrl + Z in the text
+  undoes it. "Format both", Alt + Shift + F, formats the two texts, and the keyboard goes to the
+  left text; when both are valid JSON and one of them at least changed, its notification "Both
+  sides formatted" offers "Undo" for 9 s, which undoes at once what it changed. A text already
+  formatted stays as it is, and so does a text that does not start with “{” or “[”: "Format both"
+  formats what it can, and the "Format" of the other text says why not. When neither text is JSON,
+  "Format both" is disabled, its tooltip saying why: "Format works on JSON for now: neither text
+  starts with “{” or “[”.", or, both empty, "Nothing to format."
+- **A text that is not valid JSON** is left as it is: the caret goes to the error, and a box on
+  `--warn-soft` with the warning icon in `--warn`, under its bar, 8 px from its edges and 12 px
+  from the sides, its corners of 8 px (5), says "Left is not valid JSON: unexpected “,” at line
+  3, column 14." It is an alert (11), and goes as soon as the text changes. The other text keeps
+  a band of the same height, empty, under its bar, so that the rows of the two texts stay level.
+  "Format both" formats the text that is valid and says why the other is not.
+- **The keyboard.** Tab goes through the toolbar, then the bar of the left text and the text,
+  then those of the right text; Tab in a text leaves it, as in every editor of Ramure. F8 and
+  Shift + F8 work from anywhere in the module, a text included. The palette has, in this module,
+  "Next difference", "Previous difference", "Format both sides", "Format left text", "Format
+  right text", "Paste in left text", "Paste in right text", "Copy left text", "Copy right text",
+  "Clear left text", "Clear right text" and "Swap sides", disabled with their reason in a
+  fragment ("no difference", "nothing to clear", "not JSON"). The texts are named "Left text" and
+  "Right text" for a screen reader.
+- **Large texts.** The comparison of two texts of 200,000 lines takes a few tenths of a second;
+  only the lines in view are drawn. Past 10 MB in all, the texts are not compared: the toolbar
+  says "These texts are too large to compare: 10 MB at most in all.", and they stay editable.
+
 ## 10. Commit graph
 
 ### 10.1 Columns
@@ -3558,17 +3680,18 @@ many parallel branches has a wide graph, and a card of the same width shows fewe
 - **A module or a tab shown from the keyboard takes it**: a module shortcut, a command of the
   palette, Ctrl + Tab between repositories. The part that was shown is now out of reach, and the
   keyboard left in it would be nowhere: it goes where it was last in the part shown, else to its
-  main control, the graph, the filter of the host book, the list of the active pane, with its
-  ring; the settings, the entry of their navigation. A module shown with the mouse on the rail
+  main control, the graph, the filter of the host book, the list of the active pane, the left text
+  of the comparator, with its ring or its caret; the settings, the entry of their navigation. A module shown with the mouse on the rail
   leaves the keyboard on the rail; nothing takes it at launch. A command of the palette chosen
   with a click gives the keyboard the same way, without the ring.
-- **Shortcuts.** A shortcut belongs to the whole application or to one module, Git, SSH or Files. A
-  combination has one role in each module: Ctrl + Shift + F fetches in the Git module and
+- **Shortcuts.** A shortcut belongs to the whole application or to one module, Git, SSH, Files or
+  Compare. A combination has one role in each module: Ctrl + Shift + F fetches in the Git module and
   searches a terminal in the SSH module. In a terminal, only shortcuts with Shift, Alt or a
   function key are active, and Ctrl + Page Up / Page Down, which go from tab to tab in the SSH
   module as in the terminals of the system (9.15): the others belong to the shell.
-- **Targets.** 24 × 24 px at least; two exceptions, the handle of a card and the overview strip of
-  the conflict editor, for which the keyboard makes up (9.16, 9.26).
+- **Targets.** 24 × 24 px at least; three exceptions, the handle of a card and the overview strips
+  of the conflict editor and of the text comparator, for which the keyboard makes up (9.16, 9.26,
+  9.29).
 - **Never color alone.** A state is backed by an icon, a sign or text: "+" and "−" in a diff, a
   letter for the state of a file, an icon for local and remote. One exception, the selected row
   of a list (9.6), on a card or on what floats: its background alone tells it from the other
