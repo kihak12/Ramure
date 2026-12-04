@@ -422,7 +422,8 @@ Two weights, no more.
 - Numbers that line up or that change (counters, dates, columns) use tabular figures
   (`font-variant-numeric: tabular-nums`).
 - Text that is too long is cut on the right with an ellipsis, and its full value appears in a
-  tooltip. The title of a notification is an exception (section 9.11). A branch or tag label of
+  tooltip. The title of a notification is an exception (section 9.11), and so is the message of
+  a commit cut at six lines, which its button shows whole (9.27). A branch or tag label of
   the graph also shows its whole name on hover, in a copy of itself, besides its tooltip (9.4).
 - **Tooltips** are those of the system, the `title` of an element: their look and their delay
   are the system's, and Ramure draws none of its own. A tooltip holds text only, never an action.
@@ -633,6 +634,7 @@ button: the cross and the "+" of a tab bar, the close button of a notification o
 - The move of the selection from the keyboard: it is immediate.
 - The width of a card that is hidden or shown: the graph would be laid out again at every frame.
 - The text of a diff or of a terminal.
+- The height of a commit message shown whole or cut again (9.27): it changes at once.
 
 **The only two loops.** The waiting indicator, in its five forms below, for as long as the
 operation or the wait lasts.
@@ -718,7 +720,13 @@ States are the same everywhere:
   sentence turns to `--warn` and takes the warning icon. The buttons of a row (9.6), which show
   only on hover and on keyboard focus, say it in their tooltip alone (9.26, "One editor"); so do
   "Format" in the bar of a text of the comparator, the "JSON" counter beside it saying already
-  whether it applies, and "Format both", when neither text has that counter (9.29).
+  whether it applies, and "Format both", when neither text has that counter (9.29). A button
+  whose sentence would stand under almost every item it acts on says it in its tooltip alone
+  too, until the user tries the action: then the sentence shows, in `--warn` with the warning
+  icon. "Reword" in the detail of a commit is the one (9.25).
+- A button that shows the hidden part of a text is a disclosure, not a toggle: its label says
+  what a click does ("Show whole message", then "Show less"), and it tells a screen reader
+  whether the text is whole (`aria-expanded`), which is said when it changes.
 
 #### Hierarchy
 
@@ -3024,9 +3032,9 @@ as an address is in a sentence (9.21):
   (5): "This commit is already on the remote: after rewording it, you will have to force push."
   The amend of the panel of the changes says it the same way, "…after amending it…".
 
-**When it cannot be done**, "Reword" is disabled, and a sentence in `--muted` at 11.5 px under
-the message says why, also its tooltip (9.1) and the hint of the menu item and of the palette.
-It is known before any click:
+**When it cannot be done**, "Reword" is disabled, and its tooltip says why, as its description
+for a screen reader and the hint of the menu item do; the palette says "cannot be reworded here",
+with the reason in its tooltip (9.12). It is known before any click:
 
 - "This commit is not on main. Switch to a branch that contains it to reword it."
 - "A merge commit lies between this commit and HEAD: rewording would flatten it. Choose a more
@@ -3036,10 +3044,16 @@ It is known before any click:
   operation stopped.
 - For an older commit: "Uncommitted changes are in the way: stash or commit them first.", and
   with HEAD detached: "HEAD is detached: switch to a branch to reword an older commit."
-- While git works, it is disabled with no sentence.
+- While git works, it is disabled, and F2 shows no sentence: the status bar says what git does
+  (9.13).
 
-F2 or the palette on a commit that cannot be reworded changes nothing but the sentence, which
-turns to `--warn`, takes the warning icon and is announced (9.1).
+No sentence says it in the panel at rest (9.1): in a repository that merges often, the same
+sentence would stand under almost every commit, between its message and its files. A disabled
+button takes no keyboard focus, so its tooltip is out of reach of the keyboard: there, the menu
+of the commit says why at its foot when its item is reached (9.9), and F2 too. F2 on a commit
+that cannot be reworded changes nothing else than showing it, last in the message zone (9.27),
+in `--warn` at 11.5 px with the warning icon, and announcing it (11). It goes with the commit:
+the next one shows none. The palette does not show it: a disabled command does nothing (9.12).
 
 **While it saves**, the fields are disabled and the button says "Saving…"; the status bar says
 "Rewording…" with the waiting ring (9.13).
@@ -3379,9 +3393,23 @@ from the size and the weight of the subject, not from a grey.
 
 - The lines of a paragraph are joined to the width of the panel: git messages are cut at 72
   characters, and kept as they are, they alternate long and short lines in a narrow panel. A
-  paragraph is kept as written when one of its lines starts with a space or a tab, a list sign
-  followed by a space ("- ", "* ", "• ", "1. ", "1) "), ">", or "#" followed by a space: a line
-  that starts with "--amend" or "#182" is joined. Paragraphs are 8 px apart.
+  line that starts with "--amend" or "#182" is joined. Paragraphs are 8 px apart.
+- A list keeps one item per line. An item starts with a list sign followed by a space ("- ",
+  "* ", "• ", "1. ", "1) "), as written; the indented lines under it continue it, and are joined
+  to it. The sign hangs: the lines of an item line up with its first word, and an item indented
+  under another one lines up with the first word of that one. The lines before the first item,
+  when none is indented, are joined into one line that leads the list ("Changes:").
+- A paragraph is kept as written when one of its lines starts with ">", or "#" followed by a
+  space, when a line starts with a space or a tab with no item above it (a block of code), or
+  when a line that is not indented follows an item.
+- **Eight lines at most.** A message, its description and its trailers, no taller at the width
+  of the panel than eight lines of the description, counted to the nearest line (the gaps
+  between paragraphs aside), is shown whole. A longer one is cut at the end of its sixth line, with an ellipsis, and "Show whole
+  message", a small ghost button (9.1), follows 6 px under it: the arrows go from commit to
+  commit with the files in view. The button shows the message whole and becomes "Show less";
+  the choice holds for the commits that follow, until "Show less", for as long as the
+  application runs. It is a disclosure (9.1), with `aria-controls` on the message. The cut
+  message has no tooltip: the button shows the rest (3.4).
 - The trailers of git, the last paragraph whose lines all read "Token: value", the token a word
   that starts with a letter, then letters, digits and hyphens ("Co-Authored-By: …",
   "Signed-off-by: …"), are set apart 12 px under the description, one per line, in `--muted` at
@@ -3389,7 +3417,8 @@ from the size and the weight of the subject, not from a grey.
   GitHub, the title of the pull request, often reads "Area: what changes". "Closes #182." is not a
   trailer either: it stays in the description.
 - The view only changes the layout: "Reword" edits the message as written.
-- Why the commit cannot be reworded comes last in this zone (9.25).
+- Why the commit cannot be reworded comes last in this zone, 12 px under the message or its
+  button, once F2 has asked for it (9.25).
 
 **The files**, the last zone: one heading line, "Changed files · 14" at 12 px, `--fw-strong`,
 `--ink`, never cut, the count in the American format ("Changed files · 18,000"), then the choice "List" / "Tree" (9.6), and at the right the totals of the commit, "+320" in `--ok` and "−41" in
@@ -3407,8 +3436,8 @@ heading keeps the count of files.
   and a commit that changes no file says "This commit changes no files."
 
 **Between the zones**, a `--line` line the whole width of the card, its scrollbar apart, 16 px
-under a zone and 12 px above the next (6). A commit with no description, no trailer and nothing
-that keeps it from being reworded has no message zone, and so one line less.
+under a zone and 12 px above the next (6). A commit with no description and no trailer has no
+message zone, and so one line less, until F2 asks why it cannot be reworded (9.25).
 
 - While the message is edited (9.25), the form takes the place of the subject and the message,
   and the rest of the zone of the commit goes under the form, as its own zone.
