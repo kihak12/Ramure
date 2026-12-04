@@ -259,6 +259,9 @@ closer to the hover: there, a hover at 7 was seen, discreet but visible.
 
 - Light or dark is a setting: "System" (the default) follows the system, "Light" and "Dark"
   hold one whatever the system says. The choice applies at once, to the whole window.
+- The tokens follow the `data-theme` and `data-palette` attributes: on the root for the whole
+  window; on an element for a preview of a theme (9.19), and for the area of a terminal "Always
+  dark" (9.15), whose panels take the attributes of the window back.
 - A color theme redefines the tokens of sections 2.1, 2.2 and 2.6, in light and in dark, and
   nothing else: no shape, no font, no size, no shadow. It does not change the colors of the logo
   either (section 13).
@@ -279,7 +282,8 @@ closer to the hover: there, a hover at 7 was seen, discreet but visible.
 
 Sixteen colors draw what a program asks for in a terminal: the eight ANSI colors (codes 30 to
 37) and their bright versions (90 to 97), in text and in background. They are tokens like the
-others, so they follow light and dark and the color theme. The values below are those of
+others, so they follow light and dark and the color theme, and the setting "Terminal colors"
+(9.15). The values below are those of
 Slate.
 
 | Token | Color | Code | Light | Dark |
@@ -523,6 +527,8 @@ The interface has four levels. Each is recognized by its background.
 | `--shadow-pop` | `0 18px 44px -14px rgb(18 22 30 / 0.3), 0 2px 6px rgb(18 22 30 / 0.08)` | `0 22px 50px -14px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.4)` |
 
 - A shadow says "this floats". A card never has one.
+- A terminal is the one area of a card with a border of its own: a well, as a field, its 1 px
+  `--line` border around `--term-bg`, which can be close to the card and to the window (9.15).
 - No card inside a card. A tinted box inside a card or a dialog (a warning, the strip of
   uncommitted changes, 9.22, the box of an update, 9.23) is not one: it has no border and no shadow, only a `-soft`
   background. Inside a card, things are separated by space or by a `--line-soft` line; inside a dialog, by space or by a `--line` line, since `--line-soft` does not show on
@@ -1501,6 +1507,18 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
 - `--term-bg` background, `--term-ink` text, code font at 13 px.
 - The colors a program asks for are those of section 2.6: they change with light and dark and
   with the color theme, at once, in the open terminals too.
+- **The area of the terminal is a well** in its card, as a field is (6): 8 px from the edges of
+  the card and from what is above it, a 1 px `--line` border, corners of `--radius`, on
+  `--term-bg`. Its edge stands apart from the card and from the window even where `--term-bg` is
+  close to their backgrounds, as in dark. The panels of a session ("Unknown server", "Connection
+  lost") sit in it, in the colors of the app, with the corners of the well, 8 px, which contains
+  them (5).
+- **Terminal colors**, a setting (9.18): "Like the app", the default, or "Always dark". Always
+  dark, the area of every terminal, of the SSH module and of a repository (9.20), takes the dark
+  tokens of the color theme, `--term-bg`, `--term-ink`, the sixteen colors of 2.6, the cursor and
+  the selection, whether the app is light or dark; its border stays that of the app. The header,
+  the tabs, the search and the panels of a terminal stay in the colors of the app. The choice
+  applies at once, to the open terminals too.
 - Terminal tabs follow the rule for tabs (9.7).
 
 **A local terminal.** The shell of the user on their own machine (PowerShell on Windows, the
@@ -2071,6 +2089,10 @@ waits for a click on “Reconnect”."
 - When applying takes time, the waiting ring (8) appears under the control, with words that say
   what is happening.
 
+**Terminal colors**, in "Terminal and SSH", a group "Appearance" before "Connection": "Terminal
+colors", segments (9.19), "Like the app", the default, and "Always dark"; its help, "Always dark
+keeps the terminals dark when the app is light, in the colors of its theme." (9.15).
+
 **A folder** is a setting like the others: its control is the path, in a read-only field in the
 code font, cut with an ellipsis and whole in its tooltip; under it, "Browse…", a small
 standard button that opens the folder picker of the system, and "Open folder", a small
@@ -2265,7 +2287,7 @@ A local terminal under the graph, opened in the folder of the repository, to run
 - **The first time.** Showing the terminal of a repository that has none opens one. Nothing is
   started at launch: the terminal of a repository comes back hidden, and its shells are new.
 - **Header.** One line, 35 px high, on `--panel`, with a `--line-soft` separator above the
-  terminal. On the left, the tabs and the "+"; on the right, "Hide terminal", an icon alone
+  terminal, which is a well under it (9.15). On the left, the tabs and the "+"; on the right, "Hide terminal", an icon alone
   in a 28 × 28 px button, whose tooltip carries the shortcut. No other header: the shell and the
   starting folder are in the tooltip of the tab ("Local terminal · bash · opened in
   ~/projects/demo"), and the prompt of the shell shows them.
@@ -2300,8 +2322,8 @@ A local terminal under the graph, opened in the folder of the repository, to run
     tooltip.
   - "Restart" takes the focus only when the keyboard was in that terminal: a shell that stops
     while the user types elsewhere does not take the keyboard away.
-- **Height.** 240 px by default, 40% of the room when the window is low; 130 px at the least,
-  the header and five lines. The graph always keeps 200 px. The height is set by the handle
+- **Height.** 240 px by default, 40% of the room when the window is low; 170 px at the least,
+  the header, the margins of the well (9.15) and five lines. The graph always keeps 200 px. The height is set by the handle
   (9.16), shared by all the repositories and restored at the next launch.
 - **The graph follows.** After a command in the terminal, the repository is read again on its
   own: when its output has been quiet for 600 ms, at most once every 2 s, and when the terminal
