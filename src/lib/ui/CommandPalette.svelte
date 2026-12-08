@@ -47,6 +47,9 @@
 
   function run(command: Command | undefined) {
     if (!command || command.disabled) return;
+    // Closed first, the keyboard back where it was: a command that gives it to a field or a text
+    // then keeps it there, where a modal palette still open would refuse it (9.12).
+    element?.close();
     palette.hide();
     command.run();
   }

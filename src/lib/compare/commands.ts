@@ -1,12 +1,33 @@
 // Commands of the Compare module offered in the palette (guidelines, 9.29).
 
 import type { Command } from '../ui/palette.svelte';
-import { comparer } from './compare.svelte';
+import { comparisons, MAX_TABS } from './compare.svelte';
 import type { Side } from './ComparePane.svelte';
 
 const NAME: Record<Side, string> = { left: 'left', right: 'right' };
 
 export function compareCommands(): Command[] {
+  const comparer = comparisons.active;
+  const full = comparisons.full ? `${MAX_TABS} open` : undefined;
+  const alone = comparisons.tabs.length < 2 ? 'one comparison' : undefined;
+  // The comparisons, one per tab (guidelines, 9.29).
+  const tabs: Command[] = [
+    { id: 'compare-tab-new', group: 'Comparisons', icon: 'plus', title: 'New comparison', keywords: 'tab add open', disabled: !!full, hint: full, run: () => comparisons.open(), refused: () => comparisons.open() },
+    { id: 'compare-tab-close', group: 'Comparisons', icon: 'x', title: 'Close comparison', keywords: 'tab', run: () => comparisons.close(comparer) },
+    { id: 'compare-tab-next', group: 'Comparisons', icon: 'chevron', title: 'Next comparison', keywords: 'tab', disabled: !!alone, hint: alone, run: () => comparisons.cycle(1) },
+    { id: 'compare-tab-prev', group: 'Comparisons', icon: 'chevron', title: 'Previous comparison', keywords: 'tab', disabled: !!alone, hint: alone, run: () => comparisons.cycle(-1) },
+    { id: 'compare-tab-rename', group: 'Comparisons', icon: 'pencil', title: 'Rename comparison', keywords: 'tab name title', run: () => comparisons.startRename(comparer) },
+    {
+      id: 'compare-tab-reopen',
+      group: 'Comparisons',
+      icon: 'undo',
+      title: 'Reopen closed comparison',
+      keywords: 'tab restore undo',
+      disabled: !comparisons.closed.length || !!full,
+      hint: !comparisons.closed.length ? 'none closed' : full,
+      run: () => comparisons.reopen(),
+    },
+  ];
   const count = comparer.comparison?.differences.length ?? 0;
   const none = count ? undefined : 'no difference';
   const neither = !!(comparer.formatReason('left') && comparer.formatReason('right'));
@@ -80,5 +101,6 @@ export function compareCommands(): Command[] {
       keywords: 'uppercase lowercase capitals letters option',
       run: () => comparer.toggle('case'),
     },
+    ...tabs,
   ];
 }

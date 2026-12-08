@@ -226,6 +226,10 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
   Ramure runs, and are never written to disk.
 - **Large texts**, up to 20 MB in all, are compared apart from the interface: the window never
   waits, and a long log with thousands of changes keeps its differences apart.
+- **Several comparisons**, up to eight, as tabs (Ctrl + T, Ctrl + W, Ctrl + Tab): each keeps its
+  texts and their history, the scroll, the current difference and its options. A tab shows the
+  number of differences, can be renamed (F2 or a double-click), and a comparison closed by
+  mistake comes back with "Undo", or "Reopen closed comparison" in the palette.
 
 ### Settings, shortcuts and command log
 

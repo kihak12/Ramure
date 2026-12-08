@@ -21,6 +21,9 @@ export interface Command {
   run: () => void;
   /** What the shortcut does, when it does more than the palette (the terminal of a repository). */
   key?: () => void;
+  /** What the shortcut of a disabled command says of why it cannot run, when it says it
+   *  (guidelines, 9.29: eight comparisons are open). */
+  refused?: () => void;
 }
 
 class Palette {

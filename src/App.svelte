@@ -168,7 +168,8 @@
       return;
     }
     const command = commands().find((c) => c.id === id);
-    if (command && !command.disabled) (command.key ?? command.run)();
+    if (command?.disabled) command.refused?.();
+    else if (command) (command.key ?? command.run)();
   }
 </script>
 

@@ -380,6 +380,14 @@
     isEmpty = view.state.doc.length === 0;
     return mine;
   }
+
+  /** A new empty text, with its own history: that of a new comparison (guidelines, 9.29). */
+  export const blank = () => makeState();
+  /** Where the text is scrolled, as an effect that brings it back there. */
+  export const snapshot = () => view?.scrollSnapshot() ?? null;
+  export function restore(snapshot: StateEffect<unknown> | null) {
+    if (view && snapshot) view.dispatch({ effects: snapshot });
+  }
 </script>
 
 <div class="pane" bind:this={host}>
