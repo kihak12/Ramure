@@ -325,7 +325,7 @@
   export const text = () => view?.state.doc.toString() ?? '';
   export const lines = () => view?.state.doc.toJSON() ?? [''];
   export const length = () => view?.state.doc.length ?? 0;
-  /** The start of the text: enough to tell whether it reads as JSON or SQL, a header of
+  /** The start of the text: enough to tell whether it reads as JSON, SQL or XML, a header of
    *  comments before a query included. */
   export const start = () => view?.state.sliceDoc(0, 2048) ?? '';
   export const lineCount = () => view?.state.doc.lines ?? 1;

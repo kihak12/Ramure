@@ -733,7 +733,7 @@ States are the same everywhere:
   11.5 px next to it, repeated in its tooltip. If the user tries the action all the same, the
   sentence turns to `--warn` and takes the warning icon. The buttons of a row (9.6), which show
   only on hover and on keyboard focus, say it in their tooltip alone (9.26, "One editor"); so do
-  "Format" in the bar of a text of the comparator, the "JSON" or "SQL" counter beside it saying
+  "Format" in the bar of a text of the comparator, the "JSON", "SQL" or "XML" counter beside it saying
   already whether it applies, and "Format both", when neither text has one (9.29), and the "+"
   of the comparisons with eight open, its tab bar leaving no room for a sentence: Ctrl + T,
   tried all the same, says it in a warning notification (9.29). A button
@@ -3604,7 +3604,7 @@ commands of git.
 
 Two texts, pasted or typed, side by side, their differences drawn in place, both of them
 editable: two configurations copied from two servers, two JSON payloads, two SQL queries, two
-outputs of a command, read at a glance, fixed in place and copied back.
+XML files, two outputs of a command, read at a glance, fixed in place and copied back.
 
 - **The module.** "Compare texts" in the rail, after "Files", with its icon: two sheets side by
   side, a line in each at a different height (7). Ctrl + Shift + X, or "Show text comparison" in
@@ -3668,8 +3668,8 @@ outputs of a command, read at a glance, fixed in place and copied back.
     are open", "Close one to open another."
 - **A text** is an editor in the code font, on `--bg`: its line numbers, a narrow column for the
   signs, and its own history, Ctrl + Z undoing in it. Its bar holds its name, "Left" or "Right",
-  in weight 650, then its count of lines in `--muted` ("412 lines"), then "JSON" or "SQL" as a
-  counter (9.5) when it reads as one, and at the right its actions, small ghost buttons: "Format",
+  in weight 650, then its count of lines in `--muted` ("412 lines"), then "JSON", "SQL" or "XML"
+  as a counter (9.5) when it reads as one, and at the right its actions, small ghost buttons: "Format",
   "Paste", "Copy", "Clear". Its lines never wrap: a wrapped line would break the rows. The two
   texts scroll as one, up and down and sideways, so that a difference far to the right stays
   level.
@@ -3749,10 +3749,11 @@ outputs of a command, read at a glance, fixed in place and copied back.
   names them, "Paste in left text", "Format right text". **Swap sides**
   exchanges the two texts, each with its history, and each text keeps its side: its name, its
   color and its place.
-- **Format**, for JSON and SQL in this version, writes the text again in place: only the spaces
+- **Format**, for JSON, SQL and XML in this version, writes the text again in place: only the spaces
   and the line breaks between its tokens change, so that two texts laid out alike show only what
   differs. Its tooltip says in which language, "Format this text as SQL; Ctrl + Z undoes it".
-  The language is read from the start of the text, its first 2,048 characters.
+  The language is read from the start of the text, its first 2,048 characters. A text that
+  ended with a line break keeps one.
   - **JSON**, when the text starts with "{" or "[", spaces left out: two spaces per level; its
     strings, its numbers, the order and the repeats of its keys stay as written.
   - **SQL**, when the text starts with a statement, the comments before it skipped: `SELECT`,
@@ -3773,25 +3774,41 @@ outputs of a command, read at a glance, fixed in place and copied back.
     written, a comment keeping its line; where two tokens touched, a line break may part them,
     never a space. The strings of PostgreSQL (`E'…'`, `$$…$$`), the `[names]` of SQL Server and
     the quotes MySQL escapes with a backslash are read as such.
-  - Otherwise "Format" is disabled and its tooltip says why: "Format works on JSON and SQL for
-    now: this text reads as neither.", or "Nothing to format."
+  - **XML**, when the text starts with `<?xml`, a `<!DOCTYPE` or an element (`<`, a name, then
+    a space, ">" or "/>"), spaces and the comments before it skipped; an HTML page, one that
+    starts with `<!DOCTYPE html>`, or with `<html>` without `xmlns`, does not. Each element starts its line, its children two spaces in, its
+    end tag back on its margin; one with nothing but spaces in it closes on its line,
+    `<a></a>`, and `<br/>` stays as it is. An element that holds text keeps all that it holds as
+    written, between its two tags: a text alone, `<name>Alice</name>`, a text mixed with
+    elements, `<p>Hello <b>you</b></p>`, a CDATA section, and what `xml:space="preserve"` keeps. The comments, the processing instructions, the CDATA
+    sections and the DOCTYPE stay as written, on a line of their own. Inside a tag, the
+    attributes are one space apart, nothing around their "=" or before the ">" or "/>" that
+    ends it; their values stay as written. Several elements side by side, a fragment, are laid
+    out one after the other.
+  - Otherwise "Format" is disabled and its tooltip says why: "Format works on JSON, SQL and XML
+    for now: this text reads as none of them.", or "Nothing to format."
   - **Undo, and both texts.** Ctrl + Z in the text undoes it. "Format both", Alt + Shift + F, formats each text in
     its language, and the keyboard goes to the left text; its tooltip says in which, "Format both
     texts as SQL", or "Format both texts" when they differ. It names the language of the texts it
-    can format: a SQL text beside one that reads as neither, "Format both texts as SQL". When both are valid and one of them at
+    can format: a SQL text beside one that reads as none of them, "Format both texts as SQL". When both are valid and one of them at
     least changed, its notification "Both sides formatted" offers "Undo" for 9 s, which undoes at
     once what it changed. A text already formatted stays as it is, and so does a text that reads as
-    neither language: "Format both" formats what it can, and the "Format" of the other text says why
-    not. When neither text reads as JSON or SQL, "Format both" is disabled, its tooltip saying why:
-    "Format works on JSON and SQL for now: neither text reads as one.", or, both empty, "Nothing to
-    format."
-- **A text that is not valid** JSON or SQL is left as it is: the caret goes to the error, and a box on
+    none of them: "Format both" formats what it can, and the "Format" of the other text says why
+    not. When neither text reads as JSON, SQL or XML, "Format both" is disabled, its tooltip saying
+    why: "Format works on JSON, SQL and XML for now: neither text reads as one.", or, both empty,
+    "Nothing to format."
+- **A text that is not valid** JSON, SQL or XML is left as it is: the caret goes to the error, and a box on
   `--warn-soft` with the warning icon in `--warn`, under its bar, 8 px from its edges and 12 px
   from the sides, its corners of 8 px (5), says "Left is not valid JSON: unexpected “,” at line
   3, column 14." It is an alert (11), and goes as soon as the text changes. A SQL text is read for
   what its layout needs: a string, a quoted name or a comment that is not closed, a parenthesis
   that does not match, "Right is not valid SQL: unclosed string at line 4, column 9.", the caret
-  where it opens. The other text keeps
+  where it opens. So is an XML text: a tag, a comment, a CDATA section, a DOCTYPE, a processing
+  instruction or an attribute value that is not closed, an element never closed, an end tag that
+  does not close the element open or that finds none open, a "<" that starts no tag, a text
+  outside any element, "Left is not valid XML: “</item>” does not close “<list>” at line 7,
+  column 3.", the caret on that end tag. A JSON or XML text nested more than 1,000 levels deep is
+  not formatted either. The other text keeps
   a band of the same height, empty, under its bar, so that the rows of the two texts stay level.
   "Format both" formats the text that is valid and says why the other is not.
 - **The keyboard.** Tab goes through the tabs, the toolbar, then the bar of the left text and the
@@ -3805,7 +3822,7 @@ outputs of a command, read at a glance, fixed in place and copied back.
   right text", "Paste in left text", "Paste in right text", "Copy left text", "Copy right text",
   "Clear left text", "Clear right text", "Swap sides", "Ignore whitespace" or "Stop ignoring
   whitespace", and "Ignore case" or "Stop ignoring case", disabled with their reason in a
-  fragment ("no difference", "nothing to clear", "not JSON or SQL", "one comparison"). The texts are named "Left text" and
+  fragment ("no difference", "nothing to clear", "not JSON, SQL or XML", "one comparison"). The texts are named "Left text" and
   "Right text" for a screen reader.
 - **Large texts.** The comparison runs apart from the interface, so that the window never waits
   for it: the texts stay editable, and an answer that comes after a newer question is dropped.
