@@ -75,6 +75,11 @@ label in quotes.
   branch, a merge on the way, an operation in progress, uncommitted changes for an older commit.
 - **Stashes**: stash with untracked files, pop, apply, drop, view the content.
 
+The hooks of a repository run as they would from a terminal. On Linux, git starts them, as its
+filters and its credential helpers, with the `PATH` of the user's login shell, read when Ramure
+starts: a pre-commit hook finds the Node of nvm, fnm, volta or asdf even when Ramure was started
+from the desktop.
+
 ### Branches, tags and history
 
 Everything goes through a right-click on a commit or on a label, and through the toolbar.
