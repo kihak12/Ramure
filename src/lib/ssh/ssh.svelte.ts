@@ -453,6 +453,26 @@ class Ssh {
     return null;
   }
 
+  /** "Apply" on a tunnel of the session edited in the strip. A change of what it listens on or
+   *  reaches starts it again if it was running or had failed; a stopped tunnel stays stopped.
+   *  `keep`: it moves to the host, through the save of the host form. What kept it from being
+   *  saved, or null (guidelines, 9.15). */
+  async tunnelUpdate(session: Session, tunnel: Tunnel, keep: boolean): Promise<string | null> {
+    const t = session.tunnels;
+    if (!t) return null;
+    const host = keep ? this.hostOf(session) : null;
+    if (host) {
+      // The host's sessions follow it: the tunnel leaves the session's own, and starts again if
+      // it changed.
+      const saved = await this.save({ ...host, tunnels: [...(host.tunnels ?? []), tunnel] });
+      return typeof saved === 'string' ? saved : null;
+    }
+    t.own = t.own.map((other) => (other.id === tunnel.id ? tunnel : other));
+    const before = t.running[tunnel.id];
+    if (t.live && before && shape(before) !== shape(tunnel)) void this.tunnelStart(session, tunnel);
+    return null;
+  }
+
   /** A host was saved: its open sessions follow it. A tunnel removed from it stops, a changed one
    *  starts again, a new one that starts with the session starts. */
   #followHost(host: Host) {

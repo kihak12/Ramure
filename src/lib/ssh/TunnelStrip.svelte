@@ -1,14 +1,15 @@
 <script lang="ts">
   // The strip of the tunnels of a session, under its header (guidelines, 9.15, "Tunnels"): one row
-  // per tunnel, its state in words, and "Add tunnel", whose form opens in place.
+  // per tunnel, its state in words, its name and its address, and "Add tunnel", whose form opens
+  // in place; "Edit" opens the same form, filled in, for a tunnel of the session.
   import { tick } from 'svelte';
   import Icon, { type IconName } from '../ui/Icon.svelte';
   import { time } from '../ui/dates';
-  import { focusWithRing } from '../ui/focus';
+  import { focusBack } from '../ui/focus';
   import { toasts } from '../ui/toasts.svelte';
   import { ssh, type Session, type TunnelRuntime } from './ssh.svelte';
   import TunnelForm from './TunnelForm.svelte';
-  import { count, tunnelAddress, tunnelLabel, tunnelTitle, type Tunnel } from './types';
+  import { count, tunnelAddress, tunnelLabel, tunnelSummary, tunnelTitle, type Tunnel } from './types';
 
   let { session }: { session: Session } = $props();
 
@@ -38,19 +39,27 @@
     });
   });
 
-  let adding = $state(false);
+  /** The form of a tunnel, open in the place of "Add tunnel": a new one (`id` null), or one of the
+   *  session to edit. */
+  let draft = $state<{ id: string | null } | null>(null);
+  const editing = $derived(draft?.id ? (rows.find((row) => row.tunnel.id === draft!.id)?.tunnel ?? null) : null);
   let addEl = $state<HTMLButtonElement>();
   let rootEl = $state<HTMLElement>();
 
-  async function backToAdd() {
-    adding = false;
+  /** The form closes: the keyboard goes back to what opened it, "Edit" or "Add tunnel", with the
+   *  ring after a key only (guidelines, 11). */
+  async function closeForm() {
+    const id = draft?.id ?? null;
+    draft = null;
     await tick();
-    focusWithRing(addEl);
+    // A tunnel kept on the host has "Edit host…" in the place of "Edit".
+    const row = id ? rootEl?.querySelector<HTMLElement>(`[data-tunnel="${CSS.escape(id)}"]`) : null;
+    focusBack(row?.querySelector<HTMLElement>('.edit') ?? addEl);
   }
 
-  async function add(tunnel: Tunnel, keep: boolean): Promise<string | null> {
-    const failed = await ssh.tunnelAdd(session, tunnel, keep);
-    if (!failed) await backToAdd();
+  async function apply(tunnel: Tunnel, keep: boolean): Promise<string | null> {
+    const failed = draft?.id ? await ssh.tunnelUpdate(session, tunnel, keep) : await ssh.tunnelAdd(session, tunnel, keep);
+    if (!failed) await closeForm();
     return failed;
   }
 
@@ -67,12 +76,16 @@
   /** "Remove": the row is gone, the focus goes to the next one, or to "Add tunnel". */
   async function remove(id: string) {
     const at = rows.findIndex((row) => row.tunnel.id === id);
+    if (draft?.id === id) draft = null;
     await ssh.tunnelRemove(session, id);
     await tick();
     const items = rootEl?.querySelectorAll<HTMLElement>('.row');
     const next = items?.[Math.min(at, items.length - 1)]?.querySelector<HTMLElement>('.btn');
-    focusWithRing(next ?? addEl);
+    focusBack(next ?? addEl);
   }
+
+  /** On a row that waits for the user, its next step stays in view (guidelines, 9.15). */
+  const inView = (state: TunnelRuntime['state']) => state === 'stopped' || state === 'failed';
 
   /** "Edit host…": the form of the host, where its tunnels are defined. */
   function editHost() {
@@ -89,22 +102,30 @@
         {@const label = tunnelLabel(tunnel)}
         {@const said = STATES[state.state]}
         {@const verb = state.state === 'failed' ? 'Retry' : state.state === 'stopped' ? 'Start' : 'Stop'}
-        <div class="row" title={tunnelTitle(tunnel)}>
-          <span class="state s-{state.state}">
+        <div class="row" data-tunnel={tunnel.id}>
+          <span class="state s-{state.state}" title={tunnelTitle(tunnel)}>
             {#if said.icon}<Icon name={said.icon} size={14} />{:else}<span class="spinner" aria-hidden="true"></span>{/if}
             <span>{said.words}</span>
           </span>
-          <span class="name" class:mono={!tunnel.name}>{label}</span>
+          <!-- The name, then the address to give a program, read without a hover. Short of room, both
+               are cut, the name faster: the start of the summary is that address. -->
+          <span class="name" title={tunnelTitle(tunnel)}>
+            {#if tunnel.name.trim()}
+              <span class="called">{tunnel.name.trim()}</span>
+              <span class="summary">{tunnelSummary(tunnel)}</span>
+            {:else}
+              <span class="called mono">{label}</span>
+            {/if}
+          </span>
           <span class="count">{state.connections ? count(state.connections, 'connection') : ''}</span>
-          <!-- On hover and keyboard focus (guidelines, 9.6). Each row carries the same buttons: their
-               accessible name says which tunnel. -->
+          <!-- Right after the text, on hover and keyboard focus (guidelines, 9.15 and 9.6); the next
+               step of a stopped or failed tunnel stays in view, in its place. Each row carries the
+               same buttons: their accessible name says which tunnel. -->
           <span class="acts">
-            <button class="btn ghost small" type="button" title={tunnelAddress(tunnel)} aria-label="Copy address of {label}" onclick={() => void copy(tunnel)}>
-              Copy address
-            </button>
             <!-- One button whose word follows the state: the focus stays on it after a click. -->
             <button
               class="btn ghost small"
+              class:kept={inView(state.state)}
               type="button"
               aria-label="{verb} {label}"
               onclick={() => void (verb === 'Stop' ? ssh.tunnelStop(session, tunnel.id) : ssh.tunnelStart(session, tunnel))}
@@ -112,9 +133,15 @@
               {verb}
             </button>
             {#if row.own}
-              <button class="btn ghost small" type="button" aria-label="Remove {label}" onclick={() => void remove(tunnel.id)}>Remove</button>
+              <button class="btn ghost small edit" class:kept={state.state === 'failed'} type="button" aria-label="Edit {label}" aria-expanded={draft?.id === tunnel.id} onclick={() => (draft = { id: tunnel.id })}>Edit</button>
             {:else if host}
-              <button class="btn ghost small" type="button" onclick={editHost}>Edit host…</button>
+              <button class="btn ghost small edit" class:kept={state.state === 'failed'} type="button" onclick={editHost}>Edit host…</button>
+            {/if}
+            <button class="btn ghost small" type="button" title={tunnelAddress(tunnel)} aria-label="Copy address of {label}" onclick={() => void copy(tunnel)}>
+              Copy address
+            </button>
+            {#if row.own}
+              <button class="btn ghost small" type="button" aria-label="Remove {label}" onclick={() => void remove(tunnel.id)}>Remove</button>
             {/if}
           </span>
         </div>
@@ -130,14 +157,24 @@
     </div>
   {/if}
 
-  {#if adding}
-    <div class="form" class:below={rows.length > 0}>
-      <TunnelForm others={rows.map((row) => row.tunnel)} applyLabel="Add tunnel" onapply={add} oncancel={() => void backToAdd()} strip keepable={!!host} />
-    </div>
+  {#if draft}
+    {#key draft.id}
+      <div class="form" class:below={rows.length > 0}>
+        <TunnelForm
+          tunnel={editing}
+          others={rows.map((row) => row.tunnel)}
+          applyLabel={draft.id ? 'Apply' : 'Add tunnel'}
+          onapply={apply}
+          oncancel={() => void closeForm()}
+          strip
+          keepable={!!host}
+        />
+      </div>
+    {/key}
   {:else}
     <div class="foot">
       {#if !rows.length}<span class="none">No tunnels. Reach a port of the server from this machine, or the reverse.</span>{/if}
-      <button class="btn small" type="button" bind:this={addEl} onclick={() => (adding = true)}><Icon name="plus" size={14} /> Add tunnel</button>
+      <button class="btn small" type="button" bind:this={addEl} onclick={() => (draft = { id: null })}><Icon name="plus" size={14} /> Add tunnel</button>
     </div>
   {/if}
 </div>
@@ -154,12 +191,13 @@
     border-bottom: 1px solid var(--line-soft);
     background: var(--panel);
   }
-  /* One 28 px row per tunnel; the columns line up from row to row. Past five rows, it scrolls (its
-     height is set by the script, at the top of the sixth row). */
+  /* One 28 px row per tunnel; the columns line up from row to row. The text takes what it needs, and
+     the buttons follow it: the last column holds what is left of a wide window. Past five rows, it
+     scrolls (its height is set by the script, at the top of the sixth row). */
   .rows {
     position: relative;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-columns: auto minmax(0, max-content) auto auto 1fr;
     column-gap: 12px;
     margin: 0 -6px;
     overflow-y: auto;
@@ -203,13 +241,32 @@
   .state .spinner {
     margin: 1px;
   }
+  /* The name, then the summary. Short of room, both are cut, the name twice as fast: the start of
+     the summary, the address to give a program, stays the longest. */
   .name {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
     white-space: nowrap;
   }
-  .name.mono {
+  .called,
+  .summary {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .called {
+    flex: 0 2 auto;
+  }
+  .called.mono,
+  .summary {
+    font-family: var(--f-mono);
     font-size: var(--fs-code);
+  }
+  .summary {
+    flex: 0 1 auto;
+    color: var(--muted);
   }
   .count {
     color: var(--muted);
@@ -220,12 +277,16 @@
   .acts {
     display: flex;
     gap: 2px;
+  }
+  /* Each button keeps its place: the one that stays in view does not move when the others come. */
+  .acts .btn {
     opacity: 0;
     transition: opacity var(--t-fast) var(--ease);
   }
-  .row:hover .acts,
-  .row:has(:focus-visible) .acts,
-  .row:has(:global(.focus-ring:focus)) .acts {
+  .acts .btn.kept,
+  .row:hover .acts .btn,
+  .row:has(:focus-visible) .acts .btn,
+  .row:has(:global(.focus-ring:focus)) .acts .btn {
     opacity: 1;
   }
   /* Under its row, aligned with the name: why it failed, or the last connection refused. */

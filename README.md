@@ -177,9 +177,10 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
   it. The files go to `Documents/Ramure/Logs`, or to the folder chosen in the settings.
 - **Tunnels**: local forwards (-L), remote forwards (-R) and SOCKS proxies (-D). The tunnels of
   a host are defined in its form and start with each of its sessions; "Tunnels", in the header of
-  a session, shows them, their state and their open connections, and adds one for the time of the
-  session. On this machine a tunnel listens on `localhost` only, unless its form says otherwise.
-  A tunnel that cannot start says why and offers "Retry". While a lost connection is retried,
+  a session, shows them, each with its address, its state and its open connections, and adds one
+  for the time of the session, or edits it. On this machine a tunnel listens on `localhost` only,
+  unless its form says otherwise. A tunnel that cannot start says why and offers "Retry" and
+  "Edit" in view. While a lost connection is retried,
   the ports stay taken and refuse connections at once; the tunnels start again when the session
   comes back.
 - **Testing a host**: "Test connection", in its form, connects with the values typed so far,
