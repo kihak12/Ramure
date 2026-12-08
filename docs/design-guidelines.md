@@ -124,6 +124,7 @@ component that hard-codes one.
 | `--hover` | Background of a hovered element, on a card or on what floats; the ghost lines of the files of a commit being listed (9.27). | `#e0ebfd` | `#1f2d42` |
 | `--hover-side` | Background of a hovered element on the window background: rail, toolbar, tabs, status bar. | `#ccdaf0` | `#13213a` |
 | `--sel` | Background of a selected element. | `#b9d7ff` | `#14396a` |
+| `--sel-graph` | Background of the selected row of the graph, whose rows carry the colors of the branches (9.6): neutral in light, where `--sel` would be taken for the band of the lane of its hue. | `--ink` at 20% over `--panel` | `--sel` |
 | `--accent` | Main action, focus, active element, link. | `#126bed` | `#64a5ff` |
 | `--accent-soft` | Accent-tinted background: hovered menu item, active module in the rail, pressed "Terminal" action of the toolbar, row of a shortcut being recorded, the strip of uncommitted changes (9.22), the box of an update (9.23), a folder row that receives a drop and the foot that says where it goes (9.24). | `#d8e7fe` | `#12325e` |
 | `--on-accent` | Text placed on the accent or on a branch color. | `#ffffff` | `#08131f` |
@@ -174,8 +175,10 @@ Eight colors, reserved for the graph. A branch takes the color of its column: co
   and `--sel`, more saturated, so that the selection stays apart from the hover. Every theme
   makes them so, in the hue of its accent; their lightness is kept where `--ink` and `--muted`
   stay readable, the hover far enough from its background to be seen, and the selection far
-  enough from its background and from the hover (2.4). One exception: the selection of a pane of the Files module that is not the active one is
-  neutral, `--muted` over the card, since a lighter `--sel` would be the hover (2.7, 9.24).
+  enough from its background and from the hover (2.4). Two exceptions, both neutral: the
+  selection of a pane of the Files module that is not the active one, `--muted` over the card,
+  since a lighter `--sel` would be the hover (2.7, 9.24); and in light, the selection of the
+  graph, `--sel-graph`, whose rows carry the colors of the branches (9.6).
 
 ### 2.4 Minimum contrasts and color distances
 
@@ -183,7 +186,7 @@ Every theme must meet them, in light and in dark.
 
 | Pair | Minimum |
 |---|---|
-| `--ink` on `--panel`, `--bg`, `--sel`, `--hover`, `--hover-side` | 7:1 |
+| `--ink` on `--panel`, `--bg`, `--sel`, `--sel-graph`, `--hover`, `--hover-side` | 7:1 |
 | `--ink` in a message capsule or a branch label, at rest and on hover, the capsules of the lane under the pointer included | 7:1 |
 | `--ink` on a line of a diff, added or removed, at rest, hovered to be picked and picked (9.14) | 7:1 |
 | `--ink` on the tints of the conflict editor (9.26): a line of a side, at rest and kept, the bar of a side, a chip in a bar, in the gutter and in a "Keep" button, a "Keep" button at rest and hovered, a line of the current conflict in the common ancestor; and on the line of the caret and on text selected, over `--bg` and over a line of a side | 7:1 |
@@ -208,6 +211,7 @@ Every theme must meet them, in light and in dark.
 | `--accent` on `--accent-soft` (the icon of an active module or of a pressed action) | 3:1 |
 | `--accent` on `--raised` (the icon of a folder in a dialog, 9.10) | 3:1 |
 | `--accent` on `--side`, `--hover-side`, `--sel` and `--hover` (the dot that says an update waits, 9.23) | 3:1 |
+| `--ok`, `--warn`, `--bad` on `--sel-graph` (the icons of the counts of the changes in progress, their row selected, 9.6) | 3:1 |
 | `--term-ink` on `--term-bg`, and on a search result of the terminal | 7:1 |
 | `--ink` on the tints of the two sides of the conflict editor, 10%, 24% and 30% of `--l0` and `--l1`, and on their "Keep" buttons, at rest and on hover (9.26) | 7:1 |
 | `--muted`, the text of a side set aside, on its tint at rest in the conflict editor (9.26) | 4.5:1 |
@@ -239,6 +243,9 @@ closer to the hover: there, a hover at 7 was seen, discreet but visible.
 | `--sel` from `--panel` (a selected row in a card) | 18 | 24 |
 | `--sel` from `--raised` (a selected row in what floats, such as the command palette) | 18 | 21 |
 | `--sel` from `--hover` (the selection next to a hovered row) | 9 | 15 |
+| `--sel-graph` from `--panel` (the selected row of the graph) | 15 | 24 |
+| `--sel-graph` from `--hover` | 11 | 15 |
+| `--sel-graph` from the band of each branch, at `--tint-veil` over `--panel` (10.2): the selection is not taken for a commit of that branch | 9 | 10 |
 | The selection of a pane that is not the active one (9.24) from `--panel` | 8 | 12 |
 | The same from `--hover` | 5 | 8 |
 | The same from `--sel`, the selection of the active pane | 10 | 10 |
@@ -687,7 +694,7 @@ States are the same everywhere:
 |---|---|
 | Hover | `--hover` background, in `--t-fast`; `--hover-side` on the window background (rail, toolbar, tabs, status bar). |
 | Keyboard focus | A 2 px outline in `--accent`, offset by 1 px. See the exceptions for fields, lists, menus and the resize handle (9.16). |
-| Selection | `--sel` background; in a pane of the Files module that is not the active one, a neutral tint (9.24). |
+| Selection | `--sel` background; in the graph, `--sel-graph`, neutral in light (9.6); in a pane of the Files module that is not the active one, a neutral tint (9.24). |
 | Disabled | 45% opacity, "not allowed" cursor, no reaction on hover. |
 
 ### 9.1 Buttons
@@ -992,6 +999,15 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   alone" (11), held by the distances of 2.4 from the card and from the hover. In the graph, it is
   inset 6 px from the edges of the area that scrolls, its scrollbar apart. In a pane of the Files
   module that is not the active one, a neutral tint, which says which pane acts (9.24).
+- **In the graph,** whose rows carry the colors of the branches, the selection is `--sel-graph`.
+  In light, it is neutral, `--ink` at 20% over the card: `--sel`, a pale tint of the accent, would
+  be taken for the band of the lane of that hue, the first one, and a commit would look selected
+  among the others of its branch. In dark, it is `--sel`, deep, far from the faint bands (2.4).
+  The band and the capsule of the selected commit lie on the card, not on the selection: they
+  keep the color of their branch, which the selection would shift (10.2). Its author, its date
+  and its SHA are in `--ink`, as its message, and so are the words and the counts of the changes
+  in progress, whose icons keep the color of their state: on the neutral, `--muted` and the state
+  colors would fall under 4.5:1 in some themes.
 - In a list that holds several rows selected at once (9.24), rows selected one after another form
   one block: its corners round at the top of its first row and at the bottom of its last one
   only, so that the run reads as one selection and not as a stack of rows. A row selected alone
@@ -3764,6 +3780,8 @@ eye; during a scroll, the lanes that do not fit yet are cut as above.
   curve, with no corner.
 - **The message** sits in a capsule: a background at `--tint-veil` of the branch color (2.7),
   rounded like a pill on the right, as wide as the text. A band of the same tint links it to the dot.
+  On the selected row, the band and the capsule lie on the card, not on the selection: they keep
+  the color of their branch (9.6).
 - **A label** is linked to its commit by a thin line in the branch color.
 - **The current commit** carries a halo (section 8), and the label of its branch is solid.
 - **Changes in progress** take the first row: an empty circle, the words `// WIP` in the code

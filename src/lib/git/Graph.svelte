@@ -254,9 +254,17 @@
     if (ribbon) {
       // The same strength as the capsule that goes on in the message column (guidelines, 2.7),
       // stronger on the commits of the lane under the pointer (10.2).
+      const selected = repo.selected;
       for (let i = winStart; i < winEnd; i++) {
         const commit = commits[i];
         const cx = commit.lane < shownLanes ? x(commit.lane) : width - pad;
+        // The band of the selected commit keeps its color: laid on the card, not on the selection
+        // (guidelines, 10.2).
+        if (i === selected) {
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = background;
+          ctx.fillRect(cx, y(i) - BAND / 2, width - cx, BAND);
+        }
         ctx.globalAlpha = onLit(i) ? laneVeil : veil;
         ctx.fillStyle = color(commit.lane);
         ctx.fillRect(cx, y(i) - BAND / 2, width - cx, BAND);
@@ -858,9 +866,18 @@
   .row:hover::before {
     opacity: 1;
   }
+  /* The selection of the graph, neutral in light: its rows carry the colors of the branches
+     (guidelines, 9.6). On it, the author, the date, the SHA, and the words and counts of the
+     changes in progress read in --ink, as the message; the icon of a count keeps its state. */
   .row.sel::before {
     opacity: 1;
-    background: var(--sel);
+    background: var(--sel-graph);
+  }
+  .row.sel :is(.author, .date, .sha, .wip-tag, .muted, .stat) {
+    color: var(--ink);
+  }
+  .row.sel .stat :global(.icon) {
+    color: var(--c);
   }
   .fresh .row {
     animation: row-in var(--t-slow) var(--ease) both;
@@ -1097,6 +1114,14 @@
   /* A commit of the lane under the pointer: its capsule as strong as its band (guidelines, 10.2). */
   .ribbon .row.on-lane .msg {
     background: color-mix(in srgb, var(--c) var(--tint-lane-veil), transparent);
+  }
+  /* The capsule of the selected commit keeps its color: laid on the card, not on the selection
+     (guidelines, 10.2). */
+  .ribbon .row.sel .msg {
+    background: color-mix(in srgb, var(--c) var(--tint-veil), var(--panel));
+  }
+  .ribbon .row.sel.on-lane .msg {
+    background: color-mix(in srgb, var(--c) var(--tint-lane-veil), var(--panel));
   }
   .subject {
     overflow: hidden;
