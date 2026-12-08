@@ -6,6 +6,7 @@ mod git;
 mod ide;
 mod journal;
 mod local;
+mod shell;
 mod ssh;
 mod system;
 mod update;
@@ -27,6 +28,8 @@ pub fn run() {
         // SAFETY: at startup, before Tauri starts GTK or any other thread.
         unsafe { std::env::set_var("GTK_OVERLAY_SCROLLING", "0") };
     }
+    // The PATH of the login shell, for the hooks that git runs: read apart, nothing waits for it.
+    shell::start();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())

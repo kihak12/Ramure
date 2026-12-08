@@ -116,6 +116,11 @@ pub fn command() -> Command {
         // Nor an editor: `:` is git's “do nothing” editor, it keeps the proposed text.
         .env("GIT_EDITOR", ":")
         .env("GIT_SEQUENCE_EDITOR", ":");
+    // The hooks, filters and helpers that git starts find the programs of the user's shell, such
+    // as the Node of a version manager, even when Ramure was started from the desktop.
+    if let Some(path) = crate::shell::path() {
+        cmd.env("PATH", path);
+    }
 
     #[cfg(windows)]
     {
