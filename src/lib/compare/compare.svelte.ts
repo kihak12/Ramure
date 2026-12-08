@@ -9,7 +9,8 @@ import { toasts } from '../ui/toasts.svelte';
 import type { Comparison, Difference, Options } from './diff';
 import { work, type Answer, type Question, type Sent } from './work';
 import CompareWorker from './compare.worker.ts?worker';
-import { formatJson, looksLikeJson } from './format';
+import { formatJson, looksLikeJson, type Formatted } from './format';
+import { formatSql, looksLikeSql } from './sql';
 import type { PaneInfo, Side } from './ComparePane.svelte';
 
 /** What the comparator asks of the editor of a text. */
@@ -68,10 +69,19 @@ function where(from: number, to: number, side: Side) {
 }
 export const placeOf = (d: Difference) => `${where(d.fromA, d.toA, 'left')}, ${where(d.fromB, d.toB, 'right')}`;
 
+/** The languages "Format" writes again (guidelines, 9.29), as the bar of a text names them. */
+export type Language = 'json' | 'sql';
+export const LANGUAGE: Record<Language, string> = { json: 'JSON', sql: 'SQL' };
+const FORMAT: Record<Language, (text: string) => Formatted> = { json: formatJson, sql: formatSql };
+
+/** The language a text reads as, from its start: JSON first, since a SQL text never starts with
+ *  "{" or "[". */
+export const languageOf = (start: string): Language | null => (looksLikeJson(start) ? 'json' : looksLikeSql(start) ? 'sql' : null);
+
 interface TextState {
   lines: number;
   empty: boolean;
-  json: boolean;
+  language: Language | null;
 }
 
 // --- The worker, shared by the comparisons ------------------------------------------------
@@ -146,7 +156,7 @@ export class CompareTab {
   comparison = $state.raw<Comparison | null>(null);
   /** The difference reached last, by F8, the arrows, the strip or the caret; -1 before one. */
   current = $state(-1);
-  texts = $state<Record<Side, TextState>>({ left: { lines: 1, empty: true, json: false }, right: { lines: 1, empty: true, json: false } });
+  texts = $state<Record<Side, TextState>>({ left: { lines: 1, empty: true, language: null }, right: { lines: 1, empty: true, language: null } });
   tooLarge = $state(false);
   /** What does not count as a difference: off in a new comparison, never kept (9.29). */
   options = $state<Options>({ whitespace: false, case: false });
@@ -215,7 +225,7 @@ export class CompareTab {
   changed(side: Side) {
     const pane = panes[side];
     if (!pane) return;
-    this.texts[side] = { lines: pane.lineCount(), empty: pane.length() === 0, json: looksLikeJson(pane.start()) };
+    this.texts[side] = { lines: pane.lineCount(), empty: pane.length() === 0, language: languageOf(pane.start()) };
     if (this.errors[side]) this.errors[side] = '';
     // A change is the new try a failure asks for: its sentence goes at once.
     this.failed = false;
@@ -430,22 +440,23 @@ export class CompareTab {
   formatReason(side: Side) {
     const t = this.texts[side];
     if (t.empty) return 'Nothing to format.';
-    if (!t.json) return 'Format works on JSON for now: this text does not start with “{” or “[”.';
+    if (!t.language) return 'Format works on JSON and SQL for now: this text reads as neither.';
     return '';
   }
 
   /**
-   * Writes a JSON text again, indented; says where it is not valid. `text`: what it wrote, null
-   * when it was already formatted; `ok`: false when it is not JSON, or not valid.
+   * Writes a JSON or SQL text again, laid out; says where it is not valid. `text`: what it wrote,
+   * null when it was already formatted; `ok`: false when it reads as neither, or is not valid.
    */
   #format(side: Side): { ok: boolean; text: string | null } {
     const pane = panes[side];
     if (!pane || this.formatReason(side)) return { ok: false, text: null };
+    const language = this.texts[side].language!;
     const text = pane.text();
-    const done = formatJson(text);
+    const done = FORMAT[language](text);
     if (!done.ok) {
       pane.focus(done.offset);
-      this.errors[side] = `${NAME[side]} is not valid JSON: ${done.message}.`;
+      this.errors[side] = `${NAME[side]} is not valid ${LANGUAGE[language]}: ${done.message}.`;
       return { ok: false, text: null };
     }
     if (done.text === text) return { ok: true, text: null };

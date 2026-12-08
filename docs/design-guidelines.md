@@ -733,8 +733,8 @@ States are the same everywhere:
   11.5 px next to it, repeated in its tooltip. If the user tries the action all the same, the
   sentence turns to `--warn` and takes the warning icon. The buttons of a row (9.6), which show
   only on hover and on keyboard focus, say it in their tooltip alone (9.26, "One editor"); so do
-  "Format" in the bar of a text of the comparator, the "JSON" counter beside it saying already
-  whether it applies, and "Format both", when neither text has that counter (9.29), and the "+"
+  "Format" in the bar of a text of the comparator, the "JSON" or "SQL" counter beside it saying
+  already whether it applies, and "Format both", when neither text has one (9.29), and the "+"
   of the comparisons with eight open, its tab bar leaving no room for a sentence: Ctrl + T,
   tried all the same, says it in a warning notification (9.29). A button
   whose sentence would stand under almost every item it acts on says it in its tooltip alone
@@ -3603,8 +3603,8 @@ commands of git.
 ### 9.29 Text comparator
 
 Two texts, pasted or typed, side by side, their differences drawn in place, both of them
-editable: two configurations copied from two servers, two JSON payloads, two outputs of a
-command, read at a glance, fixed in place and copied back.
+editable: two configurations copied from two servers, two JSON payloads, two SQL queries, two
+outputs of a command, read at a glance, fixed in place and copied back.
 
 - **The module.** "Compare texts" in the rail, after "Files", with its icon: two sheets side by
   side, a line in each at a different height (7). Ctrl + Shift + X, or "Show text comparison" in
@@ -3668,8 +3668,8 @@ command, read at a glance, fixed in place and copied back.
     are open", "Close one to open another."
 - **A text** is an editor in the code font, on `--bg`: its line numbers, a narrow column for the
   signs, and its own history, Ctrl + Z undoing in it. Its bar holds its name, "Left" or "Right",
-  in weight 650, then its count of lines in `--muted` ("412 lines"), then "JSON" as a counter
-  (9.5) when it reads as JSON, and at the right its actions, small ghost buttons: "Format",
+  in weight 650, then its count of lines in `--muted` ("412 lines"), then "JSON" or "SQL" as a
+  counter (9.5) when it reads as one, and at the right its actions, small ghost buttons: "Format",
   "Paste", "Copy", "Clear". Its lines never wrap: a wrapped line would break the rows. The two
   texts scroll as one, up and down and sideways, so that a difference far to the right stays
   level.
@@ -3749,22 +3749,49 @@ command, read at a glance, fixed in place and copied back.
   names them, "Paste in left text", "Format right text". **Swap sides**
   exchanges the two texts, each with its history, and each text keeps its side: its name, its
   color and its place.
-- **Format**, for JSON in this version, writes the text again in place: only the spaces and the
-  line breaks between its tokens change, two spaces per level; its strings, its numbers, the order
-  and the repeats of its keys stay as written. It is offered when the text starts with "{" or "[",
-  spaces left out; otherwise it is disabled and its tooltip says why: "Format works on JSON for
-  now: this text does not start with “{” or “[”.", or "Nothing to format." Ctrl + Z in the text
-  undoes it. "Format both", Alt + Shift + F, formats the two texts, and the keyboard goes to the
-  left text; when both are valid JSON and one of them at least changed, its notification "Both
-  sides formatted" offers "Undo" for 9 s, which undoes at once what it changed. A text already
-  formatted stays as it is, and so does a text that does not start with “{” or “[”: "Format both"
-  formats what it can, and the "Format" of the other text says why not. When neither text is JSON,
-  "Format both" is disabled, its tooltip saying why: "Format works on JSON for now: neither text
-  starts with “{” or “[”.", or, both empty, "Nothing to format."
-- **A text that is not valid JSON** is left as it is: the caret goes to the error, and a box on
+- **Format**, for JSON and SQL in this version, writes the text again in place: only the spaces
+  and the line breaks between its tokens change, so that two texts laid out alike show only what
+  differs. Its tooltip says in which language, "Format this text as SQL; Ctrl + Z undoes it".
+  The language is read from the start of the text, its first 2,048 characters.
+  - **JSON**, when the text starts with "{" or "[", spaces left out: two spaces per level; its
+    strings, its numbers, the order and the repeats of its keys stay as written.
+  - **SQL**, when the text starts with a statement, the comments before it skipped: `SELECT`,
+    `WITH` and a name followed by `AS (`, `INSERT INTO`, `UPDATE` with its `SET`, `DELETE`,
+    `MERGE INTO`, `CREATE`, `ALTER` or `DROP` of a table, a view, an index or another object,
+    `TRUNCATE`, `EXPLAIN`, `GRANT`, `REVOKE`. Each clause starts its line, its items after it,
+    two spaces in, one per line after each comma: `SELECT`, `FROM`, `WHERE`, `GROUP BY`, `HAVING`,
+    `ORDER BY`, `LIMIT`, `OFFSET`, `UNION`, `INTERSECT`, `EXCEPT`, `INSERT INTO`, `VALUES`,
+    `UPDATE`, `SET`, `DELETE FROM`, `WITH`, `RETURNING`, `WINDOW`, `QUALIFY`, and the `USING` and
+    each `WHEN` of a `MERGE`; `DISTINCT`, `ALL` or `TOP n` stay on the line of their `SELECT`.
+    `AND` and `OR` start their line, except
+    the `AND` of a `BETWEEN`; a join starts its line under `FROM`, its `ON` after it; a subquery
+    goes two spaces in from the line of its "(", its ")" back on that line's margin; `CASE` puts
+    each `WHEN` and its `ELSE` on a line of their own, two spaces in, and its `END` back on its
+    margin; the columns of a `CREATE TABLE` take a line each. Between the parentheses of a
+    function, a list or a window (`OVER (…)`), nothing breaks. Two statements are a blank line
+    apart. The words keep their case; the strings, the quoted names and the comments stay as
+    written, a comment keeping its line; where two tokens touched, a line break may part them,
+    never a space. The strings of PostgreSQL (`E'…'`, `$$…$$`), the `[names]` of SQL Server and
+    the quotes MySQL escapes with a backslash are read as such.
+  - Otherwise "Format" is disabled and its tooltip says why: "Format works on JSON and SQL for
+    now: this text reads as neither.", or "Nothing to format."
+  - **Undo, and both texts.** Ctrl + Z in the text undoes it. "Format both", Alt + Shift + F, formats each text in
+    its language, and the keyboard goes to the left text; its tooltip says in which, "Format both
+    texts as SQL", or "Format both texts" when they differ. It names the language of the texts it
+    can format: a SQL text beside one that reads as neither, "Format both texts as SQL". When both are valid and one of them at
+    least changed, its notification "Both sides formatted" offers "Undo" for 9 s, which undoes at
+    once what it changed. A text already formatted stays as it is, and so does a text that reads as
+    neither language: "Format both" formats what it can, and the "Format" of the other text says why
+    not. When neither text reads as JSON or SQL, "Format both" is disabled, its tooltip saying why:
+    "Format works on JSON and SQL for now: neither text reads as one.", or, both empty, "Nothing to
+    format."
+- **A text that is not valid** JSON or SQL is left as it is: the caret goes to the error, and a box on
   `--warn-soft` with the warning icon in `--warn`, under its bar, 8 px from its edges and 12 px
   from the sides, its corners of 8 px (5), says "Left is not valid JSON: unexpected “,” at line
-  3, column 14." It is an alert (11), and goes as soon as the text changes. The other text keeps
+  3, column 14." It is an alert (11), and goes as soon as the text changes. A SQL text is read for
+  what its layout needs: a string, a quoted name or a comment that is not closed, a parenthesis
+  that does not match, "Right is not valid SQL: unclosed string at line 4, column 9.", the caret
+  where it opens. The other text keeps
   a band of the same height, empty, under its bar, so that the rows of the two texts stay level.
   "Format both" formats the text that is valid and says why the other is not.
 - **The keyboard.** Tab goes through the tabs, the toolbar, then the bar of the left text and the
@@ -3778,7 +3805,7 @@ command, read at a glance, fixed in place and copied back.
   right text", "Paste in left text", "Paste in right text", "Copy left text", "Copy right text",
   "Clear left text", "Clear right text", "Swap sides", "Ignore whitespace" or "Stop ignoring
   whitespace", and "Ignore case" or "Stop ignoring case", disabled with their reason in a
-  fragment ("no difference", "nothing to clear", "not JSON", "one comparison"). The texts are named "Left text" and
+  fragment ("no difference", "nothing to clear", "not JSON or SQL", "one comparison"). The texts are named "Left text" and
   "Right text" for a screen reader.
 - **Large texts.** The comparison runs apart from the interface, so that the window never waits
   for it: the texts stay editable, and an answer that comes after a newer question is dropped.
@@ -3799,7 +3826,7 @@ command, read at a glance, fixed in place and copied back.
   - **Past 20 MB in all**, the texts are not compared, and stay editable, even when one of them is
     empty: adding a text would not help. The toolbar says "These texts are too large to compare:
     shorten them to 20 MB in all.", after the warning icon in `--warn`, the words in `--ink`, as
-    the note of a text that is not JSON. A screen reader hears it at once, as an error (11), once,
+    the note of a text that is not valid. A screen reader hears it at once, as an error (11), once,
     when the texts go past the limit.
   - **A comparison that fails** takes the marks away from the texts: they would no longer match.
     The toolbar says "These texts could not be compared. Change one to try again.", drawn and heard
