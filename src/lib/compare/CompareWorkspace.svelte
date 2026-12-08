@@ -156,14 +156,14 @@
   // Its name says what it opens, even disabled; its tooltip, why it is, which a screen reader
   // hears as its description (9.7).
   const newName = $derived(withKey('New comparison', 'compare-tab-new'));
-  /** Why "Format both" cannot run: neither text reads as JSON or SQL, or both are empty
+  /** Why "Format both" cannot run: neither text reads as JSON, SQL or XML, or both are empty
    *  (guidelines, 9.29). */
   const formatBothReason = $derived(
     !active.formatReason('left') || !active.formatReason('right')
       ? ''
       : active.texts.left.empty && active.texts.right.empty
         ? 'Nothing to format.'
-        : 'Format works on JSON and SQL for now: neither text reads as one.',
+        : 'Format works on JSON, SQL and XML for now: neither text reads as one.',
   );
   /** "Format both texts as SQL", when the texts it formats read as one language. */
   const formatBothTitle = $derived.by(() => {
@@ -660,7 +660,7 @@
   .state.same :global(.icon) {
     color: var(--ok);
   }
-  /* The texts cannot be compared: a warning, as the note of a text that is not JSON (9.29). */
+  /* The texts cannot be compared: a warning, as the note of a text that is not valid (9.29). */
   /* The 12 px ring in the 14 px box of the icons it stands in for: the words do not move (4.1). */
   .state .spinner {
     margin: 1px;

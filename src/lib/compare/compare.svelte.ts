@@ -11,6 +11,7 @@ import { work, type Answer, type Question, type Sent } from './work';
 import CompareWorker from './compare.worker.ts?worker';
 import { formatJson, looksLikeJson, type Formatted } from './format';
 import { formatSql, looksLikeSql } from './sql';
+import { formatXml, looksLikeXml } from './xml';
 import type { PaneInfo, Side } from './ComparePane.svelte';
 
 /** What the comparator asks of the editor of a text. */
@@ -70,13 +71,14 @@ function where(from: number, to: number, side: Side) {
 export const placeOf = (d: Difference) => `${where(d.fromA, d.toA, 'left')}, ${where(d.fromB, d.toB, 'right')}`;
 
 /** The languages "Format" writes again (guidelines, 9.29), as the bar of a text names them. */
-export type Language = 'json' | 'sql';
-export const LANGUAGE: Record<Language, string> = { json: 'JSON', sql: 'SQL' };
-const FORMAT: Record<Language, (text: string) => Formatted> = { json: formatJson, sql: formatSql };
+export type Language = 'json' | 'sql' | 'xml';
+export const LANGUAGE: Record<Language, string> = { json: 'JSON', sql: 'SQL', xml: 'XML' };
+const FORMAT: Record<Language, (text: string) => Formatted> = { json: formatJson, sql: formatSql, xml: formatXml };
 
-/** The language a text reads as, from its start: JSON first, since a SQL text never starts with
- *  "{" or "[". */
-export const languageOf = (start: string): Language | null => (looksLikeJson(start) ? 'json' : looksLikeSql(start) ? 'sql' : null);
+/** The language a text reads as, from its start: each starts in its own way, JSON with "{" or
+ *  "[", XML with "<", SQL with a word. */
+export const languageOf = (start: string): Language | null =>
+  looksLikeJson(start) ? 'json' : looksLikeXml(start) ? 'xml' : looksLikeSql(start) ? 'sql' : null;
 
 interface TextState {
   lines: number;
@@ -440,13 +442,13 @@ export class CompareTab {
   formatReason(side: Side) {
     const t = this.texts[side];
     if (t.empty) return 'Nothing to format.';
-    if (!t.language) return 'Format works on JSON and SQL for now: this text reads as neither.';
+    if (!t.language) return 'Format works on JSON, SQL and XML for now: this text reads as none of them.';
     return '';
   }
 
   /**
-   * Writes a JSON or SQL text again, laid out; says where it is not valid. `text`: what it wrote,
-   * null when it was already formatted; `ok`: false when it reads as neither, or is not valid.
+   * Writes a JSON, SQL or XML text again, laid out; says where it is not valid. `text`: what it wrote,
+   * null when it was already formatted; `ok`: false when it reads as none of them, or is not valid.
    */
   #format(side: Side): { ok: boolean; text: string | null } {
     const pane = panes[side];
