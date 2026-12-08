@@ -6,7 +6,7 @@
   import { onMount, tick } from 'svelte';
   import Icon from '../ui/Icon.svelte';
   import Select from '../ui/Select.svelte';
-  import { samePort, TUNNEL_KINDS, tunnelSentence, type Tunnel, type TunnelKind } from './types';
+  import { samePort, TUNNEL_KINDS, tunnelLabel, tunnelSentence, type Tunnel, type TunnelKind } from './types';
 
   let {
     tunnel = null,
@@ -190,7 +190,7 @@
 
 <!-- The Enter key is only watched: the fields stay the interactive elements. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="tunnel-form" class:strip bind:this={rootEl} role="group" aria-label={start ? 'Edit tunnel' : 'New tunnel'} onkeydown={onKey}>
+<div class="tunnel-form" class:strip bind:this={rootEl} role="group" aria-label={start ? `Edit tunnel ${tunnelLabel(start)}` : 'New tunnel'} onkeydown={onKey}>
   <div class="grid">
     <label class="kind">
       <span class="label">Kind</span>

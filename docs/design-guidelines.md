@@ -1046,7 +1046,8 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   to pull: a counter each (9.5), on `--panel` with a `--line` border, an arrow at 14 px, the size
   of a counter (7), then the count; "gone" when its remote branch no longer exists. The name gives
   way, cut with an ellipsis; the chips stay whole.
-- The actions of a row (stage, discard) appear on hover and on keyboard focus, on the right.
+- The actions of a row (stage, discard) appear on hover and on keyboard focus, on the right;
+  those of a tunnel follow its text (9.15).
 - An area that scrolls (a list, a card, a dialog) has the thin scrollbar of `src/app.css`, its
   thumb in `--muted` at 45%. On Linux it is always visible and takes its room from the area: the
   overlay scrollbar of Linux is turned off, unless the user asked for it
@@ -1978,13 +1979,30 @@ service that only one side can see. Three kinds, named with the words and the fl
   "Failed" (warning). Only the icon takes the state color, `--ok`, `--warn` or `--bad`: the row may
   be hovered, and the words stay in `--ink`. The state stands in a column of its own, with its
   icon, and keeps its capital, as a tooltip does (12). Then the name of the tunnel in the
-  interface font, or, when it has none, its summary in the code font; the number of open
-  connections in `--muted`, tabular figures ("3 connections"); then, on hover and keyboard
-  focus (9.6), ghost buttons 2 px apart: "Copy address" (the address to give a program:
-  `localhost:5433`), "Stop" or "Start", and "Remove" for a tunnel of the session, "Edit host…"
-  for a tunnel of the host. Its tooltip gives the name, if there is one, then the tunnel in
-  words (9.21): "Database: Connections to localhost:5433 on this machine reach localhost:5432 as the server
-  sees it."
+  interface font, followed by its summary in the code font in `--muted`, "rk-game-api
+  `localhost:13333 → localhost:13333`", so that the address to give a program is read without
+  a hover; a tunnel with no name shows its summary alone, in `--ink`. When the row lacks room,
+  the name and the summary are both cut with an ellipsis, the name twice as fast: the start of
+  the summary, the address to give a program, stays the longest. Then the number of open connections in `--muted`,
+  tabular figures ("3 connections"); then ghost buttons 2 px apart, after the text and not at
+  the right edge of the strip, which spans the width of the terminal, in a column that lines up
+  from row to row, after the longest text: "Stop", "Start"
+  or "Retry", as the state asks; "Edit" for a tunnel of the session, "Edit host…" for a tunnel
+  of the host; "Copy address" (the address to give a program: `localhost:5433`); and "Remove"
+  for a tunnel of the session. They show on hover and keyboard focus (9.6), except on a row
+  that waits for the user: "Start" on a stopped tunnel, and "Retry" with "Edit" or "Edit host…"
+  on a failed one, stay in view, in their place, so that nothing moves when the row is
+  hovered. A listening row stays quiet. The tooltip of its state and of its name gives the
+  name, if there is one, then the tunnel in words (9.21): "Database: Connections to
+  localhost:5433 on this machine reach localhost:5432 as the server sees it."
+- **"Edit"** opens the form of the tunnel in the strip, in the place of "Add tunnel", filled
+  in, "Apply" then "Cancel" in the order of a strip (9.1), its "Edit" marked as expanded. Its
+  fields say which tunnel it edits, and its name says it to a screen reader: "Edit tunnel
+  localhost:18080 → localhost:80". A change of its kind, its ports, its host or "Let other
+  machines connect" starts the tunnel again if it was listening, waiting or had failed; a
+  stopped tunnel stays stopped. "Keep on this host" moves it to the host. When the form closes,
+  the keyboard goes back to "Edit", or to "Edit host…" for a tunnel now kept on the host, with
+  the ring after a key only (11).
 - **"Stop" and "Remove" act at once**, with no confirmation: nothing is lost that cannot be
   started or added again in a click, and a program that was using the tunnel sees a refusal.
 - **The tab** of a session whose tunnels listen carries the "tunnel" icon, 14 px in `--muted`,
