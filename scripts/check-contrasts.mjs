@@ -64,6 +64,8 @@ const DISTANCES = [
   ['--sel', '--panel', 18, 24], // a selected row in a card
   ['--sel', '--raised', 18, 21], // a selected row in what floats (the command palette)
   ['--sel', '--hover', 9, 15], // the selection next to a hovered row
+  ['--sel', '--side', 13, 30], // the counter of a comparison, on its tab at rest (9.29)
+  ['--sel', '--hover-side', 5, 18], // the same, its tab hovered
 ];
 
 const findings = [];
@@ -132,6 +134,8 @@ function check(name, t, dark) {
   for (const bg of ['--bad-soft', '--warn-soft']) need(`--bad on ${bg}`, contrast(t['--bad'], t[bg]), 4.5);
   // A fetch that failed, in the status bar, on the window background (9.13).
   need('--bad on --side', contrast(t['--bad'], t['--side']), 4.5);
+  // The check of a comparison whose texts are identical, on its tab at rest or hovered (9.29).
+  for (const bg of ['--side', '--hover-side']) need(`--ok on ${bg}`, contrast(t['--ok'], t[bg]), 3);
   // A transfer that ended badly, on its tinted box (9.24): the icon of an incomplete one, the way
   // of a failed one.
   need('--warn on --warn-soft', contrast(t['--warn'], t['--warn-soft']), 3);

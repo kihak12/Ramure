@@ -54,6 +54,13 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'compare-swap', group: 'Texts', title: 'Swap sides', keys: '', scope: 'compare' },
   { id: 'compare-whitespace', group: 'Texts', title: 'Ignore whitespace, or stop ignoring it', keys: '', scope: 'compare' },
   { id: 'compare-case', group: 'Texts', title: 'Ignore case, or stop ignoring it', keys: '', scope: 'compare' },
+  // Named apart from those of the repositories, so that the settings do not show two "New tab".
+  { id: 'compare-tab-new', group: 'Comparisons', title: 'New comparison', keys: 'Ctrl+T', scope: 'compare' },
+  { id: 'compare-tab-close', group: 'Comparisons', title: 'Close comparison', keys: 'Ctrl+W', scope: 'compare' },
+  { id: 'compare-tab-next', group: 'Comparisons', title: 'Next comparison', keys: 'Ctrl+Tab', scope: 'compare' },
+  { id: 'compare-tab-prev', group: 'Comparisons', title: 'Previous comparison', keys: 'Ctrl+Shift+Tab', scope: 'compare' },
+  { id: 'compare-tab-rename', group: 'Comparisons', title: 'Rename comparison', keys: '', scope: 'compare' },
+  { id: 'compare-tab-reopen', group: 'Comparisons', title: 'Reopen closed comparison', keys: '', scope: 'compare' },
   { id: 'tab-new', group: 'Tabs', title: 'New tab', keys: 'Ctrl+T', scope: 'git' },
   { id: 'tab-close', group: 'Tabs', title: 'Close tab', keys: 'Ctrl+W', scope: 'git' },
   { id: 'tab-next', group: 'Tabs', title: 'Next tab', keys: 'Ctrl+Tab', scope: 'git' },

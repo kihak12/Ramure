@@ -1,7 +1,8 @@
-// The text comparator (guidelines, 9.29): its two texts, their comparison, the current difference,
-// and what the toolbar, the bars of the texts and the palette do. The texts live in their editors
-// (`ComparePane.svelte`), in memory only: never written to disk.
-import type { EditorState } from '@codemirror/state';
+// The text comparator (guidelines, 9.29): its comparisons, one per tab, each with its two texts,
+// their comparison, the current difference, and what the toolbar, the bars of the texts and the
+// palette do. The comparison shown has the two editors (`ComparePane.svelte`); the others keep
+// their texts as editor states. All of it in memory only: never written to disk.
+import type { EditorState, StateEffect } from '@codemirror/state';
 import { invoke } from '@tauri-apps/api/core';
 import { announcer } from '../ui/announce.svelte';
 import { toasts } from '../ui/toasts.svelte';
@@ -26,7 +27,15 @@ export interface PaneApi {
   topOf(line: number): number;
   swapWith(other: { exchange: (state: EditorState) => EditorState }): void;
   exchange(state: EditorState): EditorState;
+  /** A new empty text, with its own history. */
+  blank(): EditorState;
+  /** Where the text is scrolled, to give back with `restore`. */
+  snapshot(): StateEffect<unknown> | null;
+  restore(snapshot: StateEffect<unknown> | null): void;
 }
+
+/** The two editors, shared by the comparisons: the one shown has them (guidelines, 9.29). */
+export const panes: Record<Side, PaneApi | null> = { left: null, right: null };
 
 /** What the core says when the clipboard holds no text (`src-tauri/src/system.rs`). */
 const EMPTY_CLIPBOARD = 'The clipboard holds no text.';
@@ -65,14 +74,81 @@ interface TextState {
   json: boolean;
 }
 
-class Comparer {
-  panes: Record<Side, PaneApi | null> = { left: null, right: null };
+// --- The worker, shared by the comparisons ------------------------------------------------
+
+let worker: Worker | null | undefined;
+/** The question the worker is on, if any: a newer one stops it. */
+let working = 0;
+/** The number of the last question asked, of any comparison: an answer says which it answers. */
+let asked = 0;
+/** Who waits for the answer to each question. */
+const waiting = new Map<number, { answer: (answer: Answer) => void; fail: (why: unknown) => void }>();
+
+/** Asks the worker; where none can start, compares at once. A question the worker is still on is
+ *  dropped with the worker, which a new one replaces: its promise never settles. */
+function ask(question: Question): Promise<Answer> {
+  if (worker && working) {
+    worker.terminate();
+    worker = undefined;
+    waiting.clear();
+  }
+  if (worker === undefined) {
+    try {
+      const started = new CompareWorker();
+      started.onmessage = (event: MessageEvent<Answer>) => {
+        working = 0;
+        const wait = waiting.get(event.data.id);
+        waiting.delete(event.data.id);
+        wait?.answer(event.data);
+      };
+      // A comparison that fails gives no answer, and the next question starts a new worker.
+      started.onerror = (event) => {
+        event.preventDefault();
+        started.terminate();
+        if (worker === started) worker = undefined;
+        const wait = waiting.get(working);
+        working = 0;
+        waiting.clear();
+        wait?.fail(event.message);
+      };
+      worker = started;
+    } catch {
+      worker = null;
+    }
+  }
+  const running = worker;
+  if (!running) {
+    try {
+      return Promise.resolve(work(question));
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  }
+  return new Promise((answer, fail) => {
+    waiting.set(question.id, { answer, fail });
+    working = question.id;
+    // Each text whole: one string is copied to the worker much faster than its lines one by one.
+    const sent: Sent = { ...question, left: question.left.join('\n'), right: question.right.join('\n') };
+    running.postMessage(sent);
+  });
+}
+
+// --- A comparison ---------------------------------------------------------------------------
+
+/** One comparison, the content of a tab (guidelines, 9.29). What it does to its texts, it does
+ *  while it is shown: only the comparison shown has the editors. */
+export class CompareTab {
+  readonly id: number;
+  /** Its number, in its name by default: "Comparison 2"; 1 is "Comparison". */
+  number = $state(1);
+  /** The name given by the user; empty: its own, "Comparison 2". */
+  name = $state('');
   comparison = $state.raw<Comparison | null>(null);
   /** The difference reached last, by F8, the arrows, the strip or the caret; -1 before one. */
   current = $state(-1);
   texts = $state<Record<Side, TextState>>({ left: { lines: 1, empty: true, json: false }, right: { lines: 1, empty: true, json: false } });
   tooLarge = $state(false);
-  /** What does not count as a difference: off when the module opens, never kept (9.29). */
+  /** What does not count as a difference: off in a new comparison, never kept (9.29). */
   options = $state<Options>({ whitespace: false, case: false });
   /** What alone differs, when ignoring it would leave nothing: said in the toolbar (9.29). */
   onlyDiffers = $state<'whitespace' | 'case' | 'both' | null>(null);
@@ -87,36 +163,73 @@ class Comparer {
   failed = $state(false);
   /** Why a text could not be formatted; gone as soon as it changes (guidelines, 9.29). */
   errors = $state<Record<Side, string>>({ left: '', right: '' });
+  /** The number of differences of the last comparison, for its tab, kept when the comparison is
+   *  let go; null when there is none to say (9.29). */
+  found = $state<number | null>(null);
+  /** Its texts while it is not shown; null for one never shown. */
+  states: Record<Side, EditorState> | null = null;
+  /** Where its texts were scrolled when it was left. */
+  scroll: Record<Side, StateEffect<unknown> | null> | null = null;
   #timer = 0;
-  /** The number of the last question asked: an older answer is dropped. */
+  /** The number of its last question: an older answer is dropped. */
   #asked = 0;
-  /** The question the worker is on, if any: a newer one stops it. */
-  #working = 0;
-  #worker: Worker | null | undefined;
-  /** Who waits for the answer to each question; null: it failed. */
-  #answers = new Map<number, (answer: Answer | null) => void>();
+  /** A question is out, or due once the typing stops. */
+  #busy = false;
+  /** Left while compared, or its comparison let go: compared again when shown. */
+  #stale = false;
+  /** Its texts carry marks: they go when there is no comparison to show. */
+  #marked = false;
   #slow = 0;
   /** The lines of the texts as last compared, and who faces whom. */
   #lines: Record<Side, string[]> = { left: [], right: [] };
   #partners: Record<Side, Int32Array> = { left: new Int32Array(0), right: new Int32Array(0) };
 
+  constructor(id: number, number: number) {
+    this.id = id;
+    this.number = number;
+  }
+
+  /** Its own name, by its number: "Comparison", "Comparison 2". */
+  get ownTitle() {
+    return this.number === 1 ? 'Comparison' : `Comparison ${this.number}`;
+  }
+
+  /** Its name as the tab says it. */
+  get title() {
+    return this.name || this.ownTitle;
+  }
+
+  /** Both texts are empty: nothing would be lost by closing it. */
+  get empty() {
+    return this.texts.left.empty && this.texts.right.empty;
+  }
+
+  /** What its tab says of it, after its name: "7 differences", "the texts are identical". */
+  get state() {
+    if (this.found === null) return '';
+    if (this.found) return `${fmt(this.found)} difference${this.found === 1 ? '' : 's'}`;
+    return 'the texts are identical';
+  }
+
   /** A text changed: what it is now, then a comparison a moment after the typing stops. */
   changed(side: Side) {
-    const pane = this.panes[side];
+    const pane = panes[side];
     if (!pane) return;
     this.texts[side] = { lines: pane.lineCount(), empty: pane.length() === 0, json: looksLikeJson(pane.start()) };
     if (this.errors[side]) this.errors[side] = '';
     // A change is the new try a failure asks for: its sentence goes at once.
     this.failed = false;
     window.clearTimeout(this.#timer);
-    const left = this.panes.left?.length() ?? 0;
-    const right = this.panes.right?.length() ?? 0;
+    const left = panes.left?.length() ?? 0;
+    const right = panes.right?.length() ?? 0;
     const size = left + right;
     // An empty text, or texts past the limit, leave nothing to compare: the toolbar says so at
     // once, never beside a counter that no longer holds (9.29). Once this change is drawn: an
     // editor takes no new change while it reports one.
     if (!left || !right || size > MAX_BYTES) {
-      queueMicrotask(() => void this.run());
+      queueMicrotask(() => {
+        if (comparisons.active === this) void this.run();
+      });
       return;
     }
     // Back under the limit, the refusal goes at once; the comparison comes once the typing stops,
@@ -124,6 +237,7 @@ class Comparer {
     this.tooLarge = false;
     if (this.#first(size)) this.comparing = true;
     const wait = size > LIVE_BYTES ? 600 : this.comparison ? 150 : 0;
+    this.#busy = true;
     this.#timer = window.setTimeout(() => void this.run(), wait);
   }
 
@@ -132,15 +246,17 @@ class Comparer {
    *  resolves: what it would have said is not said (guidelines, 9.29). */
   run(): Promise<void> {
     window.clearTimeout(this.#timer);
-    const { left, right } = this.panes;
+    const { left, right } = panes;
     if (!left || !right) return Promise.resolve();
+    this.#stale = false;
     const size = left.length() + right.length();
     const wasTooLarge = this.tooLarge;
     this.tooLarge = size > MAX_BYTES;
     this.failed = false;
     if (this.tooLarge || !left.length() || !right.length()) {
       // A question still out has no answer to give any more.
-      this.#asked++;
+      this.#asked = 0;
+      this.#busy = false;
       this.#settle();
       this.#clear();
       // A refusal is heard at once, once, when it begins (11).
@@ -148,7 +264,9 @@ class Comparer {
       return Promise.resolve();
     }
     const lines = { left: left.lines(), right: right.lines() };
-    const question: Question = { id: ++this.#asked, left: lines.left, right: lines.right, options: { ...this.options }, size };
+    const question: Question = { id: ++asked, left: lines.left, right: lines.right, options: { ...this.options }, size };
+    this.#asked = question.id;
+    this.#busy = true;
     window.clearTimeout(this.#slow);
     if (this.#first(size)) {
       this.comparing = true;
@@ -157,18 +275,24 @@ class Comparer {
         if (this.#asked === question.id) this.comparing = true;
       }, SLOW_MS);
     }
-    return this.#ask(question).then((answer) => {
-      if (!answer || answer.id !== this.#asked) return;
-      this.#settle();
-      this.#lines = lines;
-      this.#partners = answer.partners;
-      this.onlyDiffers = answer.onlyDiffers;
-      this.exact = answer.exact;
-      this.comparedWith = question.options;
-      this.comparison = answer.comparison;
-      if (this.current >= answer.comparison.differences.length) this.current = answer.comparison.differences.length - 1;
-      this.#draw();
-    });
+    return ask(question).then(
+      (answer) => {
+        // Dropped: by a newer question, or because the comparison is no longer shown.
+        if (answer.id !== this.#asked) return new Promise<void>(() => {});
+        this.#busy = false;
+        this.#settle();
+        this.#lines = lines;
+        this.#partners = answer.partners;
+        this.onlyDiffers = answer.onlyDiffers;
+        this.exact = answer.exact;
+        this.comparedWith = question.options;
+        this.comparison = answer.comparison;
+        this.found = answer.comparison.differences.length;
+        if (this.current >= answer.comparison.differences.length) this.current = answer.comparison.differences.length - 1;
+        this.#draw();
+      },
+      (why) => this.#fail(question.id, why),
+    );
   }
 
   /** No comparison to keep in the toolbar meanwhile, and one that takes time: past 1 MB, the
@@ -182,6 +306,7 @@ class Comparer {
   #fail(id: number, why: unknown) {
     console.error('The comparison failed:', why);
     if (id !== this.#asked) return;
+    this.#busy = false;
     this.#settle();
     this.#clear();
     this.failed = true;
@@ -194,66 +319,17 @@ class Comparer {
     this.comparing = false;
   }
 
-  /** No comparison to show: the marks go from the texts. */
+  /** No comparison to show: the marks go from the texts, and the state from the tab. */
   #clear() {
-    if (!this.comparison) return;
+    this.found = null;
+    if (!this.comparison && !this.#marked) return;
     this.comparison = null;
     this.current = -1;
     this.onlyDiffers = null;
     this.exact = false;
-    this.panes.left?.setInfo(null);
-    this.panes.right?.setInfo(null);
-  }
-
-  /** Asks the worker; where none can start, compares at once. A question the worker is still on
-   *  is dropped with the worker, which a new one replaces. */
-  #ask(question: Question): Promise<Answer | null> {
-    if (this.#worker && this.#working) {
-      this.#worker.terminate();
-      this.#worker = undefined;
-      this.#answers.clear();
-    }
-    if (this.#worker === undefined) {
-      try {
-        const worker = new CompareWorker();
-        worker.onmessage = (event: MessageEvent<Answer>) => {
-          this.#working = 0;
-          this.#answers.get(event.data.id)?.(event.data);
-          this.#answers.delete(event.data.id);
-        };
-        // A comparison that fails gives no answer, and the next question starts a new worker.
-        worker.onerror = (event) => {
-          event.preventDefault();
-          worker.terminate();
-          if (this.#worker === worker) this.#worker = undefined;
-          const failed = this.#working;
-          this.#working = 0;
-          const waiting = this.#answers.get(failed);
-          this.#answers.clear();
-          this.#fail(failed, event.message);
-          waiting?.(null);
-        };
-        this.#worker = worker;
-      } catch {
-        this.#worker = null;
-      }
-    }
-    const worker = this.#worker;
-    if (!worker) {
-      try {
-        return Promise.resolve(work(question));
-      } catch (e) {
-        this.#fail(question.id, e);
-        return Promise.resolve(null);
-      }
-    }
-    return new Promise((resolve) => {
-      this.#answers.set(question.id, resolve);
-      this.#working = question.id;
-      // Each text whole: one string is copied to the worker much faster than its lines one by one.
-      const sent: Sent = { ...question, left: question.left.join('\n'), right: question.right.join('\n') };
-      worker.postMessage(sent);
-    });
+    this.#marked = false;
+    panes.left?.setInfo(null);
+    panes.right?.setInfo(null);
   }
 
   /** Gives each text what it draws: the lines facing it, its blanks, the current difference. */
@@ -262,8 +338,40 @@ class Comparer {
     if (!c) return;
     const d = c.differences[this.current];
     const options = this.options;
-    this.panes.left?.setInfo({ partner: this.#partners.left, other: (i) => this.#lines.right[i] ?? '', blanks: c.left, current: d ? [d.fromA, d.toA] : null, options });
-    this.panes.right?.setInfo({ partner: this.#partners.right, other: (i) => this.#lines.left[i] ?? '', blanks: c.right, current: d ? [d.fromB, d.toB] : null, options });
+    this.#marked = true;
+    panes.left?.setInfo({ partner: this.#partners.left, other: (i) => this.#lines.right[i] ?? '', blanks: c.left, current: d ? [d.fromA, d.toA] : null, options });
+    panes.right?.setInfo({ partner: this.#partners.right, other: (i) => this.#lines.left[i] ?? '', blanks: c.right, current: d ? [d.fromB, d.toB] : null, options });
+  }
+
+  /**
+   * It is no longer shown: a question out, or due, is dropped, and asked again when it is shown.
+   * Past 1 MB, its comparison goes too, which is the weight of its texts again: its texts keep
+   * their blanks, so that they are scrolled as they were, and its tab keeps its count (9.29).
+   */
+  leave() {
+    window.clearTimeout(this.#timer);
+    if (this.#busy) this.#stale = true;
+    this.#asked = 0;
+    this.#busy = false;
+    this.#settle();
+    this.scroll = { left: panes.left?.snapshot() ?? null, right: panes.right?.snapshot() ?? null };
+    const c = this.comparison;
+    const size = (panes.left?.length() ?? 0) + (panes.right?.length() ?? 0);
+    if (!c || size <= LIVE_BYTES) return;
+    this.comparison = null;
+    this.#lines = { left: [], right: [] };
+    this.#partners = { left: new Int32Array(0), right: new Int32Array(0) };
+    const none = new Int32Array(0);
+    panes.left?.setInfo({ partner: none, other: () => '', blanks: c.left, current: null, options: this.options });
+    panes.right?.setInfo({ partner: none, other: () => '', blanks: c.right, current: null, options: this.options });
+    this.#stale = true;
+  }
+
+  /** It is shown again: where its texts were scrolled, and its comparison if it went. */
+  enter() {
+    panes.left?.restore(this.scroll?.left ?? null);
+    panes.right?.restore(this.scroll?.right ?? null);
+    if (this.#stale) void this.run();
   }
 
   /** Ignores whitespace, or case, or counts it again; the texts are compared again at once, and
@@ -290,7 +398,7 @@ class Comparer {
     const d = c.differences[i];
     // The text that has lines in the difference says where it is; the other follows its scroll.
     const side: Side = d.toA > d.fromA ? 'left' : 'right';
-    const pane = this.panes[side];
+    const pane = panes[side];
     const box = pane?.scroller();
     if (pane && box) {
       const top = pane.topOf(side === 'left' ? d.fromA : d.fromB);
@@ -331,7 +439,7 @@ class Comparer {
    * when it was already formatted; `ok`: false when it is not JSON, or not valid.
    */
   #format(side: Side): { ok: boolean; text: string | null } {
-    const pane = this.panes[side];
+    const pane = panes[side];
     if (!pane || this.formatReason(side)) return { ok: false, text: null };
     const text = pane.text();
     const done = formatJson(text);
@@ -348,7 +456,7 @@ class Comparer {
   format(side: Side) {
     this.#format(side);
     // The keyboard goes back to the text, where Ctrl + Z undoes it; an error keeps its caret.
-    if (!this.errors[side]) this.panes[side]?.focus();
+    if (!this.errors[side]) panes[side]?.focus();
     void this.run();
   }
 
@@ -358,21 +466,23 @@ class Comparer {
     const right = this.#format('right');
     void this.run();
     // An error keeps its caret in its text; otherwise the keyboard goes to the left text.
-    if (!this.errors.left && !this.errors.right) this.panes.left?.focus();
+    if (!this.errors.left && !this.errors.right) panes.left?.focus();
     if (!left.ok || !right.ok || (left.text === null && right.text === null)) return;
     toasts.ok('Both sides formatted', '', {
       label: 'Undo',
       run: () => {
+        // Its comparison first, if another is shown: the editors hold the texts of the one shown.
+        if (!comparisons.bring(this)) return;
         // Only a text formatted, and still as formatted: one typed into since keeps its typing.
-        if (left.text !== null && this.panes.left?.text() === left.text) this.panes.left.undo();
-        if (right.text !== null && this.panes.right?.text() === right.text) this.panes.right.undo();
+        if (left.text !== null && panes.left?.text() === left.text) panes.left.undo();
+        if (right.text !== null && panes.right?.text() === right.text) panes.right.undo();
         void this.run();
       },
     });
   }
 
   async paste(side: Side) {
-    const pane = this.panes[side];
+    const pane = panes[side];
     if (!pane) return;
     let text: string;
     try {
@@ -386,13 +496,15 @@ class Comparer {
       pane.focus();
       return;
     }
+    // Another comparison shown meanwhile has the editors: the text is not put in it.
+    if (comparisons.active !== this) return;
     pane.replace(text, 'input.paste');
     pane.focus();
     void this.run();
   }
 
   async copy(side: Side) {
-    const pane = this.panes[side];
+    const pane = panes[side];
     if (!pane) return;
     try {
       await navigator.clipboard.writeText(pane.text());
@@ -401,27 +513,36 @@ class Comparer {
       toasts.err(`Could not copy the ${side} text`, 'The clipboard refused it. Select the text and copy it with Ctrl + C.');
     }
     // The keyboard goes into the text, as after a paste or a clear (guidelines, 9.29).
-    pane.focus();
+    if (comparisons.active === this) pane.focus();
   }
 
   clear(side: Side) {
-    const pane = this.panes[side];
+    const pane = panes[side];
     if (!pane || !pane.length()) return;
+    // "Undo" gives the text back where it was shown, with the difference that was current.
+    const scroll = pane.snapshot();
+    const current = this.current;
     pane.replace('', 'delete.clear');
     pane.focus();
     void this.run();
     toasts.ok(`${NAME[side]} text cleared`, '', {
       label: 'Undo',
       run: () => {
-        if (pane.length() === 0) pane.undo();
-        void this.run();
+        // Its comparison first, if another is shown (guidelines, 9.29).
+        if (!comparisons.bring(this)) return;
+        if (pane.length() !== 0) return void this.run();
+        pane.undo();
+        pane.restore(scroll);
+        void this.run().then(() => {
+          if (this.current < 0) this.goTo(current, false);
+        });
       },
     });
   }
 
   /** Exchanges the two texts, each with its history (guidelines, 9.29). */
   swap() {
-    const { left, right } = this.panes;
+    const { left, right } = panes;
     if (!left || !right) return;
     left.swapWith(right);
     this.errors = { left: '', right: '' };
@@ -431,4 +552,161 @@ class Comparer {
   }
 }
 
-export const comparer = new Comparer();
+// --- The comparisons, as tabs ---------------------------------------------------------------
+
+/** At most this many comparisons open at once (guidelines, 9.29). */
+export const MAX_TABS = 8;
+/** The comparisons closed last that can be brought back. */
+const KEEP_CLOSED = 3;
+/** Why no comparison can be opened, as the "+" says it and a shortcut (9.29). */
+export const FULL = `${MAX_TABS} comparisons are open: close one to open another.`;
+
+class Comparisons {
+  tabs = $state<CompareTab[]>([]);
+  activeId = $state(0);
+  /** The comparisons closed last, with the place they had; the latest last. */
+  closed = $state.raw<{ tab: CompareTab; at: number }[]>([]);
+  /** The comparison whose name is being typed, if any. */
+  renaming = $state<CompareTab | null>(null);
+  #next = 1;
+
+  constructor() {
+    const first = this.#create();
+    this.tabs = [first];
+    this.activeId = first.id;
+  }
+
+  get active(): CompareTab {
+    return this.tabs.find((tab) => tab.id === this.activeId) ?? this.tabs[0];
+  }
+
+  get full() {
+    return this.tabs.length >= MAX_TABS;
+  }
+
+  /** The smallest number that no comparison shows in its name. */
+  #free(except?: CompareTab) {
+    const used = new Set(this.tabs.filter((tab) => tab !== except && !tab.name).map((tab) => tab.number));
+    let n = 1;
+    while (used.has(n)) n++;
+    return n;
+  }
+
+  /** A new comparison, numbered as if `except` were already gone. */
+  #create(except?: CompareTab) {
+    return new CompareTab(this.#next++, this.#free(except));
+  }
+
+  /** Says the warning of the limit, for a shortcut or an "Undo" that cannot open one (9.29). */
+  #refuse() {
+    toasts.warn(`${MAX_TABS} comparisons are open`, 'Close one to open another.');
+  }
+
+  /** Shows comparison `tab`: the editors give their texts to the one shown, and take its own. */
+  show(tab: CompareTab) {
+    const from = this.active;
+    if (!this.tabs.includes(tab) || from === tab) return;
+    from.leave();
+    const { left, right } = panes;
+    if (left && right) {
+      from.states = { left: left.exchange(tab.states?.left ?? left.blank()), right: right.exchange(tab.states?.right ?? right.blank()) };
+      tab.states = null;
+    }
+    this.activeId = tab.id;
+    tab.enter();
+  }
+
+  /** Shows `tab` if it is still open; false when it was closed. */
+  bring(tab: CompareTab) {
+    if (!this.tabs.includes(tab)) return false;
+    this.show(tab);
+    return true;
+  }
+
+  /** The next comparison (`by = 1`) or the previous one (`by = -1`), around the ends, said (9.29). */
+  cycle(by: 1 | -1) {
+    const at = this.tabs.indexOf(this.active);
+    if (this.tabs.length < 2) return;
+    this.show(this.tabs[(at + by + this.tabs.length) % this.tabs.length]);
+    this.announce();
+  }
+
+  /** The comparison shown and its state, for a screen reader: "Comparison 2, 7 differences". */
+  announce() {
+    const tab = this.active;
+    announcer.say(tab.state ? `${tab.title}, ${tab.state}` : tab.title);
+  }
+
+  /** A new comparison after the last, shown, its caret in its left text (guidelines, 9.29). */
+  open() {
+    if (this.full) {
+      this.#refuse();
+      return;
+    }
+    const tab = this.#create();
+    this.tabs = [...this.tabs, tab];
+    this.show(tab);
+    panes.left?.focus();
+  }
+
+  /** Closes `tab` at once. One that holds a text can be brought back: "Undo" for 9 s, then
+   *  "Reopen closed comparison" (guidelines, 9.29). */
+  close(tab: CompareTab) {
+    const at = this.tabs.indexOf(tab);
+    if (at < 0) return;
+    if (this.renaming === tab) this.renaming = null;
+    const rest = this.tabs.filter((t) => t !== tab);
+    // There is always a comparison: the last one leaves an empty one in its place, "Comparison".
+    if (!rest.length) rest.push(this.#create(tab));
+    if (tab === this.active) {
+      const next = rest[Math.min(at, rest.length - 1)];
+      if (!this.tabs.includes(next)) this.tabs = [...this.tabs, next];
+      this.show(next);
+    }
+    this.tabs = rest;
+    if (tab.empty) return;
+    this.closed = [...this.closed.filter((c) => c.tab !== tab), { tab, at }].slice(-KEEP_CLOSED);
+    toasts.ok(`${tab.title} closed`, '', { label: 'Undo', run: () => this.reopen(tab) });
+  }
+
+  /** Brings back `tab`, else the comparison closed last, at its place, shown (guidelines, 9.29). */
+  reopen(tab = this.closed.at(-1)?.tab) {
+    if (!tab || this.tabs.includes(tab)) return;
+    if (this.full) {
+      this.#refuse();
+      return;
+    }
+    const at = this.closed.find((c) => c.tab === tab)?.at ?? this.tabs.length;
+    this.closed = this.closed.filter((c) => c.tab !== tab);
+    // The only comparison, empty, gives its place to the one brought back.
+    const lone = this.tabs.length === 1 && this.tabs[0].empty ? this.tabs[0] : null;
+    if (!tab.name && this.tabs.some((t) => t !== lone && !t.name && t.number === tab.number)) tab.number = this.#free();
+    const tabs = [...this.tabs];
+    tabs.splice(Math.min(at, tabs.length), 0, tab);
+    this.tabs = tabs;
+    this.show(tab);
+    if (lone) {
+      this.tabs = this.tabs.filter((t) => t !== lone);
+      if (!tab.name) tab.number = this.#free(tab);
+    }
+    this.announce();
+  }
+
+  /** Shows `tab`, its name turned into a field in its tab (guidelines, 9.29). */
+  startRename(tab: CompareTab) {
+    this.show(tab);
+    this.renaming = tab;
+  }
+
+  /** Gives `tab` the name `name`; an empty one gives it back its own (guidelines, 9.29). */
+  rename(tab: CompareTab, name: string) {
+    // Its own name typed again is no name of its own: it keeps following its number.
+    const typed = name.trim();
+    const next = typed === tab.ownTitle ? '' : typed;
+    if (next === tab.name) return;
+    tab.name = next;
+    if (!next && this.tabs.some((t) => t !== tab && !t.name && t.number === tab.number)) tab.number = this.#free(tab);
+  }
+}
+
+export const comparisons = new Comparisons();

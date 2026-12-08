@@ -206,6 +206,7 @@ Every theme must meet them, in light and in dark.
 | `--on-accent` on `--accent`, `--bad` and each branch color, at rest and on hover | 4.5:1 |
 | `--ok`, `--warn`, `--bad` on `--panel`, `--bg` and `--raised` (the result of a test in a dialog) | 4.5:1 |
 | `--bad` on `--side` (a fetch that failed, in the status bar, 9.13) | 4.5:1 |
+| `--ok` on `--side` and `--hover-side` (the check of a comparison whose texts are identical, on its tab at rest and hovered, 9.29) | 3:1 |
 | `--bad` on `--bad-soft` and `--warn-soft` (ghost danger button, destructive menu item, the banner of an operation) | 4.5:1 |
 | `--accent` and each branch color on `--panel` | 3:1 |
 | `--accent` on `--accent-soft` (the icon of an active module or of a pressed action) | 3:1 |
@@ -243,6 +244,8 @@ closer to the hover: there, a hover at 7 was seen, discreet but visible.
 | `--sel` from `--panel` (a selected row in a card) | 18 | 24 |
 | `--sel` from `--raised` (a selected row in what floats, such as the command palette) | 18 | 21 |
 | `--sel` from `--hover` (the selection next to a hovered row) | 9 | 15 |
+| `--sel` from `--side` (the counter of a comparison, on its tab at rest, 9.29) | 13 | 30 |
+| `--sel` from `--hover-side` (the same, its tab hovered) | 5 | 18 |
 | `--sel-graph` from `--panel` (the selected row of the graph) | 15 | 24 |
 | `--sel-graph` from `--hover` | 11 | 15 |
 | `--sel-graph` from the band of each branch, at `--tint-veil` over `--panel` (10.2): the selection is not taken for a commit of that branch | 9 | 10 |
@@ -480,8 +483,8 @@ From left to right and from top to bottom:
   the edge of the window.
 - The settings page takes the place of the module, to the right of the rail (9.18).
 - The SSH module has the host book on its left and the terminals on its right (9.15); the Files
-  module, a row of panes and, under them, the transfers (9.24); the Compare module, one card with
-  a toolbar over two texts side by side (9.29).
+  module, a row of panes and, under them, the transfers (9.24); the Compare module, the tabs of its
+  comparisons over one card, a toolbar over two texts side by side (9.29).
 
 ### 4.3 Heights
 
@@ -581,6 +584,7 @@ The interface has four levels. Each is recognized by its background.
   an edit or a change, the trash for a deletion, the square for stopping or aborting, the
   circling arrows for doing again or waiting to: reload, reconnect, a tunnel waiting for its
   connection, the arrows up and down for the previous and the next, or for moving up and down,
+  the chevron for the next and the previous tab, in the palette (9.12),
   the arrow up also for a change that waits to be sent to a server (9.24), the arrows up and
   down also for the commits a branch has to push and to pull, in its chips (9.6), where "Push"
   and "Pull", whose drawing carries a bar, are the actions, the three lines for the changed files
@@ -592,7 +596,8 @@ The interface has four levels. Each is recognized by its background.
   whitespace, and a capital and a small letter for case (9.29),
   the angle
   brackets `</>` for an IDE whose own icon is not found (7, 9.7), the arrow that turns back to the
-  left for undoing an action and its mirror for redoing it (9.28): a half circle that rises from
+  left for undoing an action, and for reopening what was closed (9.29), and its mirror for
+  redoing it (9.28): a half circle that rises from
   one side and ends in a square arrowhead on the other, where the hook arrow of a discard and of a
   revert is a straight arrow that comes back under itself, and the circling arrows of a reload a
   near-whole circle. An icon that stands for a git
@@ -729,7 +734,9 @@ States are the same everywhere:
   sentence turns to `--warn` and takes the warning icon. The buttons of a row (9.6), which show
   only on hover and on keyboard focus, say it in their tooltip alone (9.26, "One editor"); so do
   "Format" in the bar of a text of the comparator, the "JSON" counter beside it saying already
-  whether it applies, and "Format both", when neither text has that counter (9.29). A button
+  whether it applies, and "Format both", when neither text has that counter (9.29), and the "+"
+  of the comparisons with eight open, its tab bar leaving no room for a sentence: Ctrl + T,
+  tried all the same, says it in a warning notification (9.29). A button
   whose sentence would stand under almost every item it acts on says it in its tooltip alone
   too, until the user tries the action: then the sentence shows, in `--warn` with the warning
   icon. "Reword" in the detail of a commit is the one (9.25).
@@ -863,7 +870,8 @@ its own buttons.
 
 ### 9.3 Fields
 
-- `--bg` background, `--line` border, 6 px corners, inner margins of 6 px and 9 px.
+- `--bg` background, `--line` border, 6 px corners, inner margins of 6 px and 9 px. The field
+  24 px high that renames a tab in place has inner margins of 2 px and 8 px (9.7).
 - Hover: a stronger border.
 - Focus: an `--accent` border and a 3 px halo in `--accent` at 25%. No outline on top of it.
 - Error: a `--bad` border, and an 11.5 px message in `--bad` under the field.
@@ -1153,10 +1161,15 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
 - A tab bar keeps 4 px around its tabs, so that the focus ring is never cut by its scrolling. It
   shows no scrollbar: it scrolls to the tab that matters (below).
   The ring of a tab follows its 8 px corners.
-- The tabs of the terminals are a tab list: the active tab and its cross alone are stops of the tab
-  order, ← and → go to the previous and the next tab, Home and End to the first and the last, each
-  opening as it takes the keyboard, which stays on the tabs so that the arrows go on (9.15);
-  Enter or a click gives it to the terminal.
+- **The tabs of the comparator** (9.29) carry, after their name, the number of differences as a
+  counter (9.5), or the check icon in `--ok`; a name renamed in place takes a field of 24 px in
+  its tab (9.3). With eight comparisons, the "+" is disabled, its tooltip saying why (9.1); its
+  accessible name still says what it opens, the reason being its description.
+- The tabs of the terminals and of the comparator are tab lists: the active tab and its cross
+  alone are stops of the tab order, ← and → go to the previous and the next tab, Home and End to
+  the first and the last, each opening as it takes the keyboard, which stays on the tabs so that
+  the arrows go on (9.15); Enter gives it to the terminal, or to the left text. A click gives
+  it to the terminal too, and leaves it on the tab of a comparison (9.29).
 - **The IDE.** At the right end of the tab row of the Git module, apart from the tabs, an icon
   alone opens the repository of the active tab in an IDE found on the computer (9.18, "IDE"): the
   icon of the IDE that a click opens, the one used last, else the first one shown, at 18 px in a
@@ -1394,7 +1407,9 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
 - **The keyboard.** The palette is one stop: Tab does not leave its field. ↑ and ↓ move from one
   command that can be run to the next; Home and End go to the first and the last while the field
   is empty, and move in the text once something is typed, the list scrolled to its very end.
-  Enter runs the command; Escape closes the palette and gives the keyboard back to what had it.
+  Enter closes the palette, the keyboard back to what had it, then runs the command, which can
+  give it to a field or a text ("Rename comparison", "New comparison", 9.29); Escape closes the
+  palette and gives the keyboard back to what had it.
 - **The search.** What is typed is cut into words at spaces and at the separators of 9.3:
   "feature/graph" looks for "feature" and "graph", and a separator alone is nothing typed. Each
   word is looked for in the title of a command, then in its other words and in its hint, case
@@ -3580,14 +3595,63 @@ command, read at a glance, fixed in place and copied back.
 - **The module.** "Compare texts" in the rail, after "Files", with its icon: two sheets side by
   side, a line in each at a different height (7). Ctrl + Shift + X, or "Show text comparison" in
   the palette, shows it from anywhere; shown from the keyboard, it gives the keyboard to the left
-  text (11). It sits on `--side`, with one card 8 px from its edges.
+  text (11). It sits on `--side`: the tab bar of its comparisons at the top (9.7), then one card,
+  8 px under the bar and from the other edges.
 - **The card**, from top to bottom: the toolbar, a `--line-soft` line under it; the bars of the
   two texts, 33 px high, as those of the columns of the conflict editor (9.26); the two texts,
   half the width each, a `--line-soft` line between them; at the right of the right text, the
   overview strip, 12 px wide.
-- **One comparison**, kept while Ramure runs, across the visits to the other modules. The texts
-  are never written to disk: a configuration or a log pasted there may hold a password. Ramure
-  quits without asking about them.
+- **Comparisons**, one per tab, eight at most, kept while Ramure runs, across the visits to the
+  other modules. Each keeps its two texts with their histories, where they were scrolled, the
+  caret, the current difference, its two options and its notes. The texts are never written to
+  disk: a configuration or a log pasted there may hold a password. Ramure quits without asking
+  about them.
+  - **The bar** is the tab bar of 9.7, shown even with one comparison, so that the card never
+    moves when a second one opens. Its "+" says "New comparison (Ctrl + T)".
+  - **The name** of a comparison is "Comparison", then "Comparison 2", "Comparison 3", the
+    smallest free number, as the local terminals (9.15). F2 on a tab that has the keyboard, a
+    double-click on a tab, or "Rename comparison" in the palette, turn its name into a field in
+    place (9.3), 24 px high in its tab, the name selected: Enter, or leaving the field, keeps
+    it; Escape takes it back; an empty name gives it back its own, "Comparison 2". The keyboard
+    then goes back to the tab.
+  - **Its state** follows its name: the number of differences as a counter (9.5), "999+" past
+    999, or the check icon in `--ok` when the texts are identical, what the toolbar says of the
+    last comparison, which stays while a newer one runs; nothing when a text is empty, when the
+    texts are not compared, and before a first answer. Its tooltip gives the name and the counts,
+    "Comparison 2 · 412 lines on the left, 398 on the right · 7 differences", or "… · the texts
+    are identical"; its accessible name, the name and the state, "Comparison 2, 7 differences",
+    or "Comparison 2, the texts are identical": beside the name, the state is a lower-case
+    fragment (12).
+  - **A new comparison**, by the "+", Ctrl + T or "New comparison" in the palette, comes after
+    the last tab, its texts empty and its options off, and puts the caret in its left text,
+    where Ctrl + V works at once.
+  - **From one to another**: a click on a tab; Ctrl + Tab and Ctrl + Shift + Tab, from anywhere
+    in the module, the texts included; the arrows on the tabs, which are a tab list as those of
+    the terminals (9.7), Enter giving the keyboard to the left text. The card stays, and so does
+    the keyboard, now on the comparison shown: on the tab clicked, or where it was in the card. A screen reader hears the comparison
+    shown and its state, "Comparison 2, 7 differences".
+  - **A comparison left while it is compared**, or with more than 1 MB of text in all, lets its
+    comparison go: it keeps its texts, its scroll, its current difference and the state of its
+    tab, and is compared again when it is shown, the ring and "Comparing…" saying so past 1 MB,
+    as a first comparison does (below, "Large texts").
+  - **Closing**: the cross, the middle click, Ctrl + W or "Close comparison" in the palette close
+    it at once, with no question. One that holds a text: the notification "Comparison 2 closed"
+    offers "Undo" for 9 s (9.11), which puts it back at its place, shown, as it was, its
+    histories included. It needs no detail: its title says what goes, and "Undo" that it comes
+    back (12). One with both texts empty closes with no notification. The last one
+    leaves a new empty "Comparison" in its place. The keyboard that was on the tab closed goes
+    to the tab shown in its place (11); in the card, it stays where it is, now on the comparison
+    shown. A middle click pastes only into a text: on Linux it would otherwise paste the
+    selection of the screen into the text that last had the caret, wherever it lands.
+  - **Reopening**: "Reopen closed comparison" in the palette, with no shortcut by default, brings
+    back the comparison closed last, as "Undo" does: the three closed last are kept while Ramure
+    runs, the oldest going first; with none, it is disabled, "none closed". A comparison brought
+    back while the only one open is empty takes its place.
+  - **Eight at most**: the window must stay quick, and a comparison may hold 20 MB. With eight
+    open, the "+" is disabled, its tooltip saying why, "8 comparisons are open: close one to open
+    another."; so are "New comparison" and "Reopen closed comparison" in the palette, "8 open".
+    Ctrl + T, and "Undo" of a closed comparison, say it in a warning notification, "8 comparisons
+    are open", "Close one to open another."
 - **A text** is an editor in the code font, on `--bg`: its line numbers, a narrow column for the
   signs, and its own history, Ctrl + Z undoing in it. Its bar holds its name, "Left" or "Right",
   in weight 650, then its count of lines in `--muted` ("412 lines"), then "JSON" as a counter
@@ -3609,8 +3673,8 @@ command, read at a glance, fixed in place and copied back.
   what they change: "Ignore whitespace" and "Ignore case". Ignoring whitespace, the spaces and
   the tabs at the start and the end of a line, and a run of them inside it, do not count, as
   `git diff -b`; a space where there was none still does, and so do the line breaks. Ignoring
-  case, "SELECT" and "select" are the same. Both are off when Ramure starts; they are kept, as
-  the texts, across the visits to the other modules, and not when Ramure quits. A line that
+  case, "SELECT" and "select" are the same. Both are off in a new comparison; each comparison
+  keeps its own, as its texts, and not when Ramure quits. A line that
   differs only by what is ignored is shown as it is, with no tint. Pressing one compares the
   texts again at once, and says what that gives to a screen reader (11): "3 differences", or
   "The texts are identical when whitespace is ignored."; a text changed before that answer
@@ -3660,8 +3724,10 @@ command, read at a glance, fixed in place and copied back.
   **Copy** copies the whole text: "Left text copied"; refused by the clipboard, "Could not copy the
   left text", "The clipboard refused it. Select the text and copy it with Ctrl + C." **Clear**
   empties it, and is disabled on an empty text: Ctrl + Z in the text brings it back, and the
-  notification "Left text cleared" offers "Undo" for 9 s (9.11). After each, the keyboard goes
-  into the text. The clipboard is read by the core of Ramure, the webview of Linux not letting a
+  notification "Left text cleared" offers "Undo" for 9 s (9.11), which gives the text back where
+  it was scrolled, with the difference that was current. After each, the keyboard goes into the
+  text. The "Undo" of a comparison that is no longer shown shows it, then undoes. The clipboard
+  is read by the core of Ramure, the webview of Linux not letting a
   page read it; when it cannot be read, an error notification says why, the words of the system
   between parentheses, then what to do: "The clipboard could not be read (…). Paste with Ctrl + V
   in the text."; when it holds no text, an image or nothing, "Nothing to paste", "The clipboard holds no
@@ -3687,14 +3753,18 @@ command, read at a glance, fixed in place and copied back.
   3, column 14." It is an alert (11), and goes as soon as the text changes. The other text keeps
   a band of the same height, empty, under its bar, so that the rows of the two texts stay level.
   "Format both" formats the text that is valid and says why the other is not.
-- **The keyboard.** Tab goes through the toolbar, then the bar of the left text and the text,
-  then those of the right text; Tab in a text leaves it, as in every editor of Ramure. F8 and
-  Shift + F8 work from anywhere in the module, a text included. The palette has, in this module,
-  "Next difference", "Previous difference", "Format both sides", "Format left text", "Format
+- **The keyboard.** Tab goes through the tabs, the toolbar, then the bar of the left text and the
+  text, then those of the right text; Tab in a text leaves it, as in every editor of Ramure. F8
+  and Shift + F8 work from anywhere in the module, a text included, and so do Ctrl + T, Ctrl + W,
+  Ctrl + Tab and Ctrl + Shift + Tab, the shortcuts of the comparisons, named in the settings
+  (9.18) "New comparison", "Close comparison", "Next comparison" and "Previous comparison", so
+  that they are not taken for those of the repositories. The palette has, in this module, "New
+  comparison", "Close comparison", "Next comparison", "Previous comparison", "Rename comparison",
+  "Reopen closed comparison", "Next difference", "Previous difference", "Format both sides", "Format left text", "Format
   right text", "Paste in left text", "Paste in right text", "Copy left text", "Copy right text",
   "Clear left text", "Clear right text", "Swap sides", "Ignore whitespace" or "Stop ignoring
   whitespace", and "Ignore case" or "Stop ignoring case", disabled with their reason in a
-  fragment ("no difference", "nothing to clear", "not JSON"). The texts are named "Left text" and
+  fragment ("no difference", "nothing to clear", "not JSON", "one comparison"). The texts are named "Left text" and
   "Right text" for a screen reader.
 - **Large texts.** The comparison runs apart from the interface, so that the window never waits
   for it: the texts stay editable, and an answer that comes after a newer question is dropped.
@@ -3849,7 +3919,7 @@ eye; during a scroll, the lanes that do not fit yet are cut as above.
   the message field, gets the keyboard once enabled. The ring comes with it after a key, not
   after the mouse.
 - **A module or a tab shown from the keyboard takes it**: a module shortcut, a command of the
-  palette, Ctrl + Tab between repositories. The part that was shown is now out of reach, and the
+  palette, Ctrl + Tab between repositories or comparisons. The part that was shown is now out of reach, and the
   keyboard left in it would be nowhere: it goes where it was last in the part shown, else to its
   main control, the graph, the filter of the host book, the list of the active pane, the left text
   of the comparator, with its ring or its caret; the settings, the entry of their navigation. A module shown with the mouse on the rail
