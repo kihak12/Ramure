@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DEFAULTS, prefs, savePrefs, type Clock, type DateFormat, type Palette, type ThemeChoice } from '../git/prefs.svelte';
+  import { DEFAULTS, prefs, savePrefs, START_MODULES, type Clock, type DateFormat, type Palette, type StartModule, type ThemeChoice } from '../git/prefs.svelte';
   import Choice from '../ui/Choice.svelte';
   import { date, time } from '../ui/dates';
   import Select from '../ui/Select.svelte';
@@ -33,6 +33,9 @@
     value,
     label: `${date(SAMPLE, value)} · ${{ mdy: 'MM-DD-YYYY', dmy: 'DD-MM-YYYY', ymd: 'YYYY-MM-DD', text: 'Written out' }[value]}`,
   })) satisfies { value: DateFormat; label: string }[];
+  // The modules by the names of the buttons of the rail, after "Last used" (guidelines, 9.18).
+  const MODULE_NAMES: Record<StartModule, string> = { last: 'Last used', git: 'Repositories', ssh: 'SSH terminal', files: 'Files', compare: 'Compare texts' };
+
   const CLOCKS = [
     { value: '24', label: '24-hour' },
     { value: '12', label: '12-hour' },
@@ -45,6 +48,7 @@
       prefs.palette !== DEFAULTS.palette ||
       prefs.dateFormat !== DEFAULTS.dateFormat ||
       prefs.clock !== DEFAULTS.clock ||
+      prefs.startModule !== DEFAULTS.startModule ||
       (checkShown && prefs.updateCheck !== DEFAULTS.updateCheck),
   );
 
@@ -63,15 +67,15 @@
   title="General"
   {changed}
   onreset={() => {
-    const before = { theme: prefs.theme, palette: prefs.palette, updateCheck: prefs.updateCheck, dateFormat: prefs.dateFormat, clock: prefs.clock };
+    const before = { theme: prefs.theme, palette: prefs.palette, updateCheck: prefs.updateCheck, dateFormat: prefs.dateFormat, clock: prefs.clock, startModule: prefs.startModule };
     setTheme(DEFAULTS.theme);
     setPalette(DEFAULTS.palette);
-    savePrefs({ dateFormat: DEFAULTS.dateFormat, clock: DEFAULTS.clock });
+    savePrefs({ dateFormat: DEFAULTS.dateFormat, clock: DEFAULTS.clock, startModule: DEFAULTS.startModule });
     if (checkShown) savePrefs({ updateCheck: DEFAULTS.updateCheck });
     return () => {
       setTheme(before.theme);
       setPalette(before.palette);
-      savePrefs({ updateCheck: before.updateCheck, dateFormat: before.dateFormat, clock: before.clock });
+      savePrefs({ updateCheck: before.updateCheck, dateFormat: before.dateFormat, clock: before.clock, startModule: before.startModule });
     };
   }}
 />
@@ -99,6 +103,15 @@
   </SettingRow>
   <SettingRow id="set-clock" name="Clock" help={`The time that goes with a date, to the second: ${time(SAMPLE, '24')} or ${time(SAMPLE, '12')}.`} named>
     <Choice name="set-clock" layout="segments" labelledby="set-clock-name" describedby="set-clock-help" value={prefs.clock} options={CLOCKS} onchange={(clock: Clock) => savePrefs({ clock })} />
+  </SettingRow>
+</section>
+
+<section class="group" aria-labelledby="group-startup">
+  <h3 id="group-startup">Startup</h3>
+  <SettingRow id="set-start" name="Module at startup" help="Shown the next time Ramure opens. “Last used” is the module that was shown when it closed.">
+    <Select id="set-start" aria-describedby="set-start-help" value={prefs.startModule} onchange={(e) => savePrefs({ startModule: e.currentTarget.value as StartModule })}>
+      {#each START_MODULES as module (module)}<option value={module}>{MODULE_NAMES[module]}</option>{/each}
+    </Select>
   </SettingRow>
 </section>
 
