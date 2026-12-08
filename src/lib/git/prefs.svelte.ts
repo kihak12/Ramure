@@ -1,5 +1,7 @@
 // Ramure's settings, shared by every open repository. They are changed on the settings page
-// (src/lib/settings/) and apply at once.
+// (src/lib/settings/) and kept at once.
+
+import type { Module } from '../ui/modules.svelte';
 
 const STORAGE_KEY = 'ramure.settings';
 
@@ -18,6 +20,8 @@ export type DateFormat = 'mdy' | 'dmy' | 'ymd' | 'text';
 export type Clock = '24' | '12';
 /** The colors of the terminals: those of the app, or dark whatever the app (guidelines, 9.15). */
 export type TerminalColors = 'app' | 'dark';
+/** The module shown when Ramure opens: the one shown last, or always the same (guidelines, 9.18). */
+export type StartModule = 'last' | Module;
 /** A file whose extension or name is `match` opens in `program` (guidelines, 9.18, "Files"). */
 export interface OpenWith {
   match: string;
@@ -59,6 +63,8 @@ export interface Settings {
   ideHidden: string[];
   ideAdded: Ide[];
   ideLast: string;
+  /** The module shown when Ramure opens (guidelines, 9.18, "Startup"). */
+  startModule: StartModule;
 }
 
 /** An IDE that can be opened (`src-tauri/src/ide.rs`): `command` holds `{folder}`. */
@@ -72,7 +78,10 @@ export interface Ide {
   icon: string | null;
 }
 
-export const DEFAULTS: Readonly<Settings> = { limit: 10000, autoFetch: 5, pullMode: 'ff-only', graphStyle: 'ribbon', diffMode: 'unified', changesView: 'list', theme: 'system', palette: 'slate', terminalColors: 'app', sshReconnect: true, journalDir: '', updateCheck: true, dateFormat: 'mdy', clock: '24', textEditor: '', openWith: [], ideHidden: [], ideAdded: [], ideLast: '' };
+export const DEFAULTS: Readonly<Settings> = { limit: 10000, autoFetch: 5, pullMode: 'ff-only', graphStyle: 'ribbon', diffMode: 'unified', changesView: 'list', theme: 'system', palette: 'slate', terminalColors: 'app', sshReconnect: true, journalDir: '', updateCheck: true, dateFormat: 'mdy', clock: '24', textEditor: '', openWith: [], ideHidden: [], ideAdded: [], ideLast: '', startModule: 'last' };
+
+/** The values of "Module at startup", in the order of its list. */
+export const START_MODULES: readonly StartModule[] = ['last', 'git', 'ssh', 'files', 'compare'];
 
 /** Bounds of the automatic fetch, in minutes. */
 export const AUTO_FETCH = { min: 0, max: 60 } as const;
@@ -81,6 +90,7 @@ function read(): Settings {
   try {
     const saved: Settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') };
     saved.palette = FORMER_PALETTES[saved.palette] ?? saved.palette;
+    if (!START_MODULES.includes(saved.startModule)) saved.startModule = DEFAULTS.startModule;
     return saved;
   } catch {
     return { ...DEFAULTS };

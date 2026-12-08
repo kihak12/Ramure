@@ -239,8 +239,11 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
 ### Settings, shortcuts and command log
 
 - **Settings page**: the button at the foot of the rail, or Ctrl + , . It opens on "General",
-  whatever the module you are in. Every setting applies at once; there is nothing to save.
+  whatever the module you are in. Every setting is kept at once; there is nothing to save.
 - **The window** opens again at the size, the place and the maximized state it was left in.
+- **Module at startup**: in "General", the module Ramure shows the next time it opens. By
+  default, the last one used; or always "Repositories", "SSH terminal", "Files" or "Compare
+  texts".
 - **Light or dark**: "System" follows the system, "Light" and "Dark" hold one.
 - **Color themes**: Slate (the default), Ink, Undergrowth and Ember, each in light and dark.
   A theme changes the colors only. `npm run check` verifies that every theme meets the contrasts

@@ -2137,8 +2137,8 @@ Escape bring back the module and the tab that were shown; after Escape, the focu
   has an inner margin of 24 px.
 - A section appears in the navigation when it holds its first setting: "General", "Git",
   "Terminal and SSH", "Files", "Keyboard shortcuts". No tabs at the top of the page: tabs are repositories.
-  "General" holds the groups "Appearance", "Date and time" (below) and "Updates" (9.23), and its
-  entry carries a dot while an update waits.
+  "General" holds the groups "Appearance", "Date and time", "Startup" (below) and "Updates"
+  (9.23), and its entry carries a dot while an update waits.
 
 **A section.** Its title in 15 px, weight 650, the one title of a section that is not in 12 px
 (9.8): it heads the whole card. A note may follow it, in 11.5 px, `--muted`. On the right,
@@ -2163,7 +2163,9 @@ labels no field, and its control, when it has one, is a small standard button th
 **A setting applies at once.** A list or a switch, as soon as it changes; a number, when the
 field is left or on Enter. The help of a switch is one text, true whether it is on or off, which
 says what "Off" does: "A lost connection is retried five times, 2 to 30 s apart. Off, the tab
-waits for a click on “Reconnect”."
+waits for a click on “Reconnect”." A setting that acts only when Ramure opens, "Module at
+startup", is kept at once all the same, and its help says when it acts: "the next time Ramure
+opens".
 
 - No "Save" and no "Cancel" button on the page, no main button, and no notification to
   say that a setting was saved: the control shows the state.
@@ -2202,6 +2204,18 @@ set to reads at a glance.
   time of a tunnel's last failure (9.15). Relative dates stay relative: short where room is
   short, "3 min ago", "2 h ago", "4 d ago" (9.13, 9.23), written out on the start page, "3 days
   ago", "yesterday". The session logs, which are files, keep the format of section 12.
+
+**Startup**, a group of "General" before "Updates", says which module Ramure shows when it
+opens. Its setting, "Module at startup", is a list (9.3), its help "Shown the next time Ramure
+opens. “Last used” is the module that was shown when it closed.": "Last used", the default, then
+"Repositories", "SSH terminal", "Files" and "Compare texts", the names of the buttons of the rail.
+
+- "Last used" is the module shown last, whatever showed it: a button of the rail, a shortcut, the
+  palette, or an action that shows its module ("New local terminal"). The settings page is not a
+  module: Ramure closed on it opens on the module it covered.
+- A choice is kept at once and acts at the next launch, as its help says: the module shown now
+  stays. "Reset all" and its "Undo" do the same.
+- At launch, the module opens as it would from the rail: nothing takes the keyboard (11).
 
 **Automatic fetch** is a setting of the "Git" section, group "Sync": a number of minutes, from
 0 to 60, 5 by default; its help: "How often, in minutes. A repository fetched longer ago is
@@ -2619,7 +2633,7 @@ does not move. An icon never carries a state alone (7): the tooltip of the butto
 and the entry "General" has the same words for screen readers. The button opens the page on
 "General" (9.18), which holds the group "Updates": the dot leads there in one click.
 
-**The group "Updates"**, in "General", under "Appearance".
+**The group "Updates"**, in "General", the last one, after "Startup".
 
 - **"Version 0.3.0"**, the version that runs, a row that states a fact (9.18). Its control is
   "Check for updates", a small standard button; while it runs it says "Checking…" and cannot be
