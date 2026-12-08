@@ -224,9 +224,11 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
   be edited: the comparison follows the typing.
 - **From difference to difference** with F8 and Shift + F8, the counter of the toolbar, or the
   strip at the right, which shows every difference of the whole texts.
-- **Format** a JSON text, one side or both (Alt + Shift + F): only the spaces and the line breaks
-  change, the values and the order of the keys stay as written. A text that is not valid JSON
-  says where.
+- **Format** a JSON or SQL text, one side or both (Alt + Shift + F): only the spaces and the line
+  breaks change. A JSON text keeps its values and the order of its keys as written; a SQL query
+  puts each clause on its line, its items two spaces in, and keeps its words, its strings and its
+  comments as written, so that two queries laid out alike show only what differs. A text that
+  cannot be read says where.
 - **Paste**, **Copy**, **Clear** each text, and **Swap sides**. The texts stay in memory while
   Ramure runs, and are never written to disk.
 - **Large texts**, up to 20 MB in all, are compared apart from the interface: the window never

@@ -7,7 +7,7 @@
   import { display, keys } from '../ui/keys.svelte';
   import { motion } from '../ui/motion';
   import ComparePane, { ROW, type Side } from './ComparePane.svelte';
-  import { comparisons, FAILED, fmt, FULL, ignoredWords, panes, placeOf, TOO_LARGE, type CompareTab } from './compare.svelte';
+  import { comparisons, FAILED, fmt, FULL, ignoredWords, LANGUAGE, panes, placeOf, TOO_LARGE, type CompareTab } from './compare.svelte';
 
   let left = $state<ComparePane>();
   let right = $state<ComparePane>();
@@ -156,14 +156,21 @@
   // Its name says what it opens, even disabled; its tooltip, why it is, which a screen reader
   // hears as its description (9.7).
   const newName = $derived(withKey('New comparison', 'compare-tab-new'));
-  /** Why "Format both" cannot run: neither text is JSON, or both are empty (guidelines, 9.29). */
+  /** Why "Format both" cannot run: neither text reads as JSON or SQL, or both are empty
+   *  (guidelines, 9.29). */
   const formatBothReason = $derived(
     !active.formatReason('left') || !active.formatReason('right')
       ? ''
       : active.texts.left.empty && active.texts.right.empty
         ? 'Nothing to format.'
-        : 'Format works on JSON for now: neither text starts with “{” or “[”.',
+        : 'Format works on JSON and SQL for now: neither text reads as one.',
   );
+  /** "Format both texts as SQL", when the texts it formats read as one language. */
+  const formatBothTitle = $derived.by(() => {
+    const languages = new Set((['left', 'right'] as const).filter((side) => !active.formatReason(side)).map((side) => active.texts[side].language));
+    const [language] = languages;
+    return languages.size === 1 && language ? `Format both texts as ${LANGUAGE[language]}` : 'Format both texts';
+  });
 
   // --- The overview strip, beside the scrollbar of the right text (guidelines, 9.29) --------
 
@@ -373,7 +380,7 @@
             >Ignore case</button
           >
           <button class="btn ghost small" type="button" title={withKey('Exchange the two texts, each with its history', 'compare-swap')} onclick={() => active.swap()}><Icon name="swap" size={14} /> Swap sides</button>
-          <button class="btn small" type="button" disabled={!!formatBothReason} title={formatBothReason || `Format both texts as JSON${formatKey ? ` (${display(formatKey)})` : ''}`} onclick={() => active.formatBoth()}
+          <button class="btn small" type="button" disabled={!!formatBothReason} title={formatBothReason || `${formatBothTitle}${formatKey ? ` (${display(formatKey)})` : ''}`} onclick={() => active.formatBoth()}
             >Format both</button
           >
         </div>
@@ -389,9 +396,9 @@
           <div class="bar {side}">
             <b>{NAME[side]}</b>
             <small>{fmt(text.empty ? 0 : text.lines)} line{!text.empty && text.lines === 1 ? '' : 's'}</small>
-            {#if text.json && !text.empty}<span class="chip">JSON</span>{/if}
+            {#if text.language && !text.empty}<span class="chip">{LANGUAGE[text.language]}</span>{/if}
             <span class="actions">
-              <button class="btn ghost small" type="button" aria-label="Format {side} text" disabled={!!reason} title={reason || 'Format this text as JSON; Ctrl + Z undoes it'} onclick={() => active.format(side)}>Format</button>
+              <button class="btn ghost small" type="button" aria-label="Format {side} text" disabled={!!reason} title={reason || `Format this text as ${LANGUAGE[text.language!]}; Ctrl + Z undoes it`} onclick={() => active.format(side)}>Format</button>
               <button class="btn ghost small" type="button" aria-label="Paste in {side} text" title="Replace this text with the clipboard; Ctrl + Z brings it back" onclick={() => void active.paste(side)}>Paste</button>
               <button class="btn ghost small" type="button" aria-label="Copy {side} text" disabled={text.empty} title={text.empty ? 'Nothing to copy' : 'Copy this text'} onclick={() => void active.copy(side)}>Copy</button>
               <button class="btn ghost small" type="button" aria-label="Clear {side} text" disabled={text.empty} title={text.empty ? 'Nothing to clear' : 'Empty this text; Ctrl + Z brings it back'} onclick={() => active.clear(side)}>Clear</button>

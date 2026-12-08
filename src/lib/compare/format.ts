@@ -32,7 +32,7 @@ class Failure {
 }
 
 /** The line and the column of `offset` in `text`, from 1. */
-function place(text: string, offset: number) {
+export function place(text: string, offset: number) {
   let line = 1;
   let start = 0;
   for (let i = text.indexOf('\n'); i !== -1 && i < offset; i = text.indexOf('\n', i + 1)) {
