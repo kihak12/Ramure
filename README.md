@@ -204,8 +204,9 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
 - **Browsing**: the path as segments to click, or typed (`~` is the home folder); "Up", "Refresh",
   hidden files on demand, columns sorted by name, date or size. The panes and their folders come
   back at the next launch; a host is connected when you ask.
-- **Open terminal here**, in the menu of a pane or the palette: a terminal in the folder the pane
-  shows, a local one for this machine, a session that starts with `cd` to it for a host.
+- **Open terminal here**, in the menu of a folder: a terminal in that folder; in the menu of a
+  file, of the empty part of a pane or in the palette: in the folder the pane shows. A local one
+  for this machine, a session that starts with `cd` to it for a host.
 - **Drag and drop**: drag files and folders from one pane to another to copy them, between this
   machine and a host or between two hosts; onto a folder row to put them inside it. On the same
   place, a drop moves them, unless Ctrl is held. "Copy to …" and "Move to …", in the menu of a

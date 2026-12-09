@@ -1688,8 +1688,8 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
 - Terminal tabs follow the rule for tabs (9.7).
 
 **A local terminal.** The shell of the user on their own machine (PowerShell on Windows, the
-`SHELL` of the user on Ubuntu), in their home folder, or in the folder of a pane of the Files
-module opened by "Open terminal here" (9.24). It is a tab of the SSH module, with the same
+`SHELL` of the user on Ubuntu), in their home folder, or in a folder of the Files module opened
+by "Open terminal here" (9.24). It is a tab of the SSH module, with the same
 terminal, colors, search and resizing as a session. A repository has local terminals of its
 own, under its graph (9.20).
 
@@ -3026,13 +3026,15 @@ buttons is drawn inside them, as in the path bar. Then rows of 24 px (4.3, 9.6):
   and after a separator "Delete…", or "Delete 3 items…" for a selection of several. The empty part
   of a list has a menu of its own: "New folder…", "New file…", "Refresh", "Open terminal here",
   and "Show hidden files" or "Hide hidden files".
-- **Open terminal here**, in both menus and in the palette, opens the folder the pane shows in a
-  terminal, in a new tab of the SSH module, which it shows: on this machine, a local terminal that
-  starts there (9.15); on a host, a session on that host whose first command, once its shell is
-  ready, is a `cd` to the folder, before the startup command of the host, both typed again when a
-  lost connection comes back (9.15). The folder is quoted, so that nothing in its name is
-  expanded. The header of the tab says it, "opened in /var/www", in the code font, as for a
-  local terminal. It is the folder of the pane, whatever row the menu was opened on.
+- **Open terminal here**, in both menus and in the palette, opens a folder in a terminal, in a new
+  tab of the SSH module, which it shows: in the menu of a folder, a link to one included, that
+  folder; in the menu of a file, in that of the empty part of a list and in the palette, the
+  folder the pane shows. The row is the one the menu was opened on, whatever else is selected. On
+  this machine, a local terminal that starts there (9.15); on a host, a session on that host whose
+  first command, once its shell is ready, is a `cd` to the folder, before the startup command of
+  the host, both typed again when a lost connection comes back (9.15). The folder is quoted, so
+  that nothing in its name is expanded. The header of the tab says it, "opened in /var/www", in
+  the code font, as for a local terminal.
 - **Opening a file.** "Open", in the menu of a file, opens it in another program: the program of
   its exception, in the section "Files" of the settings (9.18); else, for a text file, one whose
   first 8 kB hold no NUL byte, the text editor of the settings; else the program the system
