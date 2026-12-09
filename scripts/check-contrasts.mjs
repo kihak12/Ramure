@@ -175,6 +175,8 @@ function check(name, t, dark) {
       need(`${hue} file icon on ${what}`, contrast(t[hue], bg), 3);
     }
   }
+  // The picture of a "Solid" icon in the gray of the theme: an archive, a program, a disk image (7).
+  need('--on-accent on --muted, the picture of a solid file icon', contrast(t['--on-accent'], t['--muted']), 3);
   for (const [i, a] of FILE_HUES.entries()) {
     for (const b of FILE_HUES.slice(i + 1)) {
       const minimum = dark ? 34 : 26;

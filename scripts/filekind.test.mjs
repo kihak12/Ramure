@@ -86,6 +86,15 @@ test('an icon holds a drawing only, its colors marked for the theme and no lette
   }
 });
 
+test('in "Solid", every icon but the empty sheet shows the picture of what it holds', () => {
+  for (const icon of icons('solid')) {
+    const svg = readFileSync(new URL(`${icon}.svg`, folder('solid')), 'utf8');
+    // A filled sheet leaves a label no room: a picture tells the kind instead (guidelines, 7).
+    if (icon === 'empty') assert.doesNotMatch(svg, /stroke-on/, 'solid/empty.svg: no type, no picture');
+    else assert.match(svg, /class="stroke-on"/, `solid/${icon}.svg: no picture`);
+  }
+});
+
 test('each icon has the color of its family, never the accent', () => {
   const drawn = new Set(icons('outline'));
   const allowed = new Set(['--l1', '--l2', '--l3', '--l4', '--l5', '--l6', '--muted']);

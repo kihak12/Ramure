@@ -19,9 +19,14 @@ The set was changed for the application:
 
 - the letters of the label of an icon (PDF, JS, PNG…) were taken out: at 16 px they were text far
   under the 10.5 px the guidelines allow (section 1), and could not be read;
+- in `solid/`, an icon with a label of its own was then a bare sheet: it was given the picture of
+  what the file holds, that of its family in the set (code, image, spreadsheet, sound, video,
+  document), or one drawn for Ramure in the same line (braces, a database, a feed, a pen nib, a
+  printer, a board, a box, a window, a disc). Section 7 lists them;
 - the clip of `video.svg` was taken out, which changed no pixel: an icon holds no `id`, which two
   icons of a list would share;
 - `FileIcon.svelte` thickens the lines, too thin at 16 px.
 
 An icon therefore holds a drawing only: no script, no link, no text and no `id`, and every color
-in it is marked. The same test checks it.
+in it is marked; in `solid/`, every icon but the empty sheet holds a picture. The same tests check
+it.

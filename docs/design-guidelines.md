@@ -129,7 +129,7 @@ component that hard-codes one.
 | `--sel-graph` | Background of the selected row of the graph, whose rows carry the colors of the branches (9.6): neutral in light, where `--sel` would be taken for the band of the lane of its hue. | `--ink` at 20% over `--panel` | `--sel` |
 | `--accent` | Main action, focus, active element, link. | `#126bed` | `#64a5ff` |
 | `--accent-soft` | Accent-tinted background: hovered menu item, active module in the rail, pressed "Terminal" action of the toolbar, row of a shortcut being recorded, the strip of uncommitted changes (9.22), the box of an update (9.23), a folder row that receives a drop and the foot that says where it goes (9.24). | `#d8e7fe` | `#12325e` |
-| `--on-accent` | Text placed on the accent or on a branch color. | `#ffffff` | `#08131f` |
+| `--on-accent` | Text placed on the accent or on a branch color, and the picture of a "Solid" icon of a file, on a branch color or on `--muted` (7). | `#ffffff` | `#08131f` |
 | `--ok` / `--ok-soft` | Success, added line. | `#037c40` / `#cdf0d9` | `#42c887` / `#043d22` |
 | `--warn` / `--warn-soft` | Warning, pending operation. | `#905601` / `#fde5b5` | `#f9a52c` / `#442e06` |
 | `--bad` / `--bad-soft` | Error, destructive action, removed line. | `#bc0400` / `#ffd6cf` | `#fe6c62` / `#4e1513` |
@@ -207,13 +207,14 @@ Every theme must meet them, in light and in dark.
 | `--muted` on `--bad-soft` (the way of a failed transfer, 9.24) | 4.5:1 |
 | `--ink` on `--accent-soft`, `--ok-soft`, `--warn-soft`, `--bad-soft` | 7:1 |
 | `--muted` on `--panel`, `--side`, `--sel`, `--raised`, `--hover`, `--hover-side`, `--warn-soft` | 4.5:1 |
-| `--on-accent` on `--accent`, `--bad` and each branch color, at rest and on hover | 4.5:1 |
+| `--on-accent` on `--accent`, `--bad` and each branch color, at rest and on hover; also the picture of a "Solid" icon of a file on a branch color (7) | 4.5:1 |
 | `--ok`, `--warn`, `--bad` on `--panel`, `--bg` and `--raised` (the result of a test in a dialog) | 4.5:1 |
 | `--bad` on `--side` (a fetch that failed, in the status bar, 9.13) | 4.5:1 |
 | `--ok` on `--side` and `--hover-side` (the check of a comparison whose texts are identical, on its tab at rest and hovered, 9.29) | 3:1 |
 | `--bad` on `--bad-soft` and `--warn-soft` (ghost danger button, destructive menu item, the banner of an operation) | 4.5:1 |
 | `--accent` and each branch color on `--panel` | 3:1 |
 | The color of the icon of a file, `--l1` to `--l6` and `--muted`, on `--panel`, `--hover`, `--sel`, `--raised` and the selection of a pane that is not the active one (7) | 3:1 |
+| The picture of a "Solid" icon of a file, `--on-accent`, on `--muted`: an archive, a program, a disk image (7) | 3:1 |
 | `--accent` on `--accent-soft` (the icon of an active module or of a pressed action) | 3:1 |
 | `--accent` on `--raised` (the icon of a folder in a dialog, 9.10) | 3:1 |
 | `--accent` on `--side`, `--hover-side`, `--sel` and `--hover` (the dot that says an update waits, 9.23) | 3:1 |
@@ -583,8 +584,8 @@ The interface has four levels. Each is recognized by its background.
   px they would be text far under 10.5 px, 1), and so do the other spellings of it (`.htm`, `.tif`,
   `.mjs`) and, for ZIP, every other archive (`.tar.gz`, `.7z`); another takes the icon of its
   family, a picture: code, a document, an image, a video, a sound, a spreadsheet; a file of no type
-  known takes the empty sheet. In "Solid", an icon with a label of its own is the filled sheet
-  alone: its color tells its family, the name beside it the rest. A folder is told from a file by
+  known takes the empty sheet. In "Solid", the filled sheet leaves a label no room: an icon with a
+  label of its own shows the picture of what it holds (below). A folder is told from a file by
   its shape, whatever the colors. The type is told by the last extension, in any case, else by the
   whole name of those that have none (`Makefile`, `README`, `.bashrc`). The icon shows at 16 px, in
   both themes, with no tile behind it. The name beside it says what the file is: the icon is hidden
@@ -609,6 +610,31 @@ The interface has four levels. Each is recognized by its background.
   | `--l5` | Sounds and videos | MP3, WAV, MP4, MKV, AVI, MPEG, the sound, the video |
   | `--l6` | Documents | DOC, DOCX, TXT, the document |
   | `--muted` | Archives, programs, disk images, no type known | ZIP, RAR, EXE, DMG, IMG, the empty sheet |
+- In "Solid", the picture of an icon tells what the file holds: the picture of its family from the
+  set, or one drawn for Ramure the same way, a 1 px line with rounded ends and corners in the
+  middle of the sheet. The color of the sheet tells the family, the picture the kind of content,
+  the name beside it the rest. The empty sheet has none: no type is known. In "Outline", an icon
+  with a label of its own keeps its colored label, with no letters. The color of a picture stands
+  apart from its sheet, at 4.5:1 on a branch color and 3:1 on `--muted` (2.4). At 16 px a picture
+  is about 6 px tall: it tells the kind at a glance, the name beside it says the rest.
+
+  | Picture | Icons |
+  |---|---|
+  | Angle brackets | JS, CSS, HTML, JAVA, XML, the code |
+  | Braces | JSON |
+  | A database | SQL |
+  | A feed | RSS |
+  | A landscape | PNG, JPG, JPEG, GIF, WEBP, TIFF, PSD, the image |
+  | A pen nib | SVG, EPS, AI, FIG, INDD, AEP |
+  | A grid | XLS, XLSX, CSV, the spreadsheet |
+  | A note | MP3, WAV, the sound |
+  | A film | MP4, MKV, AVI, MPEG, the video |
+  | Lines | DOC, DOCX, TXT, the document |
+  | A printer | PDF |
+  | A board on its stand | PPT, PPTX |
+  | A box | ZIP, RAR |
+  | A window | EXE |
+  | A disc | DMG, IMG |
 - Drawing, of the application's set: a 16 × 16 grid, a 1.4 stroke with no fill, rounded ends and corners, the color of
   the text (`currentColor`).
 
