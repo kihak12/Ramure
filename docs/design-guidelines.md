@@ -2626,9 +2626,12 @@ need the room.
   menu, the row keeping its ring while the menu is open (9.9). A deletion canceled gives the row
   its ring back. The current host carries the inner ring of 9.6 on the whole row, its buttons
   included.
-  The two buttons of a row, "Open terminal (Enter)" and "Edit (F2)", are for the mouse and are not
-  stops of the tab order; their tooltips say the keys, and for a host behind a bastion, why "Open
-  terminal" is disabled ("Jump through a bastion: not supported yet").
+  The three buttons of a row, "Open terminal (Enter)", "Browse files" (the folder icon) and "Edit
+  (F2)", are for the mouse and are not stops of the tab order: the keyboard has their keys, and
+  "Browse files" in the menu of the row. The tooltips of "Open terminal" and "Edit" say their
+  keys; "Browse files" has none, the Menu key reaching it in the menu. For a host behind a
+  bastion, the tooltips say why "Open terminal" and "Browse files" are disabled ("Jump through a
+  bastion: not supported yet").
 - **In the host book**, the chosen color is a 4 px bar with round ends on the left of the row, as
   high as the row. It names the host and never says its state, which is why it is the one colored
   bar allowed on the edge of a row (1): the selection is the background of the row (9.6), and the
@@ -2840,8 +2843,8 @@ place: "This machine", or a host of the book.
   The pane added takes the keyboard, as does, once a pane is closed, the pane that takes its
   place, with the ring when the key came from the keyboard (11): the focus is never lost. A close
   canceled in its dialog leaves the keyboard where it was.
-- "Browse files", in the menu of a host in the book, shows the module with that host: in the
-  empty pane if there is one, otherwise in a new pane, or in place of the last pane at four.
+- "Browse files", in the menu of a host in the book or its button on the row (9.21), shows the
+  module with that host: in the empty pane if there is one, otherwise in a new pane, or in place of the last pane at four.
 
 **The path bar**, 36 px, under the header: "Up" (an icon alone, Backspace or Alt + ↑ from the
 list), then the folder as a path of segments in the interface font, each a ghost button 24 px

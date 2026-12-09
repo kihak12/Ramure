@@ -133,18 +133,16 @@
     if (await ssh.removeAsked(host)) await ssh.focusBook();
   }
 
+  /** "Browse files": the Files module, with this host in a pane (guidelines, 9.24). */
+  function browse(host: Host) {
+    modules.show('files');
+    files.browse(host);
+  }
+
   function hostMenu(event: MouseEvent, host: Host) {
     menu.open(event, [
       { label: 'Open terminal', icon: 'terminal', disabled: host.proxyJump, run: () => ssh.open(host) },
-      {
-        label: 'Browse files',
-        icon: 'folder',
-        disabled: host.proxyJump,
-        run: () => {
-          modules.show('files');
-          files.browse(host);
-        },
-      },
+      { label: 'Browse files', icon: 'folder', disabled: host.proxyJump, run: () => browse(host) },
       { separator: true },
       { label: 'Edit…', icon: 'pencil', run: () => (ssh.editing = host) },
       { label: 'Duplicate…', icon: 'copy', run: () => (ssh.editing = { ...host, id: '', alias: `${host.alias} (copy)` }) },
@@ -225,6 +223,7 @@
               <!-- For the mouse: the keyboard has Enter and F2 on the row (9.21). -->
               <span class="acts">
                 <button type="button" tabindex="-1" aria-label="Open terminal on {host.alias}" title={host.proxyJump ? 'Jump through a bastion: not supported yet' : 'Open terminal (Enter)'} disabled={host.proxyJump} onclick={() => ssh.open(host)}><Icon name="play" size={14} /></button>
+                <button type="button" tabindex="-1" aria-label="Browse files on {host.alias}" title={host.proxyJump ? 'Jump through a bastion: not supported yet' : 'Browse files'} disabled={host.proxyJump} onclick={() => browse(host)}><Icon name="folder" size={14} /></button>
                 <button type="button" tabindex="-1" aria-label="Edit {host.alias}" title="Edit (F2)" onclick={() => (ssh.editing = host)}><Icon name="pencil" size={14} /></button>
               </span>
             </li>
@@ -566,10 +565,18 @@
     background: none;
     color: var(--muted);
     cursor: pointer;
+    transition:
+      background var(--t-fast) var(--ease),
+      color var(--t-fast) var(--ease),
+      transform var(--t-fast) var(--ease);
   }
   .acts button:hover:not(:disabled) {
     background: var(--line);
     color: var(--ink);
+  }
+  /* When pressed, a button shrinks to 97% (guidelines, sections 8 and 9.1). */
+  .acts button:active:not(:disabled) {
+    transform: scale(0.97);
   }
   .acts button:disabled {
     opacity: 0.45;

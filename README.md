@@ -200,7 +200,7 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
 - **A module of its own**, the folder in the rail (Ctrl + Shift + L): panes side by side, up to
   four, each showing a folder of this machine or of a host of the book, reached over SFTP. A
   host's pane uses the same connection, fingerprint check and kept secrets as a terminal. "Browse
-  files", in the menu of a host, opens it there.
+  files", in the menu of a host or its folder button in the book, opens it there.
 - **Browsing**: the path as segments to click, or typed (`~` is the home folder); "Up", "Refresh",
   hidden files on demand, columns sorted by name, date or size. The panes and their folders come
   back at the next launch; a host is connected when you ask.
