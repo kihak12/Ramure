@@ -407,15 +407,16 @@ class Files {
     if (pane) this.choose(pane, { kind: 'host', hostId: host.id });
   }
 
-  /** "Open terminal here": a terminal in the folder of the pane, on its machine, in the SSH
-   *  module (guidelines, 9.24). */
-  terminalHere(pane: Pane) {
+  /** "Open terminal here": a terminal on the machine of the pane, in the SSH module, in the folder
+   *  whose menu asked for it, else in the folder the pane shows (guidelines, 9.24). */
+  terminalHere(pane: Pane, entry?: Entry) {
+    const path = entry?.dir ? joinPath(pane.path, entry.name) : pane.path;
     if (pane.location?.kind === 'local') {
-      ssh.openLocal(pane.path);
+      ssh.openLocal(path);
     } else {
       const host = this.host(pane);
       if (!host) return;
-      ssh.open(host, pane.path);
+      ssh.open(host, path);
     }
     modules.show('ssh');
   }
