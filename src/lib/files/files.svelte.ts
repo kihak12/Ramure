@@ -13,6 +13,7 @@ import { focusBack, focusWithRing } from '../ui/focus';
 import { toasts } from '../ui/toasts.svelte';
 import { explain } from '../ssh/reasons';
 import { ssh } from '../ssh/ssh.svelte';
+import { modules } from '../ui/modules.svelte';
 import { addressOf, count, type Host, type SshError } from '../ssh/types';
 import {
   fsMessage,
@@ -404,6 +405,19 @@ class Files {
     this.start();
     const pane = this.panes.find((p) => !p.location) ?? this.add(this.panes.at(-1)) ?? this.panes.at(-1);
     if (pane) this.choose(pane, { kind: 'host', hostId: host.id });
+  }
+
+  /** "Open terminal here": a terminal in the folder of the pane, on its machine, in the SSH
+   *  module (guidelines, 9.24). */
+  terminalHere(pane: Pane) {
+    if (pane.location?.kind === 'local') {
+      ssh.openLocal(pane.path);
+    } else {
+      const host = this.host(pane);
+      if (!host) return;
+      ssh.open(host, pane.path);
+    }
+    modules.show('ssh');
   }
 
   // --- Connection -----------------------------------------------------------------------------

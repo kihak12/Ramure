@@ -584,7 +584,8 @@ The interface has four levels. Each is recognized by its background.
   session, the two chevrons toward the result for keeping a side of a conflict, and toward the
   other text for copying a difference to it (9.29), and the cross for closing and for setting
   such a side aside, the tunnel for
-  an SSH tunnel, the folder for a folder and for the Files module, the
+  an SSH tunnel, the terminal for opening a terminal, local or remote, the folder for a folder and
+  for the Files module, the
   sheet with a folded corner for a file, the folder with a plus for a new folder, the sheet with
   a folded corner and a plus for a new file, both pluses of the same size, the pencil for
   an edit or a change, the trash for a deletion, the square for stopping or aborting, the
@@ -1619,13 +1620,15 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
 - Terminal tabs follow the rule for tabs (9.7).
 
 **A local terminal.** The shell of the user on their own machine (PowerShell on Windows, the
-`SHELL` of the user on Ubuntu), in their home folder. It is a tab of the SSH module, with the same
+`SHELL` of the user on Ubuntu), in their home folder, or in the folder of a pane of the Files
+module opened by "Open terminal here" (9.24). It is a tab of the SSH module, with the same
 terminal, colors, search and resizing as a session. A repository has local terminals of its
 own, under its graph (9.20).
 
 - Opened by Ctrl + Shift + N or "New local terminal" in the palette, from either module (the
-  SSH module is then shown); by the "+" after the last tab (9.7); and from the empty screen of the
-  module, by "Open local terminal", next to "Add host…".
+  SSH module is then shown); by the "+" after the last tab (9.7); from the empty screen of the
+  module, by "Open local terminal", next to "Add host…"; and from a pane of "This machine" in the
+  Files module, by "Open terminal here" (9.24).
 - Its tab carries the "computer" icon instead of the dot of a host (7: the computer means
   "local"), and its tooltip and accessible name say "Local terminal". Its title is "Terminal",
   then "Terminal 2", "Terminal 3", the smallest free number.
@@ -2083,7 +2086,7 @@ reconnection" is on in the settings.
 - After five failed tries, the card says so, with "Reconnect" and "Close tab", and the tunnels
   stop.
 - When the session comes back, the terminal keeps the text it had, and the startup command of
-  the host runs again.
+  the host runs again, after the `cd` to its folder for a tab opened from the Files module (9.24).
 
 ### 9.16 Resize handle
 
@@ -2941,9 +2944,17 @@ buttons is drawn inside them, as in the path bar. Then rows of 24 px (4.3, 9.6):
   then a separator (below, "Opening a file"); "Copy to …" (copy icon) for each other pane on
   another place and "Move to …" (folder icon) for each other pane on the same place, naming the
   pane and its folder ("Copy to staging · /var/www"): the keyboard way to do what dragging does.
-  Then "Rename…", "New folder…", "New file…", "Copy path", and after a separator "Delete…", or
-  "Delete 3 items…" for a selection of several. The empty part of a list has a menu of its own:
-  "New folder…", "New file…", "Refresh", and "Show hidden files" or "Hide hidden files".
+  Then "Rename…", "New folder…", "New file…", "Copy path", "Open terminal here" (terminal icon),
+  and after a separator "Delete…", or "Delete 3 items…" for a selection of several. The empty part
+  of a list has a menu of its own: "New folder…", "New file…", "Refresh", "Open terminal here",
+  and "Show hidden files" or "Hide hidden files".
+- **Open terminal here**, in both menus and in the palette, opens the folder the pane shows in a
+  terminal, in a new tab of the SSH module, which it shows: on this machine, a local terminal that
+  starts there (9.15); on a host, a session on that host whose first command, once its shell is
+  ready, is a `cd` to the folder, before the startup command of the host, both typed again when a
+  lost connection comes back (9.15). The folder is quoted, so that nothing in its name is
+  expanded. The header of the tab says it, "opened in /var/www", in the code font, as for a
+  local terminal. It is the folder of the pane, whatever row the menu was opened on.
 - **Opening a file.** "Open", in the menu of a file, opens it in another program: the program of
   its exception, in the section "Files" of the settings (9.18); else, for a text file, one whose
   first 8 kB hold no NUL byte, the text editor of the settings; else the program the system

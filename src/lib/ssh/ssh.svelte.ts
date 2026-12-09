@@ -76,7 +76,8 @@ export interface Session {
   kind: 'ssh' | 'local';
   /** The host of an SSH session; for a local terminal, an empty host that is not used. */
   host: Host;
-  /** Starting folder of a local terminal; the home folder if it is empty. */
+  /** Starting folder: of a local terminal, the home folder if it is empty; of a session on a host,
+   *  the folder a `cd` takes it to once its shell is ready, none if it is empty (guidelines, 9.24). */
   cwd: string;
   title: string;
   status: 'connecting' | 'reconnecting' | 'connected' | 'closed';
@@ -302,13 +303,13 @@ class Ssh {
     }
   }
 
-  /** Opens a terminal on `host` in a new tab. */
-  open(host: Host) {
+  /** Opens a terminal on `host` in a new tab; in the folder `cwd` of the host, if it is given. */
+  open(host: Host, cwd = '') {
     const user = host.user || this.defaultUser;
     const session: Session = {
       key: nextKey++,
       kind: 'ssh',
-      cwd: '',
+      cwd,
       host: { ...host, user },
       title: host.alias || addressOf(user, host.hostname),
       status: 'connecting',

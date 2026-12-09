@@ -18,6 +18,7 @@
   import { explain } from './reasons';
   import { newJournal, resumed, shown, type JournalOpen } from './journal';
   import { addressOf, tunnelLabel, type Closed, type Connected, type SshError } from './types';
+  import { firstCommands } from './cd';
   import { announcer } from '../ui/announce.svelte';
 
   let {
@@ -387,6 +388,8 @@
         { text: `connected in ${Math.round(info.connectMs)} ms` },
       ];
       if (echo !== null) words.push({ text: `echo ${Math.round(echo)} ms` });
+      // A tab opened from a pane of the Files module says its folder, as a local terminal does (9.24).
+      if (session.cwd) words.push({ before: 'opened in ', text: session.cwd, mono: true });
       return words;
     }
     if (phase.step === 'connecting') return [{ text: session.status === 'reconnecting' ? 'reconnecting…' : 'connecting…' }];
@@ -550,7 +553,8 @@
           rows: term.rows,
           acceptFingerprint: attempt.accept ?? trusted ?? null,
           rememberHost: attempt.remember ?? false,
-          startupCommand: host.startupCommand.trim() || null,
+          // A tab opened from a pane of the Files module goes to its folder first (9.24).
+          startupCommand: firstCommands(session.cwd, host.startupCommand),
           rememberSecret: attempt.keep ?? false,
           journal,
           // The tunnels belong to the group of the tab, which outlives a connection.
