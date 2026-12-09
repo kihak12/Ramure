@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { open as pick } from '@tauri-apps/plugin-dialog';
+  import ramureIcon from '../../../docs/logo/ramure-icon-small.svg?url';
+  import { focusBack } from '../ui/focus';
+  import { chooseIcon, clearIcon, EXTENSIONS, iconInUse, restoreIcon, type InUse } from './appIcon';
   import { DEFAULTS, prefs, savePrefs, START_MODULES, type Clock, type DateFormat, type Palette, type StartModule, type ThemeChoice } from '../git/prefs.svelte';
   import Choice from '../ui/Choice.svelte';
   import { date, time } from '../ui/dates';
@@ -43,7 +48,62 @@
 
   // The automatic check is a setting only on a copy that can update itself: elsewhere it is not shown.
   const checkShown = $derived(updates.info?.canUpdate ?? false);
+  // --- The icon of the application: an image of the user's, or the Ramure icon (13.7) -----------
+  const onWindows = typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent);
+  const ICON_HELP = onWindows
+    ? 'The icon of the windows and the taskbar; the Start menu keeps Ramure’s. A square image fits best.'
+    : 'The icon of the windows, the taskbar and the dock. A square image fits best.';
+  let icon = $state<InUse | null>(null);
+  let iconError = $state('');
+  let iconBusy = $state(false);
+  let chooseButton = $state<HTMLButtonElement>();
+  onMount(() => {
+    iconInUse()
+      .then((inUse) => (icon = inUse))
+      .catch(() => {});
+  });
+
+  /** An image applied: the preview follows, and what the launcher could not take is said. */
+  function applied(result: { inUse: InUse | null; launcher: string | null }) {
+    icon = result.inUse;
+    iconError = result.launcher ?? '';
+  }
+
+  async function chooseImage() {
+    iconError = '';
+    let path: string | null;
+    try {
+      const picked = await pick({ title: 'Choose an image', multiple: false, directory: false, filters: [{ name: 'Images', extensions: EXTENSIONS }] });
+      path = typeof picked === 'string' ? picked : null;
+    } catch (e) {
+      iconError = `The file picker could not open. Try again. (${e instanceof Error ? e.message : String(e)})`;
+      return;
+    }
+    if (!path) return;
+    iconBusy = true;
+    try {
+      applied(await chooseIcon(path));
+    } catch (e) {
+      iconError = e instanceof Error ? e.message : String(e);
+    } finally {
+      iconBusy = false;
+    }
+  }
+
+  /** "Use Ramure’s": the button, disabled now, gives the keyboard to "Choose image…" (11). */
+  async function useRamure() {
+    iconError = '';
+    try {
+      await clearIcon();
+      icon = null;
+      focusBack(chooseButton);
+    } catch (e) {
+      iconError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
   const changed = $derived(
+    icon !== null ||
     prefs.theme !== DEFAULTS.theme ||
       prefs.palette !== DEFAULTS.palette ||
       prefs.dateFormat !== DEFAULTS.dateFormat ||
@@ -68,11 +128,20 @@
   {changed}
   onreset={() => {
     const before = { theme: prefs.theme, palette: prefs.palette, updateCheck: prefs.updateCheck, dateFormat: prefs.dateFormat, clock: prefs.clock, startModule: prefs.startModule };
+    // The image is kept aside, for the "Undo" to bring it back.
+    const hadIcon = icon !== null;
+    if (hadIcon) {
+      iconError = '';
+      clearIcon(true)
+        .then(() => (icon = null))
+        .catch((e: Error) => (iconError = e.message));
+    }
     setTheme(DEFAULTS.theme);
     setPalette(DEFAULTS.palette);
     savePrefs({ dateFormat: DEFAULTS.dateFormat, clock: DEFAULTS.clock, startModule: DEFAULTS.startModule });
     if (checkShown) savePrefs({ updateCheck: DEFAULTS.updateCheck });
     return () => {
+      if (hadIcon) restoreIcon().then(applied, (e: Error) => (iconError = e.message));
       setTheme(before.theme);
       setPalette(before.palette);
       savePrefs({ updateCheck: before.updateCheck, dateFormat: before.dateFormat, clock: before.clock, startModule: before.startModule });
@@ -91,6 +160,24 @@
     <Choice name="set-palette" layout="tiles" labelledby="set-palette-name" describedby="set-palette-help" value={prefs.palette} options={PALETTES} onchange={setPalette}>
       {#snippet preview(palette: Palette)}<ThemePreview choice={prefs.theme} {palette} />{/snippet}
     </Choice>
+  </SettingRow>
+  <SettingRow id="set-icon" name="App icon" help={ICON_HELP} error={iconError} busy={iconBusy ? 'Applying the icon…' : ''} named>
+    <div class="app-icon" role="group" aria-labelledby="set-icon-name" aria-describedby={iconError ? 'set-icon-help set-icon-error' : 'set-icon-help'}>
+      <div class="in-use">
+        <img src={icon?.preview ?? ramureIcon} alt="" width="32" height="32" />
+        <span class="name" title={icon?.name ?? 'Ramure'}>{icon?.name ?? 'Ramure'}</span>
+      </div>
+      <div class="actions">
+        <button class="btn small" type="button" bind:this={chooseButton} disabled={iconBusy} onclick={() => void chooseImage()}>Choose image…</button>
+        <button
+          class="btn ghost small"
+          type="button"
+          disabled={iconBusy || !icon}
+          title={icon ? 'Use the icon of the application again' : 'The Ramure icon is in use'}
+          onclick={() => void useRamure()}>Use Ramure’s</button
+        >
+      </div>
+    </div>
   </SettingRow>
 </section>
 
@@ -116,3 +203,38 @@
 </section>
 
 <UpdatesGroup />
+
+<style>
+  .app-icon {
+    display: grid;
+    gap: 6px;
+  }
+  .in-use {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    /* The height of a field, as the control of the setting above and below. */
+    min-height: 32px;
+  }
+  /* The image as it is: no tile, no corner, no frame (guidelines, 13.7). */
+  .in-use img {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+  }
+  .name {
+    min-width: 0;
+    font-size: var(--fs-body);
+    color: var(--ink);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+</style>
