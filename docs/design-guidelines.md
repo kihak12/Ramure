@@ -2721,7 +2721,10 @@ need the room.
   host without a name gives it to its tab as a title, without the port. The user is that of the
   host, or the user of the system when the host has none; without any user, the address alone,
   `vps.example.net`: never an "@" on its own. In a sentence, the address alone is in the code
-  font: "Connecting to `deploy@server`…".
+  font: "Connecting to `deploy@server`…". The tooltip of a row of the book gives the name and the
+  whole address, which the buttons of the row cut when they are long, and stays the same while the
+  host connects: "web-prod (deploy@vps.example.net:2222) — double-click to open a terminal,
+  right-click for actions"; a host without a name gives the address alone.
 
 ### 9.22 Uncommitted changes
 
