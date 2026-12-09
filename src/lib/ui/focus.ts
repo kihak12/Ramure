@@ -16,8 +16,60 @@ export const byKeyboard = () => !byPointer;
 /** Gives the focus back to an element: with its ring after a key, without it after the mouse. */
 export function focusBack(element: HTMLElement | null | undefined) {
   if (!element) return;
-  if (byPointer) element.focus();
+  if (byPointer) focusQuietly(element);
   else focusWithRing(element);
+}
+
+/**
+ * Closes a modal dialog. The window gives the keyboard back to what had it before, with the ring
+ * that its "Cancel" showed even after a click on it: after the mouse, it comes without one
+ * (guidelines, 9.10 and 11).
+ */
+export function closeDialog(dialog: HTMLDialogElement) {
+  dialog.close();
+  if (!byPointer) return;
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active !== document.body && active.matches(':focus-visible')) focusQuietly(active);
+}
+
+let quietOption: boolean | undefined;
+/** The WebView reads `focusVisible` when it gives the focus: it can give it without a ring. */
+function canFocusQuietly(): boolean {
+  if (quietOption === undefined) {
+    quietOption = false;
+    try {
+      document.createElement('button').focus({
+        get focusVisible() {
+          quietOption = true;
+          return false;
+        },
+      });
+    } catch {
+      // An engine that refuses the option gives the focus as it decides.
+    }
+  }
+  return quietOption;
+}
+
+/** A control that takes typed text shows its focus however it came, like after a click (9.3). */
+function takesText(element: HTMLElement): boolean {
+  if (element.isContentEditable || element instanceof HTMLTextAreaElement) return true;
+  return element instanceof HTMLInputElement && !['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'].includes(element.type);
+}
+
+/**
+ * Gives the focus without a ring, whatever WebKit decides: it shows one when the focus before
+ * showed one, the "Cancel" of a dialog that had the keyboard and that the mouse clicked for
+ * instance. An element that has the focus with its ring keeps it through a new focus: it leaves
+ * the element an instant first (the parts that follow the focus ignore a blur that goes nowhere).
+ */
+function focusQuietly(element: HTMLElement) {
+  if (takesText(element) || !canFocusQuietly()) return element.focus();
+  if (document.activeElement === element) {
+    if (!element.matches(':focus-visible')) return;
+    element.blur();
+  }
+  element.focus({ focusVisible: false });
 }
 
 export function focusWithRing(element: HTMLElement | null | undefined) {
@@ -164,7 +216,7 @@ export function keepFocusThroughDisabling(): () => void {
       const active = document.activeElement;
       if (active && active !== document.body) return;
       if (keyboard) focusWithRing(el);
-      else el.focus();
+      else focusQuietly(el);
     });
     watched.observe(el, { attributes: true, attributeFilter: ['disabled'] });
   };
@@ -214,7 +266,7 @@ export function focusSoon(el: HTMLElement | null | undefined) {
     watch.disconnect();
     if (!focusLost()) return;
     if (keyboard) focusWithRing(el);
-    else el.focus();
+    else focusQuietly(el);
   });
   watch.observe(el, { attributes: true, attributeFilter: ['disabled'] });
 }

@@ -4,7 +4,7 @@
   import { open } from '@tauri-apps/plugin-dialog';
   import Icon from '../ui/Icon.svelte';
   import { veil } from '../ui/veil';
-  import { focusBack } from '../ui/focus';
+  import { closeDialog, focusBack } from '../ui/focus';
   import { tick } from 'svelte';
   import { forgetSecret, secretsHeld } from './secrets';
   import { ssh } from './ssh.svelte';
@@ -58,7 +58,7 @@
       void ssh.loadKeys();
       element.showModal();
     } else if (!ssh.showKeys && element.open) {
-      element.close();
+      closeDialog(element);
     }
   });
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { focusBack } from '../ui/focus';
+  import { closeDialog, focusBack } from '../ui/focus';
   import { veil } from '../ui/veil';
   import { Channel, invoke } from '@tauri-apps/api/core';
   import { open } from '@tauri-apps/plugin-dialog';
@@ -51,7 +51,7 @@
       }
       element.showModal();
     } else if (!workspace.cloning && element.open) {
-      element.close();
+      closeDialog(element);
     }
   });
 
