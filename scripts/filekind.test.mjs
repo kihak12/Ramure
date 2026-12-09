@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readdirSync, readFileSync } from 'node:fs';
-import { fileIcon, known } from '../src/lib/ui/fileKind.ts';
+import { fileHue, fileIcon, hues, known } from '../src/lib/ui/fileKind.ts';
 
 const folder = (style) => new URL(`../src/lib/ui/file-icons/${style}/`, import.meta.url);
 const icons = (style) => readdirSync(folder(style)).filter((n) => n.endsWith('.svg')).map((n) => n.slice(0, -4)).sort();
@@ -68,14 +68,36 @@ test('every icon given exists in both styles, and the two styles hold the same i
   for (const [word, icon] of [...known(), ['', 'empty']]) assert.ok(drawn.has(icon), `${word}: no icon ${icon}.svg`);
 });
 
-test('an icon holds a drawing only, its sheet in the color of its root, which the theme can replace', () => {
+test('an icon holds a drawing only, its colors marked for the theme and no letters', () => {
   for (const style of ['outline', 'solid']) {
     for (const icon of icons(style)) {
       const svg = readFileSync(new URL(`${icon}.svg`, folder(style)), 'utf8');
+      const where = `${style}/${icon}.svg`;
       // Written into the page: no script, no link, and no id that two icons of a list would share.
-      assert.doesNotMatch(svg, /<script|<foreignObject|href|\son\w+=|\sid=/i, `${style}/${icon}.svg`);
-      assert.match(svg, /^<svg [^>]*\scolor="#[0-9A-Fa-f]{6}"/, `${style}/${icon}.svg: no color on its root`);
-      assert.match(svg, /currentColor/, `${style}/${icon}.svg: no sheet in currentColor`);
+      assert.doesNotMatch(svg, /<script|<foreignObject|<text|href|\son\w+=|\sid=/i, where);
+      assert.match(svg, /currentColor/, `${where}: no sheet in currentColor`);
+      // Every color written is marked, so that the theme gives it (guidelines, 2.2 and 7).
+      for (const [element] of svg.matchAll(/<(?!svg)\w+[^>]*>/g)) {
+        for (const [, what] of element.matchAll(/\s(fill|stroke)="#[0-9a-fA-F]+"/g)) {
+          assert.match(element, new RegExp(`class="[^"]*\\b${what}-(hue|on)\\b`), `${where}: a ${what} not marked`);
+        }
+      }
     }
   }
+});
+
+test('each icon has the color of its family, never the accent', () => {
+  const drawn = new Set(icons('outline'));
+  const allowed = new Set(['--l1', '--l2', '--l3', '--l4', '--l5', '--l6', '--muted']);
+  const listed = new Map();
+  for (const [icon, token] of hues()) {
+    assert.ok(!listed.has(icon), `${icon}: listed twice`);
+    assert.ok(drawn.has(icon), `${icon}: no such icon`);
+    assert.ok(allowed.has(token), `${icon}: ${token}`);
+    listed.set(icon, token);
+  }
+  for (const icon of drawn) assert.ok(listed.has(icon), `${icon}: no color`);
+  assert.equal(fileHue('pdf'), '--l1');
+  assert.equal(fileHue('code'), '--l4');
+  assert.equal(fileHue('zip'), '--muted');
 });

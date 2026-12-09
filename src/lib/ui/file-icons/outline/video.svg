@@ -6,7 +6,7 @@
     />
     <path stroke="currentColor" stroke-width="1.5" d="M24 .5V8a4 4 0 0 0 4 4h7.5" />
     <g>
-        <path
+        <path class="stroke-hue"
             stroke="#155EEF"
             stroke-linecap="round"
             stroke-linejoin="round"

@@ -75,8 +75,8 @@ What the interface favors:
    or for a marker that the user chose: the color of an SSH host. The accent also marks what
    opens in place: a folder of the Files module (2.3). The icon of an IDE is its own, in its own
    colors: it names the program (7). So is the image that the user chose as the icon of the
-   application, in its preview (13.7), and the icon of a file, whose color names its type (7).
-   Nothing else.
+   application, in its preview (13.7). A branch color also names the family of a file, in its
+   icon (7). Nothing else.
 3. **Surfaces rather than lines.** Areas are separated by their background and by space. Lines
    are only used inside a card or a dialog.
 4. **One shape, one role.** A slightly rounded rectangle can be clicked. A pill or a circle
@@ -138,7 +138,7 @@ component that hard-codes one.
 
 ### 2.2 Branch colors
 
-Eight colors, reserved for the graph. A branch takes the color of its column: column 0 for
+Eight colors, for the graph first. A branch takes the color of its column: column 0 for
 `--l0`, column 1 for `--l1`, and so on, starting again at `--l0` after `--l7`.
 
 | Token | Light | Dark |
@@ -154,8 +154,10 @@ Eight colors, reserved for the graph. A branch takes the color of its column: co
 
 - `--l0` is the accent color: the first column and the accent echo each other.
 - Outside the graph, these colors are only used for a marker chosen by the user, such as the
-  color of an SSH host, for the preview of the graph in the settings (9.19), and for the two sides
-  of the conflict editor, `--l0` and `--l1` (9.26).
+  color of an SSH host, for the preview of the graph in the settings (9.19), for the two sides
+  of the conflict editor, `--l0` and `--l1` (9.26), and for the icon of a file, whose color names
+  its family (7): `--l1` to `--l6`, not `--l0`, the accent's, which marks a folder there (2.3),
+  nor `--l7`, too near `--l1` or `--l4` in two themes at 16 px.
 
 ### 2.3 Rules of use
 
@@ -211,6 +213,7 @@ Every theme must meet them, in light and in dark.
 | `--ok` on `--side` and `--hover-side` (the check of a comparison whose texts are identical, on its tab at rest and hovered, 9.29) | 3:1 |
 | `--bad` on `--bad-soft` and `--warn-soft` (ghost danger button, destructive menu item, the banner of an operation) | 4.5:1 |
 | `--accent` and each branch color on `--panel` | 3:1 |
+| The color of the icon of a file, `--l1` to `--l6` and `--muted`, on `--panel`, `--hover`, `--sel`, `--raised` and the selection of a pane that is not the active one (7) | 3:1 |
 | `--accent` on `--accent-soft` (the icon of an active module or of a pressed action) | 3:1 |
 | `--accent` on `--raised` (the icon of a folder in a dialog, 9.10) | 3:1 |
 | `--accent` on `--side`, `--hover-side`, `--sel` and `--hover` (the dot that says an update waits, 9.23) | 3:1 |
@@ -264,6 +267,7 @@ closer to the hover: there, a hover at 7 was seen, discreet but visible.
 | Text selected under a removed or added line of the text comparator, from that line (9.29) | 10 | 9 |
 | Text selected under a word that changed in such a line, from that word (9.29) | 8 | 7 |
 | Text selected on the line of the caret of the text comparator, from the rest of that line (9.29) | 12 | 11 |
+| Two colors of the icons of the files, `--l1` to `--l6` and `--muted`, from each other (7): two families are told apart at 16 px | 26 | 34 |
 
 `npm run check` checks the contrasts and the distances of every theme, in light and in dark
 (`scripts/check-contrasts.mjs`).
@@ -571,27 +575,40 @@ The interface has four levels. Each is recognized by its background.
   its place (13.7).
 - **The icons of the files** are the one other set: in a list of files (the panes of the Files
   module, 9.24; the changed files of the Git module, 9.6; the items of a dialog, 9.10), a file shows
-  the icon of its type, a sheet in its own color, from `src/lib/ui/file-icons/`, in one of its two
-  styles, chosen in the settings (9.18, "File icons"): "Outline", the default, a sheet drawn in the
-  secondary gray of the theme (`--muted`), with the stroke of the application's set (1.4 px at 16
-  px), and a colored label, or the picture of its family in a 1 px line, or "Solid", a sheet filled
-  with its color. What the set draws in a neutral gray, the label of RAR, TXT and ZIP in "Outline"
-  and their sheet in "Solid", takes the gray of the theme too, and so does the empty sheet, which
-  "Solid" would fill with the color of the images. An extension that has an icon of its own takes
-  it, its label in its color (PDF, JS, PNG, ZIP…: at 16 px the label is a colored tab, its letters
-  too small to be read), and so do the other spellings of it (`.htm`, `.tif`, `.mjs`) and, for ZIP,
-  every other archive (`.tar.gz`, `.7z`); another takes the icon of its family, a picture with no
-  word: code, a document, an image, a video, a sound, a spreadsheet; a file of no type known takes
-  the empty sheet. A color tells a family of types, not one type, and may be that of a state: beside
-  the letter of a state (9.6), the letter carries the state, the icon the type. The type is told by
-  the last extension, in any case, else by the whole name of those that have none (`Makefile`,
-  `README`, `.bashrc`); the list is `src/lib/ui/fileKind.ts`. The icon shows at 16 px, in both
-  themes, with no tile behind it, as the icon of an IDE. Its gray sheet takes the gray of the theme
-  so that it reads on every background, a selected row included (3:1 at least); its other colors are
-  those of the set, written in its files, which `src/app.css` does not hold, and they name a type,
-  never a state. The name beside it says what the file is: the icon is hidden from screen readers. A
-  folder keeps the folder of the application. A list shows the type of a file; an action on a file
-  ("Open", "New file…") keeps the sheet with a folded corner of the application's set.
+  the icon of its type, from `src/lib/ui/file-icons/`, in one of its two styles, chosen in the
+  settings (9.18, "File icons"): "Outline", the default, a sheet drawn in `--muted` with the stroke
+  of the application's set (1.4 px at 16 px), and a label or a picture in the color of its family,
+  the picture in a 1 px line; or "Solid", a sheet filled with that color, the picture in
+  `--on-accent`. An extension that has an icon of its own takes it, a label with no letters (at 16
+  px they would be text far under 10.5 px, 1), and so do the other spellings of it (`.htm`, `.tif`,
+  `.mjs`) and, for ZIP, every other archive (`.tar.gz`, `.7z`); another takes the icon of its
+  family, a picture: code, a document, an image, a video, a sound, a spreadsheet; a file of no type
+  known takes the empty sheet. In "Solid", an icon with a label of its own is the filled sheet
+  alone: its color tells its family, the name beside it the rest. A folder is told from a file by
+  its shape, whatever the colors. The type is told by the last extension, in any case, else by the
+  whole name of those that have none (`Makefile`, `README`, `.bashrc`). The icon shows at 16 px, in
+  both themes, with no tile behind it. The name beside it says what the file is: the icon is hidden
+  from screen readers. A folder keeps the folder of the application. A list shows the type of a
+  file; an action on a file ("Open", "New file…") keeps the sheet with a folded corner of the
+  application's set.
+- The color of an icon is a branch color (2.2), one per family, `--l1` to `--l6`: never `--l0`,
+  the accent's, which marks a folder (2.3), nor `--l7`, too near `--l1` or `--l4` in two themes at
+  16 px. An archive, a program, a disk image and a file of no type known are in `--muted`.
+  Each reads at 3:1 at least on a row at rest, hovered or selected, in a dialog and on the
+  selection of a pane that is not the active one, and the colors stand apart from each other
+  (2.4). A theme gives its own hues: the color of a family changes with it. A color may be near
+  that of a state: beside the letter of a state (9.6), the letter carries the state, the icon the
+  type. The extensions and the colors are `src/lib/ui/fileKind.ts`.
+
+  | Color | Family | Icons |
+  |---|---|---|
+  | `--l1` | To print or to show | PDF, PPT, PPTX |
+  | `--l2` | Spreadsheets | XLS, XLSX, CSV, the spreadsheet |
+  | `--l3` | Images and drawings | PNG, JPG, JPEG, GIF, WEBP, SVG, TIFF, EPS, AI, PSD, FIG, INDD, AEP, the image |
+  | `--l4` | Code | JS, CSS, HTML, JAVA, JSON, SQL, XML, RSS, the code |
+  | `--l5` | Sounds and videos | MP3, WAV, MP4, MKV, AVI, MPEG, the sound, the video |
+  | `--l6` | Documents | DOC, DOCX, TXT, the document |
+  | `--muted` | Archives, programs, disk images, no type known | ZIP, RAR, EXE, DMG, IMG, the empty sheet |
 - Drawing, of the application's set: a 16 × 16 grid, a 1.4 stroke with no fill, rounded ends and corners, the color of
   the text (`currentColor`).
 

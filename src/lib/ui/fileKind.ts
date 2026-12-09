@@ -1,8 +1,8 @@
 // The icon of a file in a list of files, told by its name (guidelines, 7): one of the set of
 // `./file-icons/`, in the style chosen in the settings (9.18). A file whose extension has an icon
-// of its own takes it, with its extension written on it; else that of its family, a picture with
-// no word; else the empty sheet. The Files module (9.24), the changed files of the Git module
-// (9.6) and the items of a dialog (9.10) show it.
+// of its own takes it, a label; else that of its family, a picture; else the empty sheet. Its color
+// names its family. The Files module (9.24), the changed files of the Git module (9.6) and the
+// items of a dialog (9.10) show it.
 
 /** The names of the icons of `./file-icons/outline/` and `./file-icons/solid/`, without `.svg`. */
 export type FileIconName = string;
@@ -46,7 +46,33 @@ export const FAMILIES: [FileIconName, string, string?][] = [
   ['spreadsheets', 'xlsm xlsb ods tsv numbers'],
 ];
 
+/**
+ * The color of each icon, a token: a branch color by family, `--l1` to `--l6`, never `--l0`, the
+ * accent's, which marks a folder, nor `--l7`, too near another one (guidelines, 2.2, 2.3 and 7),
+ * else the gray of the theme.
+ */
+const HUES: Record<string, string> = {
+  '--l1': 'pdf ppt pptx',
+  '--l2': 'spreadsheets xls xlsx csv',
+  '--l3': 'image png jpg jpeg gif webp svg tiff eps ai psd fig indd aep',
+  '--l4': 'code js css html java json sql xml rss',
+  '--l5': 'audio mp3 wav video avi mkv mp4 mpeg',
+  '--l6': 'document doc docx txt',
+  '--muted': 'empty zip rar exe dmg img',
+};
+
 const words = (list = '') => list.split(' ').filter(Boolean);
+const HUE = new Map(Object.entries(HUES).flatMap(([token, icons]) => words(icons).map((i) => [i, token] as const)));
+
+/** The color token of an icon, `--muted` for one not listed. */
+export function fileHue(icon: FileIconName): string {
+  return HUE.get(icon) ?? '--muted';
+}
+
+/** Each icon listed with its color, once each: for the tests. */
+export function hues(): [FileIconName, string][] {
+  return Object.entries(HUES).flatMap(([token, icons]) => words(icons).map((i) => [i, token] as [string, string]));
+}
 const BY_EXTENSION = new Map<string, FileIconName>([
   ...FAMILIES.flatMap(([icon, extensions]) => words(extensions).map((e) => [e, icon] as const)),
   ...Object.entries(OWN).flatMap(([icon, others]) => [icon, ...words(others)].map((e) => [e, icon] as const)),
