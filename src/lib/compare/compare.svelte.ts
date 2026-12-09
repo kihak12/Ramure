@@ -12,6 +12,7 @@ import CompareWorker from './compare.worker.ts?worker';
 import { formatJson, looksLikeJson, type Formatted } from './format';
 import { formatSql, looksLikeSql } from './sql';
 import { formatXml, looksLikeXml } from './xml';
+import { copyOf, type Copy } from './copy';
 import type { PaneInfo, Side } from './ComparePane.svelte';
 
 /** What the comparator asks of the editor of a text. */
@@ -22,6 +23,12 @@ export interface PaneApi {
   length(): number;
   lineCount(): number;
   replace(next: string, event: string): void;
+  /** Lines `from` to `to` (excluded), from 0. */
+  slice(from: number, to: number): string[];
+  /** Copies, in one step of its history; `caret`: the caret to the end of the last one. */
+  edit(copies: Copy[], caret: boolean): void;
+  /** Tints the lines of the difference under the mouse; null: none. */
+  hover(span: [number, number] | null): void;
   undo(): boolean;
   focus(at?: number): void;
   setInfo(info: PaneInfo | null): void;
@@ -55,6 +62,7 @@ export const FAILED = 'These texts could not be compared. Change one to try agai
 const SLOW_MS = 300;
 
 const NAME: Record<Side, string> = { left: 'Left', right: 'Right' };
+const OTHER: Record<Side, Side> = { left: 'right', right: 'left' };
 
 /** "whitespace is", "case is", "whitespace and case are": what is ignored, in a sentence. */
 export const ignoredWords = (o: Options) => (o.whitespace && o.case ? 'whitespace and case are' : o.whitespace ? 'whitespace is' : 'case is');
@@ -178,6 +186,11 @@ export class CompareTab {
   /** The number of differences of the last comparison, for its tab, kept when the comparison is
    *  let go; null when there is none to say (9.29). */
   found = $state<number | null>(null);
+  /** A text changed since the comparison shown: the channel of the copies waits for the next
+   *  one, and so does a copy (guidelines, 9.29). */
+  edited = $state(false);
+  /** The difference under the mouse, its lines tinted and its buttons shown; -1 for none. */
+  hovered = $state(-1);
   /** Its texts while it is not shown; null for one never shown. */
   states: Record<Side, EditorState> | null = null;
   /** Where its texts were scrolled when it was left. */
@@ -192,6 +205,14 @@ export class CompareTab {
   /** Its texts carry marks: they go when there is no comparison to show. */
   #marked = false;
   #slow = 0;
+  /** A comparison is due once the typing stops. */
+  #due = false;
+  /** The copies that wait for the comparison of the texts as they are. */
+  #ready: (() => void)[] = [];
+  /** The changes made to either text, counted: the last copy is undone from anywhere while it is
+   *  the last of them (9.29). */
+  #edits = 0;
+  #lastCopy: { side: Side; edits: number; at: number } | null = null;
   /** The lines of the texts as last compared, and who faces whom. */
   #lines: Record<Side, string[]> = { left: [], right: [] };
   #partners: Record<Side, Int32Array> = { left: new Int32Array(0), right: new Int32Array(0) };
@@ -229,6 +250,19 @@ export class CompareTab {
     if (!pane) return;
     this.texts[side] = { lines: pane.lineCount(), empty: pane.length() === 0, language: languageOf(pane.start()) };
     if (this.errors[side]) this.errors[side] = '';
+    this.#edits++;
+    // The marks follow the typing, the buttons of the copies wait for the next comparison; the
+    // tint of the difference under the mouse went with the change (9.29).
+    this.edited = true;
+    if (this.hovered >= 0) {
+      this.hovered = -1;
+      // The other text keeps its tint until told, once this change is drawn: an editor takes no
+      // new change while it reports one.
+      queueMicrotask(() => {
+        panes.left?.hover(null);
+        panes.right?.hover(null);
+      });
+    }
     // A change is the new try a failure asks for: its sentence goes at once.
     this.failed = false;
     window.clearTimeout(this.#timer);
@@ -250,6 +284,7 @@ export class CompareTab {
     if (this.#first(size)) this.comparing = true;
     const wait = size > LIVE_BYTES ? 600 : this.comparison ? 150 : 0;
     this.#busy = true;
+    this.#due = true;
     this.#timer = window.setTimeout(() => void this.run(), wait);
   }
 
@@ -258,6 +293,7 @@ export class CompareTab {
    *  resolves: what it would have said is not said (guidelines, 9.29). */
   run(): Promise<void> {
     window.clearTimeout(this.#timer);
+    this.#due = false;
     const { left, right } = panes;
     if (!left || !right) return Promise.resolve();
     this.#stale = false;
@@ -277,6 +313,7 @@ export class CompareTab {
     }
     const lines = { left: left.lines(), right: right.lines() };
     const question: Question = { id: ++asked, left: lines.left, right: lines.right, options: { ...this.options }, size };
+    const edits = this.#edits;
     this.#asked = question.id;
     this.#busy = true;
     window.clearTimeout(this.#slow);
@@ -302,6 +339,8 @@ export class CompareTab {
         this.found = answer.comparison.differences.length;
         if (this.current >= answer.comparison.differences.length) this.current = answer.comparison.differences.length - 1;
         this.#draw();
+        // Typed into since the question: the copies wait for the next answer.
+        if (this.#edits === edits) this.#fresh();
       },
       (why) => this.#fail(question.id, why),
     );
@@ -331,8 +370,28 @@ export class CompareTab {
     this.comparing = false;
   }
 
+  /** The comparison shown is that of the texts as they are, or there is none: the copies that
+   *  waited for it go on. */
+  #fresh() {
+    this.edited = false;
+    const ready = this.#ready;
+    this.#ready = [];
+    for (const go of ready) go();
+  }
+
+  /** Resolves once the comparison shown is that of the texts as they are; one due once the typing
+   *  stops is asked at once (guidelines, 9.29). */
+  #whenFresh(): Promise<void> {
+    if (!this.edited) return Promise.resolve();
+    return new Promise((go) => {
+      this.#ready.push(go);
+      if (this.#due) void this.run();
+    });
+  }
+
   /** No comparison to show: the marks go from the texts, and the state from the tab. */
   #clear() {
+    this.#fresh();
     this.found = null;
     if (!this.comparison && !this.#marked) return;
     this.comparison = null;
@@ -366,6 +425,9 @@ export class CompareTab {
     this.#asked = 0;
     this.#busy = false;
     this.#settle();
+    // A copy waiting for its comparison is not made in the texts of another (9.29).
+    this.#ready = [];
+    this.hover(-1);
     this.scroll = { left: panes.left?.snapshot() ?? null, right: panes.right?.snapshot() ?? null };
     const c = this.comparison;
     const size = (panes.left?.length() ?? 0) + (panes.right?.length() ?? 0);
@@ -394,8 +456,13 @@ export class CompareTab {
       const c = this.comparison;
       if (!c) return;
       const n = c.differences.length;
-      announcer.say(n ? `${fmt(n)} difference${n === 1 ? '' : 's'}` : this.exact ? 'The texts are identical.' : `The texts are identical when ${ignoredWords(this.options)} ignored.`);
+      announcer.say(n ? `${fmt(n)} difference${n === 1 ? '' : 's'}` : this.#identical());
     });
+  }
+
+  /** The sentence of texts with no difference left (guidelines, 9.29). */
+  #identical() {
+    return this.exact ? 'The texts are identical.' : `The texts are identical when ${ignoredWords(this.comparedWith)} ignored.`;
   }
 
   /** Makes difference `i` the current one; `bring`: to the middle of the texts, and said. */
@@ -434,6 +501,103 @@ export class CompareTab {
     if (!c) return;
     const i = c.differences.findIndex((d) => (side === 'left' ? line >= d.fromA && line < d.toA : line >= d.fromB && line < d.toB));
     if (i >= 0) this.goTo(i, false);
+  }
+
+  // --- Copying a difference (guidelines, 9.29) ----------------------------------------------
+
+  /** Makes difference `i` the one under the mouse: its lines tinted on both sides, its buttons
+   *  shown; -1 for none. */
+  hover(i: number) {
+    const d = i >= 0 ? this.comparison?.differences[i] : undefined;
+    const at = d ? i : -1;
+    if (this.hovered === at) return;
+    this.hovered = at;
+    panes.left?.hover(d ? [d.fromA, d.toA] : null);
+    panes.right?.hover(d ? [d.fromB, d.toB] : null);
+  }
+
+  /** Why the current difference cannot be copied, as a fragment of the palette; empty when it can. */
+  get copyReason() {
+    if (!this.comparison?.differences.length) return 'no difference';
+    return this.current < 0 ? 'no current difference' : '';
+  }
+
+  /**
+   * Copies difference `at`, the current one by default, to side `to`: the lines of the other side,
+   * as written, take the place of its own there, in one step of its history. `by` the keyboard,
+   * the difference that takes its place comes to the middle of the texts and is said; by the
+   * mouse, the keyboard goes to the text changed, its caret at the end of the lines copied.
+   */
+  async copyDifference(to: Side, by: 'key' | 'mouse', at?: number) {
+    await this.#whenFresh();
+    if (comparisons.active !== this) return;
+    const i = at ?? this.current;
+    const d = this.comparison?.differences[i];
+    const pane = panes[to];
+    const source = panes[OTHER[to]];
+    if (!d || !pane || !source) return;
+    pane.edit([copyOf(d, to, source.slice)], by === 'mouse');
+    this.#lastCopy = { side: to, edits: this.#edits, at: i };
+    if (by === 'mouse') pane.focus();
+    void this.run().then(() => this.#after(i, by === 'key'));
+  }
+
+  /** Copies every difference to side `to`, in one step of its history; the notification offers to
+   *  undo it (guidelines, 9.29). */
+  async copyAll(to: Side) {
+    await this.#whenFresh();
+    if (comparisons.active !== this) return;
+    const differences = this.comparison?.differences ?? [];
+    const pane = panes[to];
+    const source = panes[OTHER[to]];
+    const n = differences.length;
+    if (!n || !pane || !source) return;
+    pane.edit(
+      differences.map((d) => copyOf(d, to, source.slice)),
+      false,
+    );
+    this.#lastCopy = { side: to, edits: this.#edits, at: -1 };
+    const copied = pane.text();
+    void this.run();
+    toasts.ok(`Copied ${fmt(n)} difference${n === 1 ? '' : 's'} to the ${to}`, '', {
+      label: 'Undo',
+      run: () => {
+        // Its comparison first, if another is shown; only a text still as copied is given back.
+        if (!comparisons.bring(this)) return;
+        if (pane.text() !== copied) return void this.run();
+        this.#lastCopy = null;
+        pane.undo();
+        void this.run();
+      },
+    });
+  }
+
+  /** After a copy: the difference that takes the place of difference `i` becomes the current one;
+   *  `bring`, it comes to the middle of the texts and is said, or that none is left. */
+  #after(i: number, bring: boolean) {
+    const c = this.comparison;
+    if (!c) return;
+    const n = c.differences.length;
+    if (n && i >= 0) this.goTo(Math.min(i, n - 1), bring);
+    else if (!n && bring) announcer.say(this.#identical());
+  }
+
+  /** Ctrl + Z, from anywhere in the module, while the last change to either text is a copy: it
+   *  undoes the copy, where the text changed is scrolled, and its difference comes back to the
+   *  middle (9.29). False when the last change is not a copy. */
+  undoCopy(): boolean {
+    const last = this.#lastCopy;
+    this.#lastCopy = null;
+    const pane = last && last.edits === this.#edits ? panes[last.side] : null;
+    if (!last || !pane) return false;
+    // The history gives back the caret of before the copy: the texts stay where they are.
+    const scroll = pane.snapshot();
+    if (!pane.undo()) return false;
+    pane.restore(scroll);
+    void this.run().then(() => {
+      if (last.at >= 0) this.goTo(last.at);
+    });
+    return true;
   }
 
   // --- The actions of a text --------------------------------------------------------------

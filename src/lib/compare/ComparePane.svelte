@@ -12,6 +12,7 @@
     gutterLineClass,
   } from '@codemirror/view';
   import { changedWords, type Blank, type Options } from './diff';
+  import { changesOf, type Copy } from './copy';
 
   export type Side = 'left' | 'right';
 
@@ -140,6 +141,46 @@
     );
   }
 
+  /** Lines `from` to `to` (excluded), from 0, of the difference under the mouse; null for none. */
+  const hoverEffect = StateEffect.define<[number, number] | null>();
+  const hoverField = StateField.define<[number, number] | null>({
+    create: () => null,
+    update(value, tr) {
+      for (const fx of tr.effects) if (fx.is(hoverEffect)) return fx.value;
+      // A text typed into is no longer that of the comparison: the mouse finds it again.
+      return tr.docChanged ? null : value;
+    },
+  });
+
+  /** The difference under the mouse adds --tint-line-hover to the tints of its lines, those in
+   *  view only: a difference may hold a whole text (guidelines, 9.29). */
+  function hoveredOf(view: EditorView): DecorationSet {
+    const span = view.state.field(hoverField);
+    if (!span) return Decoration.none;
+    const doc = view.state.doc;
+    const line = Decoration.line({ class: 'cm-hovered' });
+    const ranges = [];
+    for (const { from, to } of view.visibleRanges) {
+      const first = Math.max(doc.lineAt(from).number, span[0] + 1);
+      const last = Math.min(doc.lineAt(to).number, span[1]);
+      for (let n = first; n <= last; n++) ranges.push(line.range(doc.line(n).from));
+    }
+    return Decoration.set(ranges, true);
+  }
+
+  const hovered = ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
+      constructor(view: EditorView) {
+        this.decorations = hoveredOf(view);
+      }
+      update(u: ViewUpdate) {
+        if (u.viewportChanged || u.startState.field(hoverField) !== u.state.field(hoverField)) this.decorations = hoveredOf(u.view);
+      }
+    },
+    { decorations: (v) => v.decorations },
+  );
+
   /** The sign of a line of a difference, in its own column: not the color alone (guidelines, 11). */
   class Sign extends GutterMarker {
     readonly text: string;
@@ -231,6 +272,16 @@
     '&.cm-focused .cm-activeLine.cm-added': {
       backgroundColor: 'color-mix(in srgb, var(--accent) var(--tint-caret-line), color-mix(in srgb, var(--ok) var(--tint-added), transparent))',
     },
+    // The difference under the mouse: its tints stronger by --tint-line-hover, as a line of a diff
+    // hovered to be picked (9.14 and 9.29).
+    '.cm-removed.cm-hovered': { backgroundColor: 'color-mix(in srgb, var(--bad) calc(var(--tint-removed) + var(--tint-line-hover)), transparent)' },
+    '.cm-added.cm-hovered': { backgroundColor: 'color-mix(in srgb, var(--ok) calc(var(--tint-added) + var(--tint-line-hover)), transparent)' },
+    '&.cm-focused .cm-activeLine.cm-removed.cm-hovered': {
+      backgroundColor: 'color-mix(in srgb, var(--accent) var(--tint-caret-line), color-mix(in srgb, var(--bad) calc(var(--tint-removed) + var(--tint-line-hover)), transparent))',
+    },
+    '&.cm-focused .cm-activeLine.cm-added.cm-hovered': {
+      backgroundColor: 'color-mix(in srgb, var(--accent) var(--tint-caret-line), color-mix(in srgb, var(--ok) calc(var(--tint-added) + var(--tint-line-hover)), transparent))',
+    },
     '.cm-removed .cm-word': { backgroundColor: 'color-mix(in srgb, var(--bad) var(--tint-line-pick), transparent)', borderRadius: 'var(--radius-xs)' },
     '.cm-added .cm-word': { backgroundColor: 'color-mix(in srgb, var(--ok) var(--tint-line-pick), transparent)', borderRadius: 'var(--radius-xs)' },
     '.cm-blank': {
@@ -257,7 +308,7 @@
 </script>
 
 <script lang="ts">
-  import { defaultKeymap, history, historyKeymap, undo as undoCommand } from '@codemirror/commands';
+  import { defaultKeymap, history, historyKeymap, isolateHistory, undo as undoCommand } from '@codemirror/commands';
   import { EditorState as State, EditorSelection } from '@codemirror/state';
   import { drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
   import { onMount } from 'svelte';
@@ -309,6 +360,8 @@
         keymap.of([...defaultKeymap, ...historyKeymap]),
         infoField,
         blanksField,
+        hoverField,
+        hovered,
         theme,
         // A stop of the order of Tab, as a field: WebKitGTK leaves an editable area out of it.
         EditorView.contentAttributes.of({ tabindex: '0' }),
@@ -334,6 +387,38 @@
   export function replace(next: string, event: string) {
     if (!view) return;
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next }, selection: EditorSelection.cursor(0), userEvent: event, scrollIntoView: true });
+  }
+
+  /** Lines `from` to `to` (excluded), from 0. */
+  export function slice(from: number, to: number): string[] {
+    if (!view) return [];
+    const doc = view.state.doc;
+    const lines = [];
+    for (let n = from + 1; n <= Math.min(to, doc.lines); n++) lines.push(doc.line(n).text);
+    return lines;
+  }
+
+  /** Makes `copies`, in the order of the text, in one step of its history, kept apart from the
+   *  typing before and after it: Ctrl + Z undoes them alone. `caret`: the caret goes to the end
+   *  of the last one (guidelines, 9.29). */
+  export function edit(copies: Copy[], caret: boolean) {
+    if (!view) return;
+    const done = changesOf(view.state.doc, copies);
+    if (!done.changes.length) return;
+    view.dispatch({
+      changes: done.changes,
+      selection: caret ? EditorSelection.cursor(done.caret) : undefined,
+      userEvent: 'input.copy',
+      annotations: isolateHistory.of('full'),
+      scrollIntoView: caret,
+    });
+  }
+
+  /** Tints lines `from` to `to` of the difference under the mouse; null: none. */
+  export function hover(span: [number, number] | null) {
+    const now = view?.state.field(hoverField);
+    if (!view || now === span || (now && span && now[0] === span[0] && now[1] === span[1])) return;
+    view.dispatch({ effects: hoverEffect.of(span) });
   }
 
   /** Undoes the last step of its history; false when there is none. */

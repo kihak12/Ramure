@@ -72,6 +72,27 @@ export function compareCommands(): Command[] {
   return [
     { id: 'compare-next', group: 'Texts', icon: 'down', title: 'Next difference', keywords: 'diff change F8', disabled: !count, hint: none, run: () => comparer.step(1) },
     { id: 'compare-prev', group: 'Texts', icon: 'up', title: 'Previous difference', keywords: 'diff change', disabled: !count, hint: none, run: () => comparer.step(-1) },
+    // A difference copied from one text to the other, or all of them (guidelines, 9.29).
+    ...(['right', 'left'] as const).map((to): Command => ({
+      id: `compare-copy-difference-${to}`,
+      group: 'Texts',
+      icon: 'keep',
+      title: `Copy difference to the ${to}`,
+      keywords: 'apply take merge accept current',
+      disabled: !!comparer.copyReason,
+      hint: comparer.copyReason || undefined,
+      run: () => void comparer.copyDifference(to, 'key'),
+    })),
+    ...(['right', 'left'] as const).map((to): Command => ({
+      id: `compare-copy-all-${to}`,
+      group: 'Texts',
+      icon: 'keep',
+      title: `Copy all differences to the ${to}`,
+      keywords: 'apply take merge accept every',
+      disabled: !count,
+      hint: none,
+      run: () => void comparer.copyAll(to),
+    })),
     {
       id: 'compare-format-both',
       group: 'Texts',

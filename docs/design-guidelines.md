@@ -218,8 +218,8 @@ Every theme must meet them, in light and in dark.
 | `--muted`, the text of a side set aside, on its tint at rest in the conflict editor (9.26) | 4.5:1 |
 | `--ink` on the lines of the current conflict in the common ancestor, 30% of `--muted` (9.26) | 7:1 |
 | The marks of the overview strip of the conflict editor, on `--panel` (9.26): `--warn`, `--ok`, and `--l0` and `--l1` as the other branch colors | 3:1 |
-| `--ink` on the tints of the text comparator, over `--bg` (9.29): a line removed or added, a word that changed in it, the line of the caret over such a line; its selection, at `--tint-line-pick` of `--accent`, alone, under the tint of such a line, and under the line of the caret too | 7:1 |
-| `--ink` on text selected under the tint of a word that changed in a line of the text comparator (9.29): a selection lasts a moment, over a word already marked twice | 6:1 |
+| `--ink` on the tints of the text comparator, over `--bg` (9.29): a line removed or added, a word that changed in it, the line of the caret over such a line, a line of the difference under the mouse and the line of the caret over it; its selection, at `--tint-line-pick` of `--accent`, alone, under the tint of such a line, and under the line of the caret too | 7:1 |
+| `--ink` on text selected under the tint of a word that changed in a line of the text comparator (9.29): a selection lasts a moment, over a word already marked twice; and on such a word in the difference under the mouse, which lasts a moment too | 6:1 |
 | Each terminal color (2.6) on `--term-bg`, except black in dark and white in light | 4.5:1 |
 
 A hover has to be seen, and the selection has to stand apart from its background and from the
@@ -254,6 +254,7 @@ closer to the hover: there, a hover at 7 was seen, discreet but visible.
 | The same from `--sel`, the selection of the active pane | 10 | 10 |
 | A line of a diff, added or removed, from `--panel` (9.14) | 14 | 18 |
 | A line of a diff from the same line hovered to be picked | 7 | 6 |
+| A line of the text comparator from the same line in the difference under the mouse (9.29) | 7 | 6 |
 | A hovered line of a diff from the same line picked | 5 | 5 |
 | The hatch of a side of a diff with no line, from `--panel` (9.14): seen, and far quieter than a line | 4 | 5 |
 | The hatch of a blank of the text comparator, from `--bg` (9.29) | 4 | 5 |
@@ -357,7 +358,7 @@ not change them: they hold for the four, which `npm run check` checks.
 | `--tint-letter` | The letter of a file state (9.6), the icon of a notification (9.11), the initials of an author in "Classic" (10.3) | 24% | 20% |
 | `--tint-added` | An added line of a diff (9.14), and of the text comparator, over `--bg` (9.29) | 22% | 20% |
 | `--tint-removed` | A removed line of a diff, and of the text comparator | 20% | 20% |
-| `--tint-line-hover` | What a line of a diff hovered to be picked adds to its tint | 10% | 7% |
+| `--tint-line-hover` | What a line of a diff hovered to be picked adds to its tint, and a difference of the comparator hovered to be copied (9.29) | 10% | 7% |
 | `--tint-line-pick` | What a picked line, and a change marked inside a line, add to its tint; the selection of the text comparator, `--accent` (9.29) | 18% | 13% |
 | `--tint-side` | In the conflict editor (9.26), a line of a conflict in a side, a line of the result kept from a side or merged by git from it, and the bar of a side | 10% | 10% |
 | `--tint-side-kept` | A line of a side whose side is kept | 24% | 24% |
@@ -451,7 +452,7 @@ Margins and gaps take their values from this scale: **2, 4, 6, 8, 10, 12, 16, 20
 | Inner margin of a card | 12 px |
 | Between an icon and its text | 6 px |
 | Between two buttons | 8 px |
-| Between the ghost buttons of a row's actions (9.6) | 2 px |
+| Between the ghost buttons of a row's actions (9.6), and the pair of the channel of the text comparator (9.29) | 2 px |
 | Between a label and its field | 6 px |
 | Between two fields of a form | 12 px |
 
@@ -576,8 +577,9 @@ The interface has four levels. Each is recognized by its background.
 - One notion, one icon, everywhere: the computer for "local", the cloud for "remote", the tag
   for a tag, the key for an SSH key, the arrow that enters a sheet for an import and the one that
   leaves it, the same sheet turned over, for an export, the sheet with lines for the log of a
-  session, the two chevrons toward the result for keeping a side of a conflict, and the cross for
-  closing and for setting such a side aside, the tunnel for
+  session, the two chevrons toward the result for keeping a side of a conflict, and toward the
+  other text for copying a difference to it (9.29), and the cross for closing and for setting
+  such a side aside, the tunnel for
   an SSH tunnel, the folder for a folder and for the Files module, the
   sheet with a folded corner for a file, the folder with a plus for a new folder, the sheet with
   a folded corner and a plus for a new file, both pluses of the same size, the pencil for
@@ -806,7 +808,8 @@ its own buttons.
   ("Cloning…") may shift what stands to its left. On a line aligned to the left, as in a strip,
   the button keeps the width of its longer label, so that what follows it does not move. A dialog is anchored at the top of the
   window for that reason (9.10). A form that opens in a dialog, as a new step, may push the last
-  line down as it opens.
+  line down as it opens. One exception: a button of the channel of the text comparator leaves
+  with the difference it copied (9.29).
 - **Toolbar.** No primary: every action has the same weight, icon above label (9.2), and the
   pressed state is its only emphasis.
 
@@ -3631,8 +3634,8 @@ XML files, two outputs of a command, read at a glance, fixed in place and copied
   8 px under the bar and from the other edges.
 - **The card**, from top to bottom: the toolbar, a `--line-soft` line under it; the bars of the
   two texts, 33 px high, as those of the columns of the conflict editor (9.26); the two texts,
-  half the width each, a `--line-soft` line between them; at the right of the right text, the
-  overview strip, 12 px wide.
+  half the width each, the channel of the copies between them, 58 px on `--panel` (below); at
+  the right of the right text, the overview strip, 12 px wide.
 - **Comparisons**, one per tab, eight at most, kept while Ramure runs, across the visits to the
   other modules. Each keeps its two texts with their histories, where they were scrolled, the
   caret, the current difference, its two options and its notes. The texts are never written to
@@ -3752,6 +3755,58 @@ XML files, two outputs of a command, read at a glance, fixed in place and copied
   the left, lines 12 to 15 on the right", in the words of the announcement. A click goes to the nearest one. It is not a stop of the tab
   order and is hidden from screen readers: F8 does the same (11). It is a target narrower than
   24 px, one of the exceptions of 11.
+- **Copying a difference** from one text to the other fixes it at once, from the mouse, the
+  keyboard or the palette.
+  - **The channel** between the two texts, 58 px on `--panel`, with no line, scrolls with their
+    rows. At the first row of the current difference, and of the one under the mouse, centered
+    on that row, it holds two small ghost buttons made of an icon alone, 24 × 24 px (9.1), 2 px
+    apart as the actions of a row (9.6): the two chevrons (7), toward the right on the left,
+    "Copy to the right", and toward the left on the right, "Copy to the left". Where the side a
+    copy comes from has no line, the copy removes the lines of the other side: its button takes
+    the trash, "Remove from the right". Their accessible names say the difference, "Copy
+    difference 3 to the right", "Remove difference 3 from the left" (7); on the current
+    difference, their tooltips name their shortcut, "Copy to the right (Alt + →)". A difference
+    taller than the area keeps them in view while its rows are. They are not stops of the tab
+    order: Alt + → and Alt + ← do the same from the keyboard (11). They belong to the comparison
+    of the texts as they are: while a text is typed into, the channel is empty until the next
+    answer. They go with their difference: after a click, the one pressed leaves with the
+    difference it copied, the one exception to a button that does not move (9.1).
+  - **The difference under the mouse**, in a text or in the channel, adds `--tint-line-hover`
+    to the tints of its lines on both sides, as a line of a diff hovered to be picked (9.14), so
+    that what its buttons act on can be seen; the hatch of a side with no line stays as it is.
+  - **A copy** puts the lines of the difference, as written on the side it comes from, in place
+    of those of the other side; a line shown as equal, under "Ignore whitespace" or "Ignore
+    case", is never touched. It is one step of the history of the text it changes: Ctrl + Z
+    undoes it, in that text, or from anywhere in the module while it is the last change to
+    either text, the texts staying where they are scrolled, and the difference it gives back
+    becomes the current one, in the middle of the texts; the other text keeps its own history.
+    A copy asked while the texts are being compared waits for the answer: it never acts on a
+    difference of before. It needs no notification: the change shows in place.
+  - **After a copy**, the difference that takes its place becomes the current one: the next one,
+    or the previous one after the last. Copied from the keyboard, it comes to the middle of the
+    texts and is announced as F8 announces it; with none left, the sentence of the toolbar is,
+    "The texts are identical.", or "… when whitespace is ignored.". A click on a button gives
+    the keyboard to the text it changed, the caret at the end of the lines copied, or where the
+    lines removed were, as a click in a text would (11); Ctrl + Z there undoes it.
+  - **Alt + → and Alt + ←** copy the current difference to the right and to the left, from
+    anywhere in the module, a text included: the arrow says where the lines go, whichever text
+    has the keyboard. In a text, they take the place of the moves of the caret by a unit of
+    syntax, which a text pasted to be compared does not need; Ctrl + ← and Ctrl + → still move
+    it by a word. Each can be given another shortcut in the settings (9.18), "Copy difference
+    to the right" and "Copy difference to the left".
+  - **Copying all**, "Copy all differences to the right" or "… to the left" in the palette,
+    with no shortcut by default, copies every difference in one step of the history. Its
+    notification, "Copied 7 differences to the right", offers "Undo" for 9 s (9.11), which
+    undoes it while the text is still as copied; once the text has changed since, it compares
+    the texts again and changes nothing, as the "Undo" of "Format both" or of "Clear": Ctrl + Z
+    in the text goes back step by step.
+  - **Copy, the word.** "Copy to the right" puts lines in the other text; the clipboard keeps
+    "Copy" alone, in the bar of a text, and "Copy left text" in the palette. The palette and the
+    accessible names say "difference", "Copy difference to the right", which keeps them apart,
+    and so do their icons, the chevrons and the sheets.
+  - **Nothing to copy**: with no difference, the four commands are disabled, "no difference";
+    with differences but none current, the two of the current one, "no current difference".
+    Texts that are not compared, too large or whose comparison failed, have no buttons.
 - **Paste** replaces the whole text with the clipboard, Ctrl + Z bringing the old one back.
   **Copy** copies the whole text: "Left text copied"; refused by the clipboard, "Could not copy the
   left text", "The clipboard refused it. Select the text and copy it with Ctrl + C." **Clear**
@@ -3834,13 +3889,17 @@ XML files, two outputs of a command, read at a glance, fixed in place and copied
   and Shift + F8 work from anywhere in the module, a text included, and so do Ctrl + T, Ctrl + W,
   Ctrl + Tab and Ctrl + Shift + Tab, the shortcuts of the comparisons, named in the settings
   (9.18) "New comparison", "Close comparison", "Next comparison" and "Previous comparison", so
-  that they are not taken for those of the repositories. The palette has, in this module, "New
+  that they are not taken for those of the repositories, and Alt + → and Alt + ←, which copy the
+  current difference. The palette has, in this module, "New
   comparison", "Close comparison", "Next comparison", "Previous comparison", "Rename comparison",
-  "Reopen closed comparison", "Next difference", "Previous difference", "Format both sides", "Format left text", "Format
+  "Reopen closed comparison", "Next difference", "Previous difference", "Copy difference to the
+  right", "Copy difference to the left", "Copy all differences to the right", "Copy all
+  differences to the left", "Format both sides", "Format left text", "Format
   right text", "Paste in left text", "Paste in right text", "Copy left text", "Copy right text",
   "Clear left text", "Clear right text", "Swap sides", "Ignore whitespace" or "Stop ignoring
   whitespace", and "Ignore case" or "Stop ignoring case", disabled with their reason in a
-  fragment ("no difference", "nothing to clear", "not JSON, SQL or XML", "one comparison"). The texts are named "Left text" and
+  fragment ("no difference", "no current difference", "nothing to clear", "not JSON, SQL or
+  XML", "one comparison"). The texts are named "Left text" and
   "Right text" for a screen reader.
 - **Large texts.** The comparison runs apart from the interface, so that the window never waits
   for it: the texts stay editable, and an answer that comes after a newer question is dropped.

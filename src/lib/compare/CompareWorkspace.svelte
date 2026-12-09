@@ -4,7 +4,7 @@
   import { fade } from 'svelte/transition';
   import { focusBack, focusLost } from '../ui/focus';
   import Icon from '../ui/Icon.svelte';
-  import { display, keys } from '../ui/keys.svelte';
+  import { comboOf, display, keys } from '../ui/keys.svelte';
   import { motion } from '../ui/motion';
   import ComparePane, { ROW, type Side } from './ComparePane.svelte';
   import { comparisons, FAILED, fmt, FULL, ignoredWords, LANGUAGE, panes, placeOf, TOO_LARGE, type CompareTab } from './compare.svelte';
@@ -220,6 +220,79 @@
     else box.scrollTop = (y / rect.height) * box.scrollHeight - box.clientHeight / 2;
   }
 
+  // --- The channel of the copies, between the two texts (guidelines, 9.29) -------------------
+
+  /** How far the texts are scrolled down: the buttons of the channel follow their rows. */
+  let scrollTop = $state(0);
+  /** Where the mouse is, over the texts or the channel; null when it is elsewhere. */
+  let pointerY: number | null = null;
+
+  /** The difference that holds row `row` of the texts lined up; -1 for none. */
+  function differenceAt(row: number) {
+    const marks = overview.marks;
+    let lo = 0;
+    let hi = marks.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (row < marks[mid].top) hi = mid - 1;
+      else if (row >= marks[mid].top + marks[mid].rows) lo = mid + 1;
+      else return mid;
+    }
+    return -1;
+  }
+
+  /** The difference under the mouse, as the texts are scrolled now; -1 for none. */
+  function underPointer() {
+    const box = right?.scroller();
+    if (pointerY === null || !box || !comparison || active.edited) return -1;
+    const y = pointerY - box.getBoundingClientRect().top;
+    if (y < 0 || y >= box.clientHeight) return -1;
+    return differenceAt(Math.floor((y + box.scrollTop - PAD) / ROW));
+  }
+
+  /** The mouse over the texts or the channel: the difference under it shows its buttons, its
+   *  lines tinted. Over a button, its own: a button is taller than a row (9.29). */
+  function onPointer(e: MouseEvent) {
+    pointerY = e.clientY;
+    const button = e.target instanceof Element ? e.target.closest('[data-difference]') : null;
+    active.hover(button ? Number(button.getAttribute('data-difference')) : underPointer());
+  }
+
+  function offPointer() {
+    pointerY = null;
+    active.hover(-1);
+  }
+
+  /** The buttons shown: those of the current difference and of the one under the mouse, at the
+   *  first row of each, kept in view while the rows of a tall one are. */
+  const pairs = $derived.by(() => {
+    if (!comparison || active.edited) return [];
+    const shown = [...new Set([at, active.hovered])].filter((i) => i >= 0 && i < overview.marks.length);
+    return shown.flatMap((i) => {
+      const m = overview.marks[i];
+      const start = PAD + m.top * ROW - scrollTop;
+      const end = start + m.rows * ROW;
+      if (end <= 0 || start >= viewHeight) return [];
+      // A button of 24 px on a row of 18: 3 px above it, 2 px from the top of the area at least.
+      return [{ i, d: comparison.differences[i], y: Math.min(Math.max(start - 3, 2), end - 21) }];
+    });
+  });
+
+  /** The tooltip of a button: what it does, with its shortcut on the current difference. */
+  const copyTip = (i: number, to: Side, removes: boolean) => {
+    const text = removes ? `Remove from the ${to}` : `Copy to the ${to}`;
+    return i === at ? withKey(text, `compare-copy-difference-${to}`) : text;
+  };
+
+  /** Ctrl + Z, from anywhere in the module but a field, undoes a copy while it is the last change
+   *  to either text (9.29); otherwise it is left to what has the keyboard. */
+  function onKeyCapture(e: KeyboardEvent) {
+    if (comboOf(e) !== 'Ctrl+Z' || (e.target instanceof Element && e.target.closest('input, textarea'))) return;
+    if (!active.undoCopy()) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
   // A scroll of one text moves the other, up and down and sideways. The other's scroll that this
   // sets is not followed in turn: the text that leads keeps the lead until the next frame.
   $effect(() => {
@@ -239,6 +312,9 @@
           if (other.scrollTop !== pane.scrollTop) other.scrollTop = pane.scrollTop;
           if (other.scrollLeft !== pane.scrollLeft) other.scrollLeft = pane.scrollLeft;
         }
+        // The channel follows, and the difference under a mouse that stays still changes.
+        scrollTop = pane.scrollTop;
+        if (pointerY !== null) active.hover(underPointer());
       };
       pane.addEventListener('scroll', onScroll, { passive: true });
       return () => pane.removeEventListener('scroll', onScroll);
@@ -247,6 +323,7 @@
     const measure = () => {
       bar = box.offsetHeight - box.clientHeight;
       viewHeight = box.clientHeight;
+      scrollTop = box.scrollTop;
     };
     const observer = new ResizeObserver(measure);
     observer.observe(box);
@@ -276,7 +353,7 @@
 <!-- F8 is heard from anywhere in the module, the tabs and the texts included; a middle click
      pastes only into a text. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="workspace" onkeydown={onKey} onmouseup={noPaste}>
+<div class="workspace" onkeydown={onKey} onkeydowncapture={onKeyCapture} onmouseup={noPaste}>
   <!-- The comparisons, one per tab (guidelines, 9.7 and 9.29). -->
   <div class="tabs" role="tablist" aria-label="Comparisons" bind:this={tabsEl}>
     {#each comparisons.tabs as t (t.id)}
@@ -389,7 +466,8 @@
       <!-- The two texts, their rows level: one grid, so that a bar or a note of one side gives its
            height to the other; each side in the order of Tab, its bar, then its text (guidelines,
            9.29). -->
-      <div class="texts" class:noted={!!(active.errors.left || active.errors.right)}>
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="texts" class:noted={!!(active.errors.left || active.errors.right)} onmousemove={onPointer} onmouseleave={offPointer}>
         {#each ['left', 'right'] as const as side (side)}
           {@const text = active.texts[side]}
           {@const reason = active.formatReason(side)}
@@ -441,6 +519,42 @@
             </div>
           {/if}
         {/each}
+        <!-- The channel of the copies, between the two texts, under the line of the bars (9.29). -->
+        <div class="gap bar-row" aria-hidden="true"></div>
+        {#if active.errors.left || active.errors.right}<div class="gap note-row" aria-hidden="true"></div>{/if}
+        <div class="channel">
+          <div class="lane" style:bottom="{bar}px">
+            {#each pairs as p (p.i)}
+              {@const n = fmt(p.i + 1)}
+              {@const removesRight = p.d.toA === p.d.fromA}
+              {@const removesLeft = p.d.toB === p.d.fromB}
+              <div class="pair" style:top="{p.y}px">
+                <!-- Not stops of the tab order: Alt + → and Alt + ← do the same (9.29, 11). -->
+                <button
+                  class="btn ghost small icon"
+                  type="button"
+                  tabindex="-1"
+                  data-difference={p.i}
+                  aria-label={removesRight ? `Remove difference ${n} from the right` : `Copy difference ${n} to the right`}
+                  title={copyTip(p.i, 'right', removesRight)}
+                  onmousedown={(e) => e.preventDefault()}
+                  onclick={() => void active.copyDifference('right', 'mouse', p.i)}><Icon name={removesRight ? 'trash' : 'keep'} size={16} /></button
+                >
+                <button
+                  class="btn ghost small icon"
+                  class:turned={!removesLeft}
+                  type="button"
+                  tabindex="-1"
+                  data-difference={p.i}
+                  aria-label={removesLeft ? `Remove difference ${n} from the left` : `Copy difference ${n} to the left`}
+                  title={copyTip(p.i, 'left', removesLeft)}
+                  onmousedown={(e) => e.preventDefault()}
+                  onclick={() => void active.copyDifference('left', 'mouse', p.i)}><Icon name={removesLeft ? 'trash' : 'keep'} size={16} /></button
+                >
+              </div>
+            {/each}
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -679,11 +793,12 @@
     gap: 8px;
     margin-left: auto;
   }
-  /* Two texts of the same width: their bars, their notes, their bodies share the rows. */
+  /* Two texts of the same width, the channel of the copies between them: their bars, their notes,
+     their bodies share the rows. */
   .texts {
     flex: 1 1 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 58px minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     min-height: 0;
   }
@@ -695,8 +810,51 @@
     grid-column: 1;
   }
   .texts > .right {
+    grid-column: 3;
+  }
+  /* The channel, on --panel with no line: the two texts on --bg are set apart by it (9.29). */
+  .gap,
+  .channel {
     grid-column: 2;
-    border-left: 1px solid var(--line-soft);
+  }
+  .gap {
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .gap.bar-row {
+    grid-row: 1;
+  }
+  .gap.note-row {
+    grid-row: 2;
+  }
+  .channel {
+    grid-row: -2 / -1;
+    position: relative;
+    min-height: 0;
+  }
+  /* As high as the area of the texts, the sideways bar left out: a button never sits over it. */
+  .lane {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    overflow: hidden;
+  }
+  .pair {
+    position: absolute;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    gap: 2px;
+  }
+  /* Two small ghost buttons made of an icon alone, 24 × 24 px (9.1): the two chevrons toward the
+     other text, or the trash. */
+  .btn.icon {
+    width: 24px;
+    padding: 0;
+  }
+  .btn.turned :global(svg) {
+    transform: scaleX(-1);
   }
   .note {
     grid-row: 2;
