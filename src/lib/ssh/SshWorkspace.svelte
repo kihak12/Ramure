@@ -196,7 +196,7 @@
                 type="button"
                 data-id={host.id}
                 tabindex={host.id === current ? 0 : -1}
-                title="{host.alias} — double-click to open a terminal, right-click for actions"
+                title="{host.alias ? `${host.alias} (${address(host)})` : address(host)} — double-click to open a terminal, right-click for actions"
                 ondblclick={() => !host.proxyJump && ssh.open(host)}
                 onfocus={() => (currentId = host.id)}
                 onkeydown={(e) => hostKey(e, host)}
