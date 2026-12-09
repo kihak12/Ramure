@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { focusBack } from '../ui/focus';
+  import { closeDialog, focusBack } from '../ui/focus';
   import { veil } from '../ui/veil';
   import { flip } from 'svelte/animate';
   import Icon from '../ui/Icon.svelte';
@@ -52,7 +52,7 @@
       // The rows appear after the opening: the focus then goes to the first list (guidelines, 9.10).
       void tick().then(() => element?.querySelector<HTMLElement>('select')?.focus());
     } else if (!plan && element.open) {
-      element.close();
+      closeDialog(element);
     }
   });
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { veil } from './veil';
+  import { closeDialog } from './focus';
   import Icon from './Icon.svelte';
   import { palette, type Command } from './palette.svelte';
   import { rank } from './rank';
@@ -24,7 +25,7 @@
       active = 0;
       element.showModal();
     } else if (!commands && element.open) {
-      element.close();
+      closeDialog(element);
     }
   });
 
@@ -49,7 +50,7 @@
     if (!command || command.disabled) return;
     // Closed first, the keyboard back where it was: a command that gives it to a field or a text
     // then keeps it there, where a modal palette still open would refuse it (9.12).
-    element?.close();
+    if (element) closeDialog(element);
     palette.hide();
     command.run();
   }

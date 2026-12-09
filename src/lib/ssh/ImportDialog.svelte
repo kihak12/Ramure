@@ -2,7 +2,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { tick } from 'svelte';
   import Icon from '../ui/Icon.svelte';
-  import { focusWithRing } from '../ui/focus';
+  import { closeDialog, focusWithRing } from '../ui/focus';
   import { veil } from '../ui/veil';
   import { toasts } from '../ui/toasts.svelte';
   import { ssh, type ImportSource } from './ssh.svelte';
@@ -46,7 +46,7 @@
       void load();
       element.showModal();
     } else if (ssh.importing === null && element.open) {
-      element.close();
+      closeDialog(element);
     }
   });
 

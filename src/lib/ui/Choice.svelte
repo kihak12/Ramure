@@ -1,6 +1,7 @@
 <script lang="ts" generics="T extends string | number">
   import type { Snippet } from 'svelte';
   import Icon, { type IconName } from './Icon.svelte';
+  import { byKeyboard } from './focus';
 
   /**
    * A choice: a few options, all in view, one of which is always selected (guidelines, section 9.19).
@@ -40,11 +41,10 @@
   } = $props();
 
   // The focus ring only shows from the keyboard. It is tracked here: `:focus-visible` does not
-  // respond, in every engine, on a radio button reached with the arrows. A focus that arrives just
-  // after a mouse press comes from the mouse; any other comes from the keyboard.
-  const POINTER_WINDOW = 500; // ms between the mouse press and the focus it gives
+  // respond, in every engine, on a radio button reached with the arrows. A focus that arrives
+  // after a key shows it; one that arrives after the mouse, a click on an option or the focus
+  // given back by a dialog closed with the mouse, does not (guidelines, 11).
   let keyboard = $state(false);
-  let pointerAt = -Infinity;
 </script>
 
 <!-- The group does not take the focus itself: its radio buttons take it. -->
@@ -59,11 +59,8 @@
   aria-label={labelledby ? undefined : label}
   aria-describedby={describedby}
   style:--count={options.length}
-  onpointerdown={() => {
-    pointerAt = performance.now();
-    keyboard = false;
-  }}
-  onfocusin={() => (keyboard = performance.now() - pointerAt > POINTER_WINDOW)}
+  onpointerdown={() => (keyboard = false)}
+  onfocusin={() => (keyboard = byKeyboard())}
   onkeydown={() => (keyboard = true)}
 >
   {#each options as option (option.value)}

@@ -3,7 +3,7 @@
   import { save } from '@tauri-apps/plugin-dialog';
   import { tick } from 'svelte';
   import Icon from '../ui/Icon.svelte';
-  import { focusWithRing } from '../ui/focus';
+  import { closeDialog, focusWithRing } from '../ui/focus';
   import { veil } from '../ui/veil';
   import { toasts } from '../ui/toasts.svelte';
   import { ssh } from './ssh.svelte';
@@ -47,7 +47,7 @@
       void start();
       element.showModal();
     } else if (ssh.exportingFile === null && element.open) {
-      element.close();
+      closeDialog(element);
     }
   });
 

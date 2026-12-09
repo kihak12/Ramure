@@ -1345,6 +1345,9 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
 - Tab and Shift + Tab go round the controls of the dialog, from the last to the first and back,
   each with its ring: the focus never leaves it, nor stops on what cannot be seen. This holds for
   every modal dialog, the command palette included, where Tab stays in its field.
+- Closed, the dialog gives the keyboard back to what had it before: with its ring after Escape or
+  a key, without it after the mouse, a click on "Cancel" or on the veil, even when "Cancel" had
+  the keyboard (11). This holds for every modal dialog, the command palette included.
 - **An action done in the dialog.** A rename, a new folder or a deletion runs when its button is
   pressed, before the dialog closes, so that what went wrong is said where the user looks
   (9.11). The button says it in "-ing" ("Renaming…", "Deleting…") and cannot be pressed again; it
@@ -4034,7 +4037,8 @@ eye; during a scroll, the lanes that do not fit yet are cut as above.
   removed without another marker replacing it. A focus given by the application, to the main
   button of a panel or back to the button of a menu, shows the same ring as one reached with
   Tab, until the next click. A focus given back after a gesture of the mouse, a click on "Close"
-  for instance, comes without the ring, as the browser does for a click.
+  for instance, comes without the ring, as the browser does for a click. A field shows its
+  focus however it gets it, as after a click on it (9.3): the caret goes there.
 - **Keyboard.** Every action is possible without a mouse. The tab order follows the visual
   order, and goes round, as in a dialog (9.10): Tab from the last control of a window goes to the
   first (in the main window, the first button of the rail), and Shift + Tab from the first to

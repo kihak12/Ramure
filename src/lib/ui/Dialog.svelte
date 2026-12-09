@@ -3,6 +3,7 @@
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
   import { veil } from './veil';
+  import { closeDialog } from './focus';
   import { dialogs, type Answers, type Field } from './dialogs.svelte';
   import { open as pick } from '@tauri-apps/plugin-dialog';
 
@@ -49,7 +50,7 @@
       const range = open.spec.select;
       if (range) queueMicrotask(() => firstField?.setSelectionRange(range[0], range[1]));
     } else if (!open && element.open) {
-      element.close();
+      closeDialog(element);
     }
   });
 

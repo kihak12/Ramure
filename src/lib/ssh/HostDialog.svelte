@@ -6,7 +6,7 @@
   import Icon from '../ui/Icon.svelte';
   import Select from '../ui/Select.svelte';
   import { ssh } from './ssh.svelte';
-  import { focusWithRing } from '../ui/focus';
+  import { closeDialog, focusWithRing } from '../ui/focus';
   import { announcer } from '../ui/announce.svelte';
   import { veil } from '../ui/veil';
   import { explain } from './reasons';
@@ -57,7 +57,7 @@
       // The focus then goes to the first field, "Name" (guidelines, 9.10).
       void tick().then(() => element?.querySelector<HTMLInputElement>('input[autofocus]')?.focus());
     } else if (!editing && element.open) {
-      element.close();
+      closeDialog(element);
     }
   });
 
