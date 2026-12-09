@@ -1,6 +1,12 @@
 node_modules/
 dist/
 *.log
+# A screenshot or an image of a test belongs outside the repository: none lies at its root.
+/*.png
+/*.jpg
+/*.jpeg
+/*.gif
+/*.webp
 .DS_Store
 Thumbs.db
 
