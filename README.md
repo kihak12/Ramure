@@ -232,6 +232,9 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
   in, and keeps its texts, its attribute values and its comments as written. Two texts laid out
   alike then show only what differs. A text that
   cannot be read says where.
+- **Copy a difference** to the other side with the buttons between the texts, or Alt + → and
+  Alt + ← for the current one; "Copy all differences" in the palette copies them all at once.
+  Ctrl + Z undoes a copy, and a line alike under the ignore options is never touched.
 - **Paste**, **Copy**, **Clear** each text, and **Swap sides**. The texts stay in memory while
   Ramure runs, and are never written to disk.
 - **Large texts**, up to 20 MB in all, are compared apart from the interface: the window never

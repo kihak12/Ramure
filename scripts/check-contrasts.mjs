@@ -271,6 +271,15 @@ function check(name, t, dark) {
     need(`--ink on a ${state} line of the comparator`, contrast(t['--ink'], line), 7);
     need(`--ink on a ${state} word of the comparator`, contrast(t['--ink'], word), 7);
     need(`--ink on the line of the caret over a ${state} line of the comparator`, contrast(t['--ink'], mix(t['--accent'], s['--tint-caret-line'], line)), 7);
+    // The difference under the mouse, to be copied: its tint stronger by --tint-line-hover, its
+    // words and the line of the caret over it, and as far from the line at rest as in a diff.
+    const hovered = mix(t[state], strength + s['--tint-line-hover'], t['--bg']);
+    need(`--ink on a hovered ${state} line of the comparator`, contrast(t['--ink'], hovered), 7);
+    // A hover lasts a moment, over a word already marked twice, as a selection does.
+    need(`--ink on a ${state} word of a hovered line of the comparator`, contrast(t['--ink'], mix(t[state], s['--tint-line-pick'], hovered)), 6);
+    need(`--ink on the line of the caret over a hovered ${state} line of the comparator`, contrast(t['--ink'], mix(t['--accent'], s['--tint-caret-line'], hovered)), 7);
+    const hoverAt = distance(hovered, line);
+    if (hoverAt < (dark ? 6 : 7)) findings.push(`${name}: distance between a hovered ${state} line of the comparator and that line at rest at ${hoverAt.toFixed(1)}, needs ${dark ? 6 : 7}`);
     const onLine = mix(t[state], strength, selected);
     const onWord = mix(t[state], s['--tint-line-pick'], onLine);
     need(`--ink on text selected over a ${state} line of the comparator`, contrast(t['--ink'], onLine), 7);
