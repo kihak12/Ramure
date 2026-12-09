@@ -1,14 +1,21 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import Icon, { type IconName } from '../ui/Icon.svelte';
   import { focusBack } from '../ui/focus';
   import Logo from '../ui/Logo.svelte';
+  import { appIcon, readAppIcon } from '../settings/appIconState.svelte';
   import type { Repo } from './repo.svelte';
   import { workspace } from './workspace.svelte';
 
   let { repo }: { repo: Repo } = $props();
 
   const recents = $derived(workspace.recents);
+  // The icon chosen in the settings takes the place of the Ramure icon, as it is (13.7). Until the
+  // core has said which is in use, the place stays empty: neither shows only to give way.
+  const own = $derived(appIcon.inUse?.mark ?? null);
+  onMount(() => {
+    if (!appIcon.read) void readAppIcon();
+  });
   const relative = new Intl.RelativeTimeFormat('en-US', { numeric: 'auto' });
 
   function ago(at: number) {
@@ -42,7 +49,13 @@
 <div class="start" bind:this={startEl}>
   <div class="inner">
     <header>
-      <span class="mark"><Logo size={42} /></span>
+      <span class="mark" class:tile={appIcon.read && !own}>
+        {#if own}
+          <img src={own} alt="" width="62" height="62" />
+        {:else if appIcon.read}
+          <Logo size={42} />
+        {/if}
+      </span>
       <div>
         <h1>Ramure</h1>
         <p>Open a repository to see its graph.</p>
@@ -111,15 +124,24 @@
     align-items: center;
     gap: 16px;
   }
-  /* The icon of the application: the symbol in white on its blue tile. */
+  /* The icon of the application: the symbol in white on its blue tile, or the image chosen in the
+     settings, as it is, with no tile (13.7). */
   .mark {
     display: grid;
+    flex: none;
     place-items: center;
     width: 62px;
     height: 62px;
+  }
+  .mark.tile {
     border-radius: var(--radius-card);
     color: var(--on-brand);
     background: var(--brand);
+  }
+  .mark img {
+    display: block;
+    width: 100%;
+    height: 100%;
   }
   h1 {
     margin: 0;

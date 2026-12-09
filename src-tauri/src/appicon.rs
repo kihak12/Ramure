@@ -17,6 +17,8 @@ pub const SIZES: [u32; 7] = [16, 32, 48, 64, 128, 256, 512];
 const WINDOW_SIZE: u32 = 256;
 /// The size of the preview of the settings, drawn twice as fine as it shows.
 const PREVIEW_SIZE: u32 = 64;
+/// The size of the icon of the start page, 62 px, drawn twice as fine as it shows.
+const MARK_SIZE: u32 = 128;
 /// An image file larger than this is refused (9.18).
 const MAX_FILE: u64 = 20 * 1024 * 1024;
 /// The folder of the icon in use, in the config folder, and the one that "Reset all" keeps for
@@ -39,11 +41,18 @@ pub struct Drawn {
     png: String,
 }
 
-/// The icon in use, for the settings: the name of the image and its preview.
+/// The icon in use, for the interface: the name of the image, its preview in the settings, and
+/// the icon of the start page, as PNG data URLs.
 #[derive(Serialize)]
 pub struct InUse {
     name: String,
     preview: String,
+    mark: String,
+}
+
+/// A PNG as a URL that an `<img>` reads.
+fn data_url(png: &[u8]) -> String {
+    format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png))
 }
 
 /// What an icon applied could not reach: on Linux, the launcher, and why.
@@ -136,10 +145,8 @@ pub fn app_icon_get<R: Runtime>(app: AppHandle<R>) -> Option<InUse> {
     let dir = folder(&app, FOLDER).ok()?;
     let name = std::fs::read_to_string(dir.join(NAME_FILE)).ok()?;
     let preview = std::fs::read(png_file(&dir, PREVIEW_SIZE)).ok()?;
-    Some(InUse {
-        name: name.trim().to_string(),
-        preview: format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(preview)),
-    })
+    let mark = std::fs::read(png_file(&dir, MARK_SIZE)).ok()?;
+    Some(InUse { name: name.trim().to_string(), preview: data_url(&preview), mark: data_url(&mark) })
 }
 
 /// Makes the image `name`, drawn at every size, the icon of the application: kept, given to the
@@ -346,6 +353,13 @@ mod tests {
             writer.write_image_data(&data).unwrap();
         }
         out
+    }
+
+    #[test]
+    fn the_interface_reads_sizes_that_are_kept() {
+        for size in [WINDOW_SIZE, PREVIEW_SIZE, MARK_SIZE] {
+            assert!(SIZES.contains(&size), "{size} px is not drawn");
+        }
     }
 
     #[test]

@@ -22,10 +22,12 @@ export const EXTENSIONS = Object.keys(TYPES);
 
 export const UNREADABLE = 'This file could not be read as an image. Choose a PNG, JPEG, SVG or WebP file.';
 
-/** The icon in use: the name of the image and its preview; `null` for the Ramure icon. */
+/** The icon in use: the name of the image, its preview and the icon of the start page, as PNG data
+ *  URLs; `null` for the Ramure icon. */
 export interface InUse {
   name: string;
   preview: string;
+  mark: string;
 }
 
 /**

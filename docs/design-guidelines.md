@@ -4383,9 +4383,11 @@ hold for Ramure's icon, not for theirs.
   of the taskbar, while Ramure runs; on Ubuntu, that of the dock and of the app grid too, which
   may take a moment to follow. The shortcuts that the Windows installer created keep the Ramure
   icon: they belong to the installer.
-- **Inside the window, the logo stays:** the start page and every place of `Logo.svelte`. The
-  one place that shows the icon itself is the preview of "App icon": the Ramure icon there is
-  `docs/logo/ramure-icon-small.svg`, its tile included, as the taskbar shows it.
+- **Inside the window, on the start page**, the image takes the place of the Ramure icon, at
+  its size, 62 px, and as it is: without its blue tile, nor any other. It follows the setting at
+  once. The other place that shows the icon itself is the preview of "App icon": the Ramure icon
+  there is `docs/logo/ramure-icon-small.svg`, its tile included, as the taskbar shows it.
+  Elsewhere in the window, the logo stays: every place of `Logo.svelte`.
 - **Going back** to the Ramure icon removes every copy of the image that Ramure wrote, and
   nothing else; the folders made for them go too, when nothing else is left in them. "Reset all"
   keeps the image aside, in the config folder, for its "Undo": that copy goes when another image
