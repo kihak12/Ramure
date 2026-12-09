@@ -3,6 +3,7 @@
   // (guidelines, 9.24).
   import { onDestroy, tick } from 'svelte';
   import Icon from '../ui/Icon.svelte';
+  import FileIcon from '../ui/FileIcon.svelte';
   import { menu, type MenuItem } from '../ui/menu.svelte';
   import { focusBack, focusWithRing } from '../ui/focus';
   import { ssh, STATUS } from '../ssh/ssh.svelte';
@@ -953,7 +954,7 @@
             >
               <!-- Downloaded to be opened: the waiting ring in place of its icon (guidelines, 8 and 9.24). -->
               <span class="kind" class:dir={entry.dir} aria-hidden="true">
-                {#if files.opening.includes(`${pane.key}:${joinPath(pane.path, entry.name)}`)}<span class="spinner"></span>{:else}<Icon name={entry.dir ? 'folder' : 'file'} size={16} />{/if}
+                {#if files.opening.includes(`${pane.key}:${joinPath(pane.path, entry.name)}`)}<span class="spinner"></span>{:else}{#if entry.dir}<Icon name="folder" size={16} />{:else}<FileIcon name={entry.name} />{/if}{/if}
               </span>
               <span class="fname">
                 <span class="label-text">{entry.name}</span>

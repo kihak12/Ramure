@@ -75,7 +75,8 @@ What the interface favors:
    or for a marker that the user chose: the color of an SSH host. The accent also marks what
    opens in place: a folder of the Files module (2.3). The icon of an IDE is its own, in its own
    colors: it names the program (7). So is the image that the user chose as the icon of the
-   application, in its preview (13.7). Nothing else.
+   application, in its preview (13.7). A branch color also names the family of a file, in its
+   icon (7). Nothing else.
 3. **Surfaces rather than lines.** Areas are separated by their background and by space. Lines
    are only used inside a card or a dialog.
 4. **One shape, one role.** A slightly rounded rectangle can be clicked. A pill or a circle
@@ -128,7 +129,7 @@ component that hard-codes one.
 | `--sel-graph` | Background of the selected row of the graph, whose rows carry the colors of the branches (9.6): neutral in light, where `--sel` would be taken for the band of the lane of its hue. | `--ink` at 20% over `--panel` | `--sel` |
 | `--accent` | Main action, focus, active element, link. | `#126bed` | `#64a5ff` |
 | `--accent-soft` | Accent-tinted background: hovered menu item, active module in the rail, pressed "Terminal" action of the toolbar, row of a shortcut being recorded, the strip of uncommitted changes (9.22), the box of an update (9.23), a folder row that receives a drop and the foot that says where it goes (9.24). | `#d8e7fe` | `#12325e` |
-| `--on-accent` | Text placed on the accent or on a branch color. | `#ffffff` | `#08131f` |
+| `--on-accent` | Text placed on the accent or on a branch color, and the picture of a "Solid" icon of a file, on a branch color or on `--muted` (7). | `#ffffff` | `#08131f` |
 | `--ok` / `--ok-soft` | Success, added line. | `#037c40` / `#cdf0d9` | `#42c887` / `#043d22` |
 | `--warn` / `--warn-soft` | Warning, pending operation. | `#905601` / `#fde5b5` | `#f9a52c` / `#442e06` |
 | `--bad` / `--bad-soft` | Error, destructive action, removed line. | `#bc0400` / `#ffd6cf` | `#fe6c62` / `#4e1513` |
@@ -137,7 +138,7 @@ component that hard-codes one.
 
 ### 2.2 Branch colors
 
-Eight colors, reserved for the graph. A branch takes the color of its column: column 0 for
+Eight colors, for the graph first. A branch takes the color of its column: column 0 for
 `--l0`, column 1 for `--l1`, and so on, starting again at `--l0` after `--l7`.
 
 | Token | Light | Dark |
@@ -153,8 +154,10 @@ Eight colors, reserved for the graph. A branch takes the color of its column: co
 
 - `--l0` is the accent color: the first column and the accent echo each other.
 - Outside the graph, these colors are only used for a marker chosen by the user, such as the
-  color of an SSH host, for the preview of the graph in the settings (9.19), and for the two sides
-  of the conflict editor, `--l0` and `--l1` (9.26).
+  color of an SSH host, for the preview of the graph in the settings (9.19), for the two sides
+  of the conflict editor, `--l0` and `--l1` (9.26), and for the icon of a file, whose color names
+  its family (7): `--l1` to `--l6`, not `--l0`, the accent's, which marks a folder there (2.3),
+  nor `--l7`, too near `--l1` or `--l4` in two themes at 16 px.
 
 ### 2.3 Rules of use
 
@@ -204,12 +207,14 @@ Every theme must meet them, in light and in dark.
 | `--muted` on `--bad-soft` (the way of a failed transfer, 9.24) | 4.5:1 |
 | `--ink` on `--accent-soft`, `--ok-soft`, `--warn-soft`, `--bad-soft` | 7:1 |
 | `--muted` on `--panel`, `--side`, `--sel`, `--raised`, `--hover`, `--hover-side`, `--warn-soft` | 4.5:1 |
-| `--on-accent` on `--accent`, `--bad` and each branch color, at rest and on hover | 4.5:1 |
+| `--on-accent` on `--accent`, `--bad` and each branch color, at rest and on hover; also the picture of a "Solid" icon of a file on a branch color (7) | 4.5:1 |
 | `--ok`, `--warn`, `--bad` on `--panel`, `--bg` and `--raised` (the result of a test in a dialog) | 4.5:1 |
 | `--bad` on `--side` (a fetch that failed, in the status bar, 9.13) | 4.5:1 |
 | `--ok` on `--side` and `--hover-side` (the check of a comparison whose texts are identical, on its tab at rest and hovered, 9.29) | 3:1 |
 | `--bad` on `--bad-soft` and `--warn-soft` (ghost danger button, destructive menu item, the banner of an operation) | 4.5:1 |
 | `--accent` and each branch color on `--panel` | 3:1 |
+| The color of the icon of a file, `--l1` to `--l6` and `--muted`, on `--panel`, `--hover`, `--sel`, `--raised` and the selection of a pane that is not the active one (7) | 3:1 |
+| The picture of a "Solid" icon of a file, `--on-accent`, on `--muted`: an archive, a program, a disk image (7) | 3:1 |
 | `--accent` on `--accent-soft` (the icon of an active module or of a pressed action) | 3:1 |
 | `--accent` on `--raised` (the icon of a folder in a dialog, 9.10) | 3:1 |
 | `--accent` on `--side`, `--hover-side`, `--sel` and `--hover` (the dot that says an update waits, 9.23) | 3:1 |
@@ -263,6 +268,7 @@ closer to the hover: there, a hover at 7 was seen, discreet but visible.
 | Text selected under a removed or added line of the text comparator, from that line (9.29) | 10 | 9 |
 | Text selected under a word that changed in such a line, from that word (9.29) | 8 | 7 |
 | Text selected on the line of the caret of the text comparator, from the rest of that line (9.29) | 12 | 11 |
+| Two colors of the icons of the files, `--l1` to `--l6` and `--muted`, from each other (7): two families are told apart at 16 px | 26 | 34 |
 
 `npm run check` checks the contrasts and the distances of every theme, in light and in dark
 (`scripts/check-contrasts.mjs`).
@@ -553,8 +559,8 @@ The interface has four levels. Each is recognized by its background.
 
 ## 7. Icons
 
-- One set only, the application's own (`src/lib/ui/Icon.svelte`). No emoji, no icon from
-  another library.
+- One set only, the application's own (`src/lib/ui/Icon.svelte`), but for the icons of the
+  files (below). No emoji, no icon from another library.
 - **The icon of an IDE** found on the computer (9.7) is the one exception: no other program takes
   its own icon, neither those of "Open with…" (9.24) nor the text editor (9.18). It is read
   from the system as it is, never shipped with Ramure: on Linux the icon its application names
@@ -568,7 +574,67 @@ The interface has four levels. Each is recognized by its background.
 - **The icon of the application** is not an icon of the set either: the preview of "App icon"
   (9.18) shows the one in use as it is, the Ramure icon (13) or the image that the user chose in
   its place (13.7).
-- Drawing: a 16 × 16 grid, a 1.4 stroke with no fill, rounded ends and corners, the color of
+- **The icons of the files** are the one other set: in a list of files (the panes of the Files
+  module, 9.24; the changed files of the Git module, 9.6; the items of a dialog, 9.10), a file shows
+  the icon of its type, from `src/lib/ui/file-icons/`, in one of its two styles, chosen in the
+  settings (9.18, "File icons"): "Outline", the default, a sheet drawn in `--muted` with the
+  stroke of the application's set (1.4 px at 16 px), and a picture in the color of its family, in
+  a 1 px line; or "Solid", a sheet filled with that color, the picture in `--on-accent`. An
+  extension that has an icon of its own takes it, and so do the other spellings of it (`.htm`,
+  `.tif`, `.mjs`) and, for ZIP, every other archive (`.tar.gz`, `.7z`); another takes the icon of
+  its family: code, a document, an image, a video, a sound, a spreadsheet; a file of no type known
+  takes the empty sheet. The labels of the set are not shown: their letters would be text far
+  under 10.5 px (1). An icon of its own shows the picture of what the file holds instead (below).
+  A folder is told from a file by its shape, whatever the colors. The type is told by the last
+  extension, in any case, else by the whole name of those that have none (`Makefile`, `README`,
+  `.bashrc`). The icon shows at 16 px, in both themes, with no tile behind it. The name beside it
+  says what the file is: the icon is hidden from screen readers. A folder keeps the folder of the
+  application. A list shows the type of a file; an action on a file ("Open", "New file…") keeps
+  the sheet with a folded corner of the application's set.
+- The color of an icon is a branch color (2.2), one per family, `--l1` to `--l6`: never `--l0`,
+  the accent's, which marks a folder (2.3), nor `--l7`, too near `--l1` or `--l4` in two themes at
+  16 px. An archive, a program, a disk image and a file of no type known are in `--muted`.
+  Each reads at 3:1 at least on a row at rest, hovered or selected, in a dialog and on the
+  selection of a pane that is not the active one, and the colors stand apart from each other
+  (2.4). A theme gives its own hues: the color of a family changes with it. A color may be near
+  that of a state: beside the letter of a state (9.6), the letter carries the state, the icon the
+  type. The extensions and the colors are `src/lib/ui/fileKind.ts`.
+
+  | Color | Family | Icons |
+  |---|---|---|
+  | `--l1` | To print or to show | PDF, PPT, PPTX |
+  | `--l2` | Spreadsheets | XLS, XLSX, CSV, the spreadsheet |
+  | `--l3` | Images and drawings | PNG, JPG, JPEG, GIF, WEBP, SVG, TIFF, EPS, AI, PSD, FIG, INDD, AEP, the image |
+  | `--l4` | Code | JS, CSS, HTML, JAVA, JSON, SQL, XML, RSS, the code |
+  | `--l5` | Sounds and videos | MP3, WAV, MP4, MKV, AVI, MPEG, the sound, the video |
+  | `--l6` | Documents | DOC, DOCX, TXT, the document |
+  | `--muted` | Archives, programs, disk images, no type known | ZIP, RAR, EXE, DMG, IMG, the empty sheet |
+- The picture of an icon tells what the file holds, in both styles: the picture of its family from
+  the set, or one drawn for Ramure the same way, a 1 px line with rounded ends and corners in the
+  middle of the sheet. The color tells the family, the picture the kind of content, the name
+  beside it the rest. The empty sheet has none: no type is known. In "Outline", the picture is in
+  the color of the family, on the row (3:1, as above); in "Solid", in `--on-accent` on the filled
+  sheet, at 4.5:1 on a branch color and 3:1 on `--muted` (2.4). At 16 px a picture is about 6 px
+  tall: it tells the kind at a glance, the name beside it says the rest.
+
+  | Picture | Icons |
+  |---|---|
+  | Angle brackets | JS, CSS, HTML, JAVA, XML, the code |
+  | Braces | JSON |
+  | A database | SQL |
+  | A feed | RSS |
+  | A landscape | PNG, JPG, JPEG, GIF, WEBP, TIFF, PSD, the image |
+  | A pen nib | SVG, EPS, AI, FIG, INDD, AEP |
+  | A grid | XLS, XLSX, CSV, the spreadsheet |
+  | A note | MP3, WAV, the sound |
+  | A film | MP4, MKV, AVI, MPEG, the video |
+  | Lines | DOC, DOCX, TXT, the document |
+  | A printer | PDF |
+  | A board on its stand | PPT, PPTX |
+  | A box | ZIP, RAR |
+  | A window | EXE |
+  | A disc | DMG, IMG |
+- Drawing, of the application's set: a 16 × 16 grid, a 1.4 stroke with no fill, rounded ends and corners, the color of
   the text (`currentColor`).
 
 | Size | Use |
@@ -1071,6 +1137,8 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   is `--tint-letter` of the color of the state, over the row; the letter is halfway between that
   color and `--ink`, so that it reads on the tint whether the row is at rest, hovered or selected
   (2.7).
+- After its letter, a file shows the icon of its type (7), 16 px, 6 px from the letter and from
+  the name.
 - A file that is only partly staged carries the word "partly" after its name, in `--muted`
   at 11.5 px, in both lists.
 - A file of a commit ends with its counts of lines, at the right of the row: "+12 −3", in
@@ -1317,8 +1385,8 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   things, each is a line of its own, 4 px from the next, so that a line that wraps is not read
   as two.
 - **The items** a dialog asks about, such as the names a copy would replace, are a list under the
-  title, before the text: one row of 24 px each, the icon of a file or of a folder, a folder in
-  `--accent` as in a pane, 6 px from the name in `--ink`, in the interface font as in a pane, cut
+  title, before the text: one row of 24 px each, the icon of a folder or of the type of a file
+  (7), a folder in `--accent` as in a pane, 6 px from the name in `--ink`, in the interface font as in a pane, cut
   with an ellipsis and whole in its tooltip. No box and no hover: the rows are not clicked. Past
   six rows and a half, the list scrolls, the half row saying there is more; it is then a stop of
   the tab order, with its ring, so that the keyboard scrolls it too: what a destructive dialog
@@ -2246,6 +2314,13 @@ best." on Windows.
   parentheses.
 - "Reset all" of "General" brings back the Ramure icon, and its "Undo" the image.
 
+**File icons**, after "App icon", sets the style of the icons of the files (7): "Outline", the
+default, or "Solid", segments (9.19). Its help says where they show: "The icon of each file, by
+its type, in the Files module and in the changed files of a repository."
+Under the segments, a few files in the style chosen, 16 px, 8 px apart (a PDF, a script, an
+image, a video, a spreadsheet, an archive, a document), hidden from screen readers: the choice is
+seen before it is read. It applies at once, everywhere.
+
 **Date and time**, a group of "General", says how every date of the application is written
 (12). Its two settings are plain values, with their control on the right, so that what they are
 set to reads at a glance.
@@ -2874,8 +2949,8 @@ not gaps of 4.1. The header keeps the room of the scrollbar of the rows, whether
 nothing moves when the folder grows long enough to scroll. The header clips, so the ring of its
 buttons is drawn inside them, as in the path bar. Then rows of 24 px (4.3, 9.6):
 
-- the folder icon in `--accent`, or the file icon in `--muted`, 16 px: what opens in place is
-  told from a file at a glance, on a row at rest, hovered or selected (2.3, 2.4); the name, cut
+- the folder icon in `--accent`, or the icon of the type of the file (7), 16 px: what opens in
+  place is told from a file at a glance, on a row at rest, hovered or selected (2.3, 2.4); the name, cut
   with an ellipsis and whole in its tooltip; for a link, the word "link" after it, in `--muted` at
   11.5 px, as "partly" (9.6). A link to a folder opens as a folder.
 - "Modified", the date and the time to the second in 12 px, `--muted` and tabular figures, in the

@@ -3,6 +3,7 @@
   import { SvelteSet } from 'svelte/reactivity';
   import Icon, { type IconName } from '../ui/Icon.svelte';
   import { focusBack } from '../ui/focus';
+  import FileIcon from '../ui/FileIcon.svelte';
   import { BRING_ROW, besideList, scroller, type BringRow } from './fileLists';
   import { above, drawnPlaces, listRows, rowKey, treeRows, type TreeRow } from './fileTree';
   import type { ChangeKind, FileChange } from './types';
@@ -379,6 +380,7 @@
           title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
         >
           <span class="kind k-{file.kind}" title={WORD[file.kind]} aria-label={WORD[file.kind]}>{LETTER[file.kind]}</span>
+          <FileIcon name={file.path} />
           <span class="path"><span class="dir">{parts.dir}{parts.dir ? '\u200e' : ''}</span><span class="name">{parts.name}</span></span>
           {#if partial?.has(file.path)}
             <span class="part" title="Only some of the changes in this file are staged">partly</span>

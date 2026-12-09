@@ -263,6 +263,10 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
   and on Ubuntu the dock and the app grid too, through copies in `~/.local/share/icons`. On
   Windows, the Start menu keeps the Ramure icon. "Use Ramure’s" brings it back and removes the
   copies.
+- **File icons**: each file shows the icon of its type (PDF, JS, PNG, ZIP and other archives…, or
+  code, document, image, video, audio, spreadsheet), in a color of the theme that names its
+  family, in the Files module, the changed files of a repository and the names of a dialog. "File
+  icons", in "General", chooses "Outline" or "Solid".
 - **Configurable keyboard shortcuts**: in the settings, under "Keyboard shortcuts", with a
   filter. In a terminal, only shortcuts with Shift, Alt or a function key are active.
 - **Command log**: every git command that was run, with its duration, from the status bar.

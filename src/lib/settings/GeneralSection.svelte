@@ -4,8 +4,9 @@
   import ramureIcon from '../../../docs/logo/ramure-icon-small.svg?url';
   import { focusBack } from '../ui/focus';
   import { chooseIcon, clearIcon, EXTENSIONS, iconInUse, restoreIcon, type InUse } from './appIcon';
-  import { DEFAULTS, prefs, savePrefs, START_MODULES, type Clock, type DateFormat, type Palette, type StartModule, type ThemeChoice } from '../git/prefs.svelte';
+  import { DEFAULTS, prefs, savePrefs, START_MODULES, type Clock, type DateFormat, type FileIcons, type Palette, type StartModule, type ThemeChoice } from '../git/prefs.svelte';
   import Choice from '../ui/Choice.svelte';
+  import FileIcon from '../ui/FileIcon.svelte';
   import { date, time } from '../ui/dates';
   import Select from '../ui/Select.svelte';
   import SectionHeader from './SectionHeader.svelte';
@@ -40,6 +41,13 @@
   })) satisfies { value: DateFormat; label: string }[];
   // The modules by the names of the buttons of the rail, after "Last used" (guidelines, 9.18).
   const MODULE_NAMES: Record<StartModule, string> = { last: 'Last used', git: 'Repositories', ssh: 'SSH terminal', files: 'Files', compare: 'Compare texts' };
+
+  // The two styles of the icons of the files, and the files that show them under the choice (7, 9.18).
+  const FILE_ICON_STYLES = [
+    { value: 'outline', label: 'Outline' },
+    { value: 'solid', label: 'Solid' },
+  ] as const satisfies readonly { value: FileIcons; label: string }[];
+  const FILE_SAMPLES = ['report.pdf', 'main.js', 'photo.png', 'clip.mp4', 'budget.xlsx', 'backup.zip', 'notes.md'];
 
   const CLOCKS = [
     { value: '24', label: '24-hour' },
@@ -105,6 +113,7 @@
   const changed = $derived(
     icon !== null ||
     prefs.theme !== DEFAULTS.theme ||
+      prefs.fileIcons !== DEFAULTS.fileIcons ||
       prefs.palette !== DEFAULTS.palette ||
       prefs.dateFormat !== DEFAULTS.dateFormat ||
       prefs.clock !== DEFAULTS.clock ||
@@ -127,7 +136,7 @@
   title="General"
   {changed}
   onreset={() => {
-    const before = { theme: prefs.theme, palette: prefs.palette, updateCheck: prefs.updateCheck, dateFormat: prefs.dateFormat, clock: prefs.clock, startModule: prefs.startModule };
+    const before = { theme: prefs.theme, palette: prefs.palette, fileIcons: prefs.fileIcons, updateCheck: prefs.updateCheck, dateFormat: prefs.dateFormat, clock: prefs.clock, startModule: prefs.startModule };
     // The image is kept aside, for the "Undo" to bring it back.
     const hadIcon = icon !== null;
     if (hadIcon) {
@@ -138,13 +147,13 @@
     }
     setTheme(DEFAULTS.theme);
     setPalette(DEFAULTS.palette);
-    savePrefs({ dateFormat: DEFAULTS.dateFormat, clock: DEFAULTS.clock, startModule: DEFAULTS.startModule });
+    savePrefs({ fileIcons: DEFAULTS.fileIcons, dateFormat: DEFAULTS.dateFormat, clock: DEFAULTS.clock, startModule: DEFAULTS.startModule });
     if (checkShown) savePrefs({ updateCheck: DEFAULTS.updateCheck });
     return () => {
       if (hadIcon) restoreIcon().then(applied, (e: Error) => (iconError = e.message));
       setTheme(before.theme);
       setPalette(before.palette);
-      savePrefs({ updateCheck: before.updateCheck, dateFormat: before.dateFormat, clock: before.clock, startModule: before.startModule });
+      savePrefs({ fileIcons: before.fileIcons, updateCheck: before.updateCheck, dateFormat: before.dateFormat, clock: before.clock, startModule: before.startModule });
     };
   }}
 />
@@ -176,6 +185,15 @@
           title={icon ? 'Use the icon of the application again' : 'The Ramure icon is in use'}
           onclick={() => void useRamure()}>Use Ramure’s</button
         >
+      </div>
+    </div>
+  </SettingRow>
+  <SettingRow id="set-file-icons" name="File icons" help="The icon of each file, by its type, in the Files module and in the changed files of a repository." named>
+    <div class="file-icons">
+      <Choice name="set-file-icons" layout="segments" labelledby="set-file-icons-name" describedby="set-file-icons-help" value={prefs.fileIcons} options={FILE_ICON_STYLES} onchange={(fileIcons: FileIcons) => savePrefs({ fileIcons })} />
+      <!-- A few files in the style chosen: the choice is seen before it is read (9.18). -->
+      <div class="samples" aria-hidden="true">
+        {#each FILE_SAMPLES as sample (sample)}<FileIcon name={sample} />{/each}
       </div>
     </div>
   </SettingRow>
@@ -236,5 +254,15 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+  }
+  /* The segments fill the column, as those of "Clock"; the samples stay at its start. */
+  .file-icons {
+    display: grid;
+    gap: 8px;
+  }
+  .samples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 </style>

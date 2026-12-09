@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40" fill="none" color="#444CE7">
+    <path fill="currentColor" d="M4 4a4 4 0 0 1 4-4h16l12 12v24a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z" />
+    <path class="fill-on" fill="#fff" d="m24 0 12 12h-8a4 4 0 0 1-4-4z" opacity=".3" />
+    <path class="stroke-on"
+        stroke="#fff"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="1.5"
+        d="M26 19.5c0 1.38-2.686 2.5-6 2.5s-6-1.12-6-2.5S16.686 17 20 17s6 1.12 6 2.5m0 0v9c0 1.38-2.686 2.5-6 2.5s-6-1.12-6-2.5v-9m12 4.5c0 1.38-2.686 2.5-6 2.5s-6-1.12-6-2.5"
+    />
+</svg>

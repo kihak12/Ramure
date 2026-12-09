@@ -166,6 +166,24 @@ function check(name, t, dark) {
   need('--ink on the selection of a pane not active', contrast(t['--ink'], quiet), 7);
   need('--muted on the selection of a pane not active', contrast(t['--muted'], quiet), 4.5);
   need('--accent on the selection of a pane not active', contrast(t['--accent'], quiet), 3);
+  // The icon of a file (7): the color of its family, --l1 to --l6, or --muted, on a row at rest,
+  // hovered or selected, in a dialog, and on the selection of a pane not active; and two of these
+  // colors stand apart, at 16 px.
+  const FILE_HUES = ['--l1', '--l2', '--l3', '--l4', '--l5', '--l6', '--muted'];
+  for (const hue of FILE_HUES) {
+    for (const [what, bg] of [['--panel', t['--panel']], ['--hover', t['--hover']], ['--sel', t['--sel']], ['--raised', t['--raised']], ['the selection of a pane not active', quiet]]) {
+      need(`${hue} file icon on ${what}`, contrast(t[hue], bg), 3);
+    }
+  }
+  // The picture of a "Solid" icon in the gray of the theme: an archive, a program, a disk image (7).
+  need('--on-accent on --muted, the picture of a solid file icon', contrast(t['--on-accent'], t['--muted']), 3);
+  for (const [i, a] of FILE_HUES.entries()) {
+    for (const b of FILE_HUES.slice(i + 1)) {
+      const minimum = dark ? 34 : 26;
+      const value = distance(t[a], t[b]);
+      if (value < minimum) findings.push(`${name}: distance between the file icon colors ${a} and ${b} at ${value.toFixed(1)}, needs ${minimum}`);
+    }
+  }
   for (const [b, day, night] of [['--panel', 8, 12], ['--hover', 5, 8], ['--sel', 10, 10]]) {
     const minimum = dark ? night : day;
     const value = distance(quiet, t[b]);

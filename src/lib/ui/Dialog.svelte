@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import Icon from './Icon.svelte';
+  import FileIcon from './FileIcon.svelte';
   import Select from './Select.svelte';
   import { veil } from './veil';
   import { closeDialog } from './focus';
@@ -112,7 +113,7 @@
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <ul class="items" id="dialog-items" role="list" aria-label="Names" tabindex={spec.items.length > 6 ? 0 : undefined}>
           {#each spec.items as item, i (i)}
-            <li class:dir={item.dir} title={item.name}><Icon name={item.dir ? 'folder' : 'file'} size={16} /><span>{item.name}</span></li>
+            <li class:dir={item.dir} title={item.name}>{#if item.dir}<Icon name="folder" size={16} />{:else}<FileIcon name={item.name} />{/if}<span>{item.name}</span></li>
           {/each}
         </ul>
       {/if}
