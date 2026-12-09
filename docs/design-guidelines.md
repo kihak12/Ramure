@@ -75,7 +75,8 @@ What the interface favors:
    or for a marker that the user chose: the color of an SSH host. The accent also marks what
    opens in place: a folder of the Files module (2.3). The icon of an IDE is its own, in its own
    colors: it names the program (7). So is the image that the user chose as the icon of the
-   application, in its preview (13.7). Nothing else.
+   application, in its preview (13.7), and the icon of a file, whose color names its type (7).
+   Nothing else.
 3. **Surfaces rather than lines.** Areas are separated by their background and by space. Lines
    are only used inside a card or a dialog.
 4. **One shape, one role.** A slightly rounded rectangle can be clicked. A pill or a circle
@@ -553,8 +554,8 @@ The interface has four levels. Each is recognized by its background.
 
 ## 7. Icons
 
-- One set only, the application's own (`src/lib/ui/Icon.svelte`). No emoji, no icon from
-  another library.
+- One set only, the application's own (`src/lib/ui/Icon.svelte`), but for the icons of the
+  files (below). No emoji, no icon from another library.
 - **The icon of an IDE** found on the computer (9.7) is the one exception: no other program takes
   its own icon, neither those of "Open with…" (9.24) nor the text editor (9.18). It is read
   from the system as it is, never shipped with Ramure: on Linux the icon its application names
@@ -568,7 +569,30 @@ The interface has four levels. Each is recognized by its background.
 - **The icon of the application** is not an icon of the set either: the preview of "App icon"
   (9.18) shows the one in use as it is, the Ramure icon (13) or the image that the user chose in
   its place (13.7).
-- Drawing: a 16 × 16 grid, a 1.4 stroke with no fill, rounded ends and corners, the color of
+- **The icons of the files** are the one other set: in a list of files (the panes of the Files
+  module, 9.24; the changed files of the Git module, 9.6; the items of a dialog, 9.10), a file shows
+  the icon of its type, a sheet in its own color, from `src/lib/ui/file-icons/`, in one of its two
+  styles, chosen in the settings (9.18, "File icons"): "Outline", the default, a sheet drawn in the
+  secondary gray of the theme (`--muted`), with the stroke of the application's set (1.4 px at 16
+  px), and a colored label, or the picture of its family in a 1 px line, or "Solid", a sheet filled
+  with its color. What the set draws in a neutral gray, the label of RAR, TXT and ZIP in "Outline"
+  and their sheet in "Solid", takes the gray of the theme too, and so does the empty sheet, which
+  "Solid" would fill with the color of the images. An extension that has an icon of its own takes
+  it, its label in its color (PDF, JS, PNG, ZIP…: at 16 px the label is a colored tab, its letters
+  too small to be read), and so do the other spellings of it (`.htm`, `.tif`, `.mjs`) and, for ZIP,
+  every other archive (`.tar.gz`, `.7z`); another takes the icon of its family, a picture with no
+  word: code, a document, an image, a video, a sound, a spreadsheet; a file of no type known takes
+  the empty sheet. A color tells a family of types, not one type, and may be that of a state: beside
+  the letter of a state (9.6), the letter carries the state, the icon the type. The type is told by
+  the last extension, in any case, else by the whole name of those that have none (`Makefile`,
+  `README`, `.bashrc`); the list is `src/lib/ui/fileKind.ts`. The icon shows at 16 px, in both
+  themes, with no tile behind it, as the icon of an IDE. Its gray sheet takes the gray of the theme
+  so that it reads on every background, a selected row included (3:1 at least); its other colors are
+  those of the set, written in its files, which `src/app.css` does not hold, and they name a type,
+  never a state. The name beside it says what the file is: the icon is hidden from screen readers. A
+  folder keeps the folder of the application. A list shows the type of a file; an action on a file
+  ("Open", "New file…") keeps the sheet with a folded corner of the application's set.
+- Drawing, of the application's set: a 16 × 16 grid, a 1.4 stroke with no fill, rounded ends and corners, the color of
   the text (`currentColor`).
 
 | Size | Use |
@@ -1070,6 +1094,8 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   is `--tint-letter` of the color of the state, over the row; the letter is halfway between that
   color and `--ink`, so that it reads on the tint whether the row is at rest, hovered or selected
   (2.7).
+- After its letter, a file shows the icon of its type (7), 16 px, 6 px from the letter and from
+  the name.
 - A file that is only partly staged carries the word "partly" after its name, in `--muted`
   at 11.5 px, in both lists.
 - A file of a commit ends with its counts of lines, at the right of the row: "+12 −3", in
@@ -1316,8 +1342,8 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   things, each is a line of its own, 4 px from the next, so that a line that wraps is not read
   as two.
 - **The items** a dialog asks about, such as the names a copy would replace, are a list under the
-  title, before the text: one row of 24 px each, the icon of a file or of a folder, a folder in
-  `--accent` as in a pane, 6 px from the name in `--ink`, in the interface font as in a pane, cut
+  title, before the text: one row of 24 px each, the icon of a folder or of the type of a file
+  (7), a folder in `--accent` as in a pane, 6 px from the name in `--ink`, in the interface font as in a pane, cut
   with an ellipsis and whole in its tooltip. No box and no hover: the rows are not clicked. Past
   six rows and a half, the list scrolls, the half row saying there is more; it is then a stop of
   the tab order, with its ring, so that the keyboard scrolls it too: what a destructive dialog
@@ -2243,6 +2269,13 @@ best." on Windows.
   parentheses.
 - "Reset all" of "General" brings back the Ramure icon, and its "Undo" the image.
 
+**File icons**, after "App icon", sets the style of the icons of the files (7): "Outline", the
+default, or "Solid", segments (9.19). Its help says where they show: "The icon of each file, by
+its type, in the Files module and in the changed files of a repository."
+Under the segments, a few files in the style chosen, 16 px, 8 px apart (a PDF, a script, an
+image, a video, a spreadsheet, an archive, a document), hidden from screen readers: the choice is
+seen before it is read. It applies at once, everywhere.
+
 **Date and time**, a group of "General", says how every date of the application is written
 (12). Its two settings are plain values, with their control on the right, so that what they are
 set to reads at a glance.
@@ -2868,8 +2901,8 @@ not gaps of 4.1. The header keeps the room of the scrollbar of the rows, whether
 nothing moves when the folder grows long enough to scroll. The header clips, so the ring of its
 buttons is drawn inside them, as in the path bar. Then rows of 24 px (4.3, 9.6):
 
-- the folder icon in `--accent`, or the file icon in `--muted`, 16 px: what opens in place is
-  told from a file at a glance, on a row at rest, hovered or selected (2.3, 2.4); the name, cut
+- the folder icon in `--accent`, or the icon of the type of the file (7), 16 px: what opens in
+  place is told from a file at a glance, on a row at rest, hovered or selected (2.3, 2.4); the name, cut
   with an ellipsis and whole in its tooltip; for a link, the word "link" after it, in `--muted` at
   11.5 px, as "partly" (9.6). A link to a folder opens as a folder.
 - "Modified", the date and the time to the second in 12 px, `--muted` and tabular figures, in the
