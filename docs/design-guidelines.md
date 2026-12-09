@@ -3384,9 +3384,11 @@ shrinks, and the columns scroll sideways, as one; the header, the toolbar and th
 - **The rows line up.** A line of a side faces its line in the result, a line kept from a side
   faces its line there, and the header of a conflict faces its band. Where a column has fewer
   rows, a blank of the missing height fills it, so that the three columns keep the same height:
-  a scroll of one, by the wheel, its bar or the keyboard, moves the three. The bars of the three
-  columns are as high, 33 px, a small button and the padding of a bar, so that their first rows
-  start together. The blanks follow the result as
+  a scroll of one, by the wheel, its bar or the keyboard, moves the three. The wheel moves the
+  three at once, in the same frame, none behind the others and with no animation (8); a wheel
+  turned sideways scrolls the column under the pointer alone. The bars of the three columns are
+  as high, 33 px, a small button and the padding of a bar, so that their first rows start
+  together. The blanks follow the result as
   lines are kept or typed. A line typed over still faces the line it was: where the rows changed,
   inside a conflict or outside them, the lines alike face one another, the ones sharing the most,
   and the others face in the same place, from the first. Two lines are alike when what they share
