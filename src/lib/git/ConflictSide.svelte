@@ -4,6 +4,7 @@
   import { iconMarkup } from '../ui/Icon.svelte';
   import { Spacer } from './spacer';
   import { conflictKey, type Row, type Spacer as Blank } from './threeway';
+  import { visibleText } from './visibleText';
 
   /** A conflict as one side shows it (guidelines, 9.26). */
   export interface SideConflict {
@@ -225,7 +226,13 @@
     '.cm-side-kept': { backgroundColor: 'color-mix(in srgb, var(--c) var(--tint-side-kept), transparent)' },
     // A side set aside steps back: its lines in --muted, on the tint at rest.
     '.cm-side-aside': { color: 'var(--muted)' },
+    // As wide as the view of the column, and held in it: its buttons stay in view, whatever the
+    // length of the lines and the scroll sideways (9.26).
     '.cm-conflict-head': {
+      position: 'sticky',
+      left: 'var(--text-left)',
+      boxSizing: 'border-box',
+      width: 'var(--text-width)',
       display: 'flex',
       alignItems: 'center',
       gap: '2px',
@@ -347,6 +354,7 @@
         // of a conflict at rest (9.26).
         EditorView.decorations.of(Decoration.set(changeLines.map((from) => Decoration.line({ class: 'cm-side-line cm-side-change' }).range(from)), true)),
         theme,
+        visibleText,
         EditorView.contentAttributes.of({ 'aria-hidden': 'true' }),
       ],
     });

@@ -16,6 +16,7 @@
     emptyPick,
     isDecided,
     keepSide,
+    lineBreak,
     locate,
     parseConflicts,
     resolved,
@@ -97,7 +98,12 @@
   const second = $derived<Side>(rebase ? 'ours' : 'theirs');
   const keepName = (side: Side) => (side === 'ours' ? names.keepOurs : names.keepTheirs);
 
-  const separator = $derived(data?.merged?.includes('\r\n') ? '\r\n' : '\n');
+  const separator = $derived(lineBreak(data?.merged));
+  // Each version is cut at its own line ending: the sides and the ancestor may be in LF while the
+  // file is in CRLF (core.autocrlf), and would otherwise be read as one line.
+  const oursBreak = $derived(lineBreak(data?.ours));
+  const theirsBreak = $derived(lineBreak(data?.theirs));
+  const baseBreak = $derived(lineBreak(data?.base));
   const editable = $derived(!!data && !data.binary && data.merged !== null && data.ours !== null && data.theirs !== null);
   const modified = $derived(!!data && text !== (data.merged ?? ''));
   /** Markers still in the file: a conflict still to decide. Saving waits for none. */
@@ -106,9 +112,9 @@
   const current = $derived<ConflictBlock | null>(blocks[Math.min(index, blocks.length - 1)] ?? null);
 
   // Where each conflict is in each side, and in the common ancestor.
-  const oursLines = $derived(splitLines(data?.ours ?? '', separator));
-  const theirsLines = $derived(splitLines(data?.theirs ?? '', separator));
-  const baseLines = $derived(splitLines(data?.base ?? '', separator));
+  const oursLines = $derived(splitLines(data?.ours ?? '', oursBreak));
+  const theirsLines = $derived(splitLines(data?.theirs ?? '', theirsBreak));
+  const baseLines = $derived(splitLines(data?.base ?? '', baseBreak));
   const oursAt = $derived(blocks.map((b) => (b.ours.length ? locate(oursLines, b.ours, b.start) : -1)));
   const theirsAt = $derived(blocks.map((b) => (b.theirs.length ? locate(theirsLines, b.theirs, b.start) : -1)));
   const baseAt = $derived(blocks.map((b) => (b.base?.length ? locate(baseLines, b.base, b.start) : -1)));
@@ -197,7 +203,7 @@
     const lines = span.to - span.from === 1 ? `line ${span.to}` : `lines ${span.from + 1} to ${span.to}`;
     const place = span.from === 0 ? 'at the start' : `after line ${span.from}`;
     return {
-      text: baseLines.slice(from, to).join(separator),
+      text: baseLines.slice(from, to).join(baseBreak),
       first: from + 1,
       marks: empty ? [] : [{ from: span.from - from + 1, to: span.to - from, kind: 'focus' as const }],
       caption: empty
@@ -233,8 +239,7 @@
     untrack(() => repo.readConflict(target))
       .then((loaded) => {
         if (target !== file) return;
-        const sep = loaded.merged?.includes('\r\n') ? '\r\n' : '\n';
-        const parsed = parseConflicts(splitLines(loaded.merged ?? '', sep));
+        const parsed = parseConflicts(splitLines(loaded.merged ?? '', lineBreak(loaded.merged)));
         // Carried from the other window: the choices of this file, if the file is the same.
         const carried = untrack(() => restore);
         const kept = carried && carried.path === target.path && carried.picks.length === parsed.length ? carried : null;
@@ -794,7 +799,7 @@
           firstLine={baseShown.first}
           readonly
           marks={baseShown.marks}
-          lineSeparator={separator}
+          lineSeparator={baseBreak}
           label="Common ancestor around the current conflict, read-only"
         />
       </div>
@@ -816,7 +821,7 @@
       <ConflictSide
         bind:this={oursView}
         value={data?.ours ?? ''}
-        lineSeparator={separator}
+        lineSeparator={oursBreak}
         label={names.ours}
         place={n === 1 ? 'left' : 'right'}
         changes={changes?.ours ?? []}
@@ -830,7 +835,7 @@
       <ConflictSide
         bind:this={theirsView}
         value={data?.theirs ?? ''}
-        lineSeparator={separator}
+        lineSeparator={theirsBreak}
         label={names.theirs}
         place={n === 1 ? 'left' : 'right'}
         changes={changes?.theirs ?? []}

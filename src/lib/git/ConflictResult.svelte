@@ -4,6 +4,7 @@
   import { iconMarkup } from '../ui/Icon.svelte';
   import { Spacer } from './spacer';
   import { conflictKey, type Row, type Spacer as Blank } from './threeway';
+  import { visibleText } from './visibleText';
 
   /** Where a conflict is in the result: from the start of its first line to the start of the line
    *  after it (`trailing`), or to the end of the file. */
@@ -529,6 +530,7 @@
         keymap.of([...defaultKeymap, ...historyKeymap]),
         watch,
         theme,
+        visibleText,
         EditorView.contentAttributes.of({ 'aria-label': label }),
       ],
     };
@@ -838,7 +840,12 @@
     '.cm-from-2': { backgroundColor: 'color-mix(in srgb, var(--l1) var(--tint-side), transparent)' },
     // The band of a conflict, 28 px, facing its headers in the sides (guidelines, 9.26): on
     // --warn-soft while it is to decide; decided, on --panel and in --muted, as the headers.
+    // As wide as the view of the result, and held in it, as the headers of the sides.
     '.cm-conflict-band': {
+      position: 'sticky',
+      left: 'var(--text-left)',
+      boxSizing: 'border-box',
+      width: 'var(--text-width)',
       display: 'flex',
       alignItems: 'center',
       gap: '6px',
@@ -856,8 +863,7 @@
       color: 'var(--muted)',
     },
     '.cm-conflict-band.current .cm-band-text': { color: 'var(--ink)', fontWeight: 'var(--fw-strong)' },
-    // The buttons follow the text, at the left: a band is as wide as the longest line, which may
-    // run past the view. The text is cut first.
+    // The buttons follow the text, at the left. The text is cut first.
     '.cm-band-text': { flex: '0 1 auto', minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
     '.cm-conflict-band .btn': { flex: 'none', color: 'var(--ink)' },
     // "Keep" with the chip of its side, on its color at --tint-keep, --tint-keep-hover on hover (9.26).
