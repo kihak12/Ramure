@@ -576,9 +576,15 @@
       { label: 'New folder…', icon: 'folder-plus', run: () => void files.mkdir(pane) },
       { label: 'New file…', icon: 'file-plus', run: () => void files.touch(pane) },
       { label: 'Copy path', icon: 'copy', disabled: !single, run: () => void files.copyPath(pane, entry) },
+      terminalItem(),
       { separator: true },
       { label: names.length === 1 ? 'Delete…' : `Delete ${names.length} items…`, icon: 'trash', keys: 'Delete', danger: true, run: () => void files.remove(pane, names) },
     ]);
+  }
+
+  /** "Open terminal here": the folder the pane shows, in a terminal of the SSH module (9.24). */
+  function terminalItem(): MenuItem {
+    return { label: 'Open terminal here', icon: 'terminal', run: () => files.terminalHere(pane) };
   }
 
   function listMenu(e: MouseEvent) {
@@ -588,6 +594,7 @@
       { label: 'New folder…', icon: 'folder-plus', run: () => void files.mkdir(pane) },
       { label: 'New file…', icon: 'file-plus', run: () => void files.touch(pane) },
       { label: 'Refresh', icon: 'refresh', keys: 'F5', run: () => void files.refresh(pane) },
+      terminalItem(),
       { label: pane.hidden ? 'Hide hidden files' : 'Show hidden files', icon: 'eye', run: () => toggleHidden() },
     ]);
   }

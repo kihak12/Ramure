@@ -75,6 +75,16 @@ export function filesCommands(): Command[] {
       run: () => pane && void files.touch(pane),
     },
     {
+      id: 'files-terminal',
+      group: 'Files',
+      icon: 'terminal',
+      title: 'Open terminal here',
+      keywords: 'shell ssh console cd folder',
+      disabled: !ready,
+      hint: ready ? undefined : 'the pane is not connected',
+      run: () => pane && files.terminalHere(pane),
+    },
+    {
       id: 'files-clear',
       group: 'Files',
       icon: 'x',
