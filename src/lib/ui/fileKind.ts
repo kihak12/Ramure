@@ -1,13 +1,13 @@
 // The icon of a file in a list of files, told by its name (guidelines, 7): one of the set of
 // `./file-icons/`, in the style chosen in the settings (9.18). A file whose extension has an icon
-// of its own takes it, a label; else that of its family, a picture; else the empty sheet. Its color
-// names its family. The Files module (9.24), the changed files of the Git module (9.6) and the
+// of its own takes it; else that of its family; else the empty sheet. Its picture tells what the
+// file holds, its color names its family. The Files module (9.24), the changed files of the Git module (9.6) and the
 // items of a dialog (9.10) show it.
 
 /** The names of the icons of `./file-icons/outline/` and `./file-icons/solid/`, without `.svg`. */
 export type FileIconName = string;
 
-/** The icons that carry their extension, and the other extensions written the same way. */
+/** The extensions that have an icon of their own, and the other extensions written the same way. */
 const OWN: Record<string, string> = {
   aep: '', ai: '', avi: '', css: '', csv: '', dmg: '', doc: '', docx: '', eps: '', exe: '', fig: '',
   gif: '', html: 'htm xhtml', img: '', indd: '', java: '', jpeg: '', jpg: 'jpe jfif', js: 'mjs cjs',

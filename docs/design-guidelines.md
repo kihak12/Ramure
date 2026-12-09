@@ -577,21 +577,20 @@ The interface has four levels. Each is recognized by its background.
 - **The icons of the files** are the one other set: in a list of files (the panes of the Files
   module, 9.24; the changed files of the Git module, 9.6; the items of a dialog, 9.10), a file shows
   the icon of its type, from `src/lib/ui/file-icons/`, in one of its two styles, chosen in the
-  settings (9.18, "File icons"): "Outline", the default, a sheet drawn in `--muted` with the stroke
-  of the application's set (1.4 px at 16 px), and a label or a picture in the color of its family,
-  the picture in a 1 px line; or "Solid", a sheet filled with that color, the picture in
-  `--on-accent`. An extension that has an icon of its own takes it, a label with no letters (at 16
-  px they would be text far under 10.5 px, 1), and so do the other spellings of it (`.htm`, `.tif`,
-  `.mjs`) and, for ZIP, every other archive (`.tar.gz`, `.7z`); another takes the icon of its
-  family, a picture: code, a document, an image, a video, a sound, a spreadsheet; a file of no type
-  known takes the empty sheet. In "Solid", the filled sheet leaves a label no room: an icon with a
-  label of its own shows the picture of what it holds (below). A folder is told from a file by
-  its shape, whatever the colors. The type is told by the last extension, in any case, else by the
-  whole name of those that have none (`Makefile`, `README`, `.bashrc`). The icon shows at 16 px, in
-  both themes, with no tile behind it. The name beside it says what the file is: the icon is hidden
-  from screen readers. A folder keeps the folder of the application. A list shows the type of a
-  file; an action on a file ("Open", "New file…") keeps the sheet with a folded corner of the
-  application's set.
+  settings (9.18, "File icons"): "Outline", the default, a sheet drawn in `--muted` with the
+  stroke of the application's set (1.4 px at 16 px), and a picture in the color of its family, in
+  a 1 px line; or "Solid", a sheet filled with that color, the picture in `--on-accent`. An
+  extension that has an icon of its own takes it, and so do the other spellings of it (`.htm`,
+  `.tif`, `.mjs`) and, for ZIP, every other archive (`.tar.gz`, `.7z`); another takes the icon of
+  its family: code, a document, an image, a video, a sound, a spreadsheet; a file of no type known
+  takes the empty sheet. The labels of the set are not shown: their letters would be text far
+  under 10.5 px (1). An icon of its own shows the picture of what the file holds instead (below).
+  A folder is told from a file by its shape, whatever the colors. The type is told by the last
+  extension, in any case, else by the whole name of those that have none (`Makefile`, `README`,
+  `.bashrc`). The icon shows at 16 px, in both themes, with no tile behind it. The name beside it
+  says what the file is: the icon is hidden from screen readers. A folder keeps the folder of the
+  application. A list shows the type of a file; an action on a file ("Open", "New file…") keeps
+  the sheet with a folded corner of the application's set.
 - The color of an icon is a branch color (2.2), one per family, `--l1` to `--l6`: never `--l0`,
   the accent's, which marks a folder (2.3), nor `--l7`, too near `--l1` or `--l4` in two themes at
   16 px. An archive, a program, a disk image and a file of no type known are in `--muted`.
@@ -610,13 +609,13 @@ The interface has four levels. Each is recognized by its background.
   | `--l5` | Sounds and videos | MP3, WAV, MP4, MKV, AVI, MPEG, the sound, the video |
   | `--l6` | Documents | DOC, DOCX, TXT, the document |
   | `--muted` | Archives, programs, disk images, no type known | ZIP, RAR, EXE, DMG, IMG, the empty sheet |
-- In "Solid", the picture of an icon tells what the file holds: the picture of its family from the
-  set, or one drawn for Ramure the same way, a 1 px line with rounded ends and corners in the
-  middle of the sheet. The color of the sheet tells the family, the picture the kind of content,
-  the name beside it the rest. The empty sheet has none: no type is known. In "Outline", an icon
-  with a label of its own keeps its colored label, with no letters. The color of a picture stands
-  apart from its sheet, at 4.5:1 on a branch color and 3:1 on `--muted` (2.4). At 16 px a picture
-  is about 6 px tall: it tells the kind at a glance, the name beside it says the rest.
+- The picture of an icon tells what the file holds, in both styles: the picture of its family from
+  the set, or one drawn for Ramure the same way, a 1 px line with rounded ends and corners in the
+  middle of the sheet. The color tells the family, the picture the kind of content, the name
+  beside it the rest. The empty sheet has none: no type is known. In "Outline", the picture is in
+  the color of the family, on the row (3:1, as above); in "Solid", in `--on-accent` on the filled
+  sheet, at 4.5:1 on a branch color and 3:1 on `--muted` (2.4). At 16 px a picture is about 6 px
+  tall: it tells the kind at a glance, the name beside it says the rest.
 
   | Picture | Icons |
   |---|---|

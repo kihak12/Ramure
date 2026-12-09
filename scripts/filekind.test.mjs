@@ -76,22 +76,28 @@ test('an icon holds a drawing only, its colors marked for the theme and no lette
       // Written into the page: no script, no link, and no id that two icons of a list would share.
       assert.doesNotMatch(svg, /<script|<foreignObject|<text|href|\son\w+=|\sid=/i, where);
       assert.match(svg, /currentColor/, `${where}: no sheet in currentColor`);
-      // Every color written is marked, so that the theme gives it (guidelines, 2.2 and 7).
+      // Every color written is marked with a class that FileIcon.svelte colors, so that the theme
+      // gives it (guidelines, 2.2 and 7).
       for (const [element] of svg.matchAll(/<(?!svg)\w+[^>]*>/g)) {
         for (const [, what] of element.matchAll(/\s(fill|stroke)="#[0-9a-fA-F]+"/g)) {
-          assert.match(element, new RegExp(`class="[^"]*\\b${what}-(hue|on)\\b`), `${where}: a ${what} not marked`);
+          const marks = what === 'fill' ? 'on' : '(hue|on)';
+          assert.match(element, new RegExp(`class="[^"]*\\b${what}-${marks}\\b`), `${where}: a ${what} not marked`);
         }
       }
     }
   }
 });
 
-test('in "Solid", every icon but the empty sheet shows the picture of what it holds', () => {
-  for (const icon of icons('solid')) {
-    const svg = readFileSync(new URL(`${icon}.svg`, folder('solid')), 'utf8');
-    // A filled sheet leaves a label no room: a picture tells the kind instead (guidelines, 7).
-    if (icon === 'empty') assert.doesNotMatch(svg, /stroke-on/, 'solid/empty.svg: no type, no picture');
-    else assert.match(svg, /class="stroke-on"/, `solid/${icon}.svg: no picture`);
+test('every icon but the empty sheet shows the picture of what it holds, in both styles', () => {
+  // In the color of the family on a gray sheet, or in the color that reads on a filled one
+  // (guidelines, 7). A label of the set is no more: it held letters, and no picture.
+  for (const [style, mark] of [['outline', 'stroke-hue'], ['solid', 'stroke-on']]) {
+    for (const icon of icons(style)) {
+      const svg = readFileSync(new URL(`${icon}.svg`, folder(style)), 'utf8');
+      assert.doesNotMatch(svg, /<rect/, `${style}/${icon}.svg: a label`);
+      if (icon === 'empty') assert.doesNotMatch(svg, /class="stroke-/, `${style}/empty.svg: no type, no picture`);
+      else assert.match(svg, new RegExp(`class="${mark}"`), `${style}/${icon}.svg: no picture`);
+    }
   }
 });
 

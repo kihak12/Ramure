@@ -38,8 +38,9 @@
   }
 
   /* The sheet of an outline icon is drawn in the gray of the theme; a solid one is filled with the
-     color of its family. The files mark the rest: `fill-hue` and `stroke-hue` take that color,
-     `fill-on` and `stroke-on` the one that reads on it. */
+     color of its family. The files mark the rest: the picture of an outline icon, `stroke-hue`,
+     takes that color; the fold and the picture of a solid one, `fill-on` and `stroke-on`, the one
+     that reads on it. */
   .file-icon :global(svg) {
     display: block;
     width: 100%;
@@ -49,9 +50,6 @@
   }
   .solid :global(svg) {
     color: var(--hue);
-  }
-  .file-icon :global(.fill-hue) {
-    fill: var(--hue);
   }
   .file-icon :global(.stroke-hue) {
     stroke: var(--hue);
@@ -65,7 +63,7 @@
 
   /* Drawn for 40 px, a line would be 0.6 px at 16 px, too faint to be seen: the outline sheet takes
      the stroke of the application's set, 1.4 px at 16 px (guidelines, 7), passing its box by less
-     than half a pixel, and the picture of a family 1 px, which keeps its details. */
+     than half a pixel, and a picture 1 px, which keeps its details. */
   .outline :global(svg [stroke='currentColor']) {
     stroke-width: 3.5;
   }
