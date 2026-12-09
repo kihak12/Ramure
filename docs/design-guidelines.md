@@ -3398,7 +3398,9 @@ shrinks, and the columns scroll sideways, as one; the header, the toolbar and th
 - **No wrapping:** a wrapped line would break the rows. A long line scrolls sideways, each column
   on its own.
 
-**The two sides**, read only, each with its line numbers in `--muted`, as in a diff (9.14).
+**The two sides**, read only, each with its line numbers in `--muted`, as in a diff (9.14). Each
+side, and the common ancestor, is cut into lines at its own line ending: git gives them in LF
+while the file has CRLF when `core.autocrlf` is set, as Git for Windows sets it by default.
 
 - **Side 1, on the left, is the user's** in every operation, whatever git calls it: in a rebase,
   "Your commit", the commit being replayed, which git calls "theirs"; in a merge, a cherry-pick or a
@@ -3428,7 +3430,9 @@ shrinks, and the columns scroll sideways, as one; the header, the toolbar and th
 - **The header of a conflict**, a row of 28 px above its first line, on each side: "Conflict 1 ·
   5 lines" in 11.5 px and `--muted`, then "· kept" or "· set aside" when it is; the header of the
   current conflict is in `--ink` and weight 650, the one mark of the current conflict in the
-  sides. A conflict that has no line on one side has no header there.
+  sides. A conflict that has no line on one side has no header there. A header is as wide as the
+  view of its column, and held in it: however long the lines, and however far the column is
+  scrolled sideways, its arrow and its cross stay in view. The band of the result does the same.
 - **The arrow and the cross**, at the edge of the header toward the result: two small ghost
   buttons made of an icon alone, 24 px wide and as high as the header, 28 px. The arrow, two chevrons
   toward the result, is the closest to it: at the right of side 1, at the left of side 2, turned
@@ -3500,8 +3504,8 @@ conflict with its arrow or on its band; it stays editable."
   hand", in 11.5 px and `--muted`, then "Start over", a small
   ghost button, which puts the conflict back as it was. The band of the current conflict is in
   `--ink` and weight 650, as its headers.
-- The buttons of a band follow its text, at its left: a band is as wide as the longest line of
-  the result, which may run past the view. The text is cut first, whole in its tooltip (3.4); the
+- The buttons of a band follow its text, at its left, the band held in the view of the result
+  as the headers are in the sides. The text is cut first, whole in its tooltip (3.4); the
   buttons stay, in `--ink`. The buttons of
   the bands are not stops of the tab order: from the keyboard, a conflict is decided in the sides
   (Enter, Delete), as with the arrows, and Ctrl + Z takes a choice back.

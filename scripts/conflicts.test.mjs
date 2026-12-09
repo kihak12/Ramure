@@ -2,7 +2,7 @@
 // `npm test`: Node reads the TypeScript file as it is.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { choose, emptyPick, isDecided, keepSide, parseConflicts, resolved, setAside, sideStatus } from '../src/lib/git/conflicts.ts';
+import { choose, emptyPick, isDecided, keepSide, lineBreak, locate, parseConflicts, resolved, setAside, sideStatus, splitLines } from '../src/lib/git/conflicts.ts';
 
 const settings = {
   ours: ['port = 8443', 'workers = 8'],
@@ -59,4 +59,19 @@ test('the markers of git are read, with or without the common ancestor', () => {
   assert.deepEqual([block.ours, block.base, block.theirs, block.start, block.end], [['one'], ['zero'], ['two'], 1, 7]);
   const [plain] = parseConflicts(['<<<<<<< HEAD', 'one', '=======', '>>>>>>> topic']);
   assert.deepEqual([plain.ours, plain.base, plain.theirs], [['one'], null, []]);
+});
+
+test('a side in LF is found in a file in CRLF, as core.autocrlf leaves them', () => {
+  // The file of the working tree, in CRLF; the side from the index, in LF (guidelines, 9.26).
+  const merged = ['fn main() {', '<<<<<<< HEAD', '    run(8443);', '=======', '    run(9090);', '>>>>>>> 1a2b3c4 (Port)', '}', ''].join('\r\n');
+  const ours = ['fn main() {', '    run(8443);', '}', ''].join('\n');
+  assert.equal(lineBreak(merged), '\r\n');
+  assert.equal(lineBreak(ours), '\n');
+  assert.equal(lineBreak(null), '\n');
+  const [block] = parseConflicts(splitLines(merged, lineBreak(merged)));
+  const side = splitLines(ours, lineBreak(ours));
+  assert.deepEqual(side, ['fn main() {', '    run(8443);', '}', '']);
+  assert.equal(locate(side, block.ours, block.start), 1);
+  // Cut at the break of the file instead, the side would be one line, and its conflict lost.
+  assert.equal(locate(splitLines(ours, '\r\n'), block.ours, block.start), -1);
 });

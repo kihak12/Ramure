@@ -28,6 +28,15 @@ export function splitLines(text: string, separator: string): string[] {
   return separator === '\r\n' ? text.split('\r\n') : text.split(/\r\n|\r|\n/);
 }
 
+/**
+ * The line ending of a text: CRLF when it has one, LF otherwise. Each version of a file in conflict
+ * is cut at its own: git gives the sides and the ancestor from the index, in LF, while the file of
+ * the working tree has CRLF when core.autocrlf is set, as Git for Windows sets it by default.
+ */
+export function lineBreak(text: string | null | undefined): string {
+  return text?.includes('\r\n') ? '\r\n' : '\n';
+}
+
 const marker = (line: string, sign: string) => line === sign || line.startsWith(`${sign} `);
 
 /** Finds the conflicts still present in `lines`. A malformed block is ignored. */
