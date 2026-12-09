@@ -378,16 +378,41 @@
     const scrollers = panes as HTMLElement[];
     let leader: HTMLElement | null = null;
     let release = 0;
+    const lead = (pane: HTMLElement) => {
+      leader = pane;
+      cancelAnimationFrame(release);
+      release = requestAnimationFrame(() => (leader = null));
+    };
     const offs = scrollers.map((pane) => {
       const onScroll = () => {
         if (leader && leader !== pane) return;
-        leader = pane;
-        cancelAnimationFrame(release);
-        release = requestAnimationFrame(() => (leader = null));
+        lead(pane);
         for (const other of scrollers) if (other !== pane && other.scrollTop !== pane.scrollTop) other.scrollTop = pane.scrollTop;
       };
+      // The wheel moves the three at once, in the same frame. Left to the engine, the column under
+      // the pointer scrolls first, smoothly or off the main thread, and the two others follow it a
+      // frame or more behind. A wheel turned sideways stays with the engine: a column scrolls
+      // sideways on its own. A wheel mostly vertical is taken whole, its sideways drift dropped.
+      const onWheel = (e: WheelEvent) => {
+        if (!e.cancelable || e.ctrlKey || e.shiftKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+        e.preventDefault();
+        // The delta comes in pixels, or else in lines or in pages.
+        const unit =
+          e.deltaMode === WheelEvent.DOM_DELTA_LINE
+            ? parseFloat(getComputedStyle(pane).lineHeight) || 1
+            : e.deltaMode === WheelEvent.DOM_DELTA_PAGE
+              ? pane.clientHeight
+              : 1;
+        const top = Math.max(0, Math.min(pane.scrollTop + e.deltaY * unit, pane.scrollHeight - pane.clientHeight));
+        lead(pane);
+        for (const each of scrollers) each.scrollTop = top;
+      };
       pane.addEventListener('scroll', onScroll, { passive: true });
-      return () => pane.removeEventListener('scroll', onScroll);
+      pane.addEventListener('wheel', onWheel, { passive: false });
+      return () => {
+        pane.removeEventListener('scroll', onScroll);
+        pane.removeEventListener('wheel', onWheel);
+      };
     });
     return () => {
       cancelAnimationFrame(release);
