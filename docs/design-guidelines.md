@@ -2316,7 +2316,8 @@ best." on Windows.
 
 **File icons**, after "App icon", sets the style of the icons of the files (7): "Outline", the
 default, or "Solid", segments (9.19). Its help says where they show: "The icon of each file, by
-its type, in the Files module and in the changed files of a repository."
+its type, in the Files module, in the changed files of a repository and in the lists of a
+dialog."
 Under the segments, a few files in the style chosen, 16 px, 8 px apart (a PDF, a script, an
 image, a video, a spreadsheet, an archive, a document), hidden from screen readers: the choice is
 seen before it is read. It applies at once, everywhere.

@@ -188,7 +188,7 @@
       </div>
     </div>
   </SettingRow>
-  <SettingRow id="set-file-icons" name="File icons" help="The icon of each file, by its type, in the Files module and in the changed files of a repository." named>
+  <SettingRow id="set-file-icons" name="File icons" help="The icon of each file, by its type, in the Files module, in the changed files of a repository and in the lists of a dialog." named>
     <div class="file-icons">
       <Choice name="set-file-icons" layout="segments" labelledby="set-file-icons-name" describedby="set-file-icons-help" value={prefs.fileIcons} options={FILE_ICON_STYLES} onchange={(fileIcons: FileIcons) => savePrefs({ fileIcons })} />
       <!-- A few files in the style chosen: the choice is seen before it is read (9.18). -->
