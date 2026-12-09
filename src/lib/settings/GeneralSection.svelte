@@ -3,7 +3,8 @@
   import { open as pick } from '@tauri-apps/plugin-dialog';
   import ramureIcon from '../../../docs/logo/ramure-icon-small.svg?url';
   import { focusBack } from '../ui/focus';
-  import { chooseIcon, clearIcon, EXTENSIONS, iconInUse, restoreIcon, type InUse } from './appIcon';
+  import { chooseIcon, clearIcon, EXTENSIONS, restoreIcon, type InUse } from './appIcon';
+  import { appIcon, readAppIcon } from './appIconState.svelte';
   import { DEFAULTS, prefs, savePrefs, START_MODULES, type Clock, type DateFormat, type FileIcons, type Palette, type StartModule, type ThemeChoice } from '../git/prefs.svelte';
   import Choice from '../ui/Choice.svelte';
   import FileIcon from '../ui/FileIcon.svelte';
@@ -61,19 +62,16 @@
   const ICON_HELP = onWindows
     ? 'The icon of the windows and the taskbar; the Start menu keeps Ramure’s. A square image fits best.'
     : 'The icon of the windows, the taskbar and the dock. A square image fits best.';
-  let icon = $state<InUse | null>(null);
+  // Shared with the start page, which shows it (13.7).
+  const icon = $derived(appIcon.inUse);
   let iconError = $state('');
   let iconBusy = $state(false);
   let chooseButton = $state<HTMLButtonElement>();
-  onMount(() => {
-    iconInUse()
-      .then((inUse) => (icon = inUse))
-      .catch(() => {});
-  });
+  onMount(() => void readAppIcon());
 
   /** An image applied: the preview follows, and what the launcher could not take is said. */
   function applied(result: { inUse: InUse | null; launcher: string | null }) {
-    icon = result.inUse;
+    appIcon.inUse = result.inUse;
     iconError = result.launcher ?? '';
   }
 
@@ -103,7 +101,7 @@
     iconError = '';
     try {
       await clearIcon();
-      icon = null;
+      appIcon.inUse = null;
       focusBack(chooseButton);
     } catch (e) {
       iconError = e instanceof Error ? e.message : String(e);
@@ -142,7 +140,7 @@
     if (hadIcon) {
       iconError = '';
       clearIcon(true)
-        .then(() => (icon = null))
+        .then(() => (appIcon.inUse = null))
         .catch((e: Error) => (iconError = e.message));
     }
     setTheme(DEFAULTS.theme);

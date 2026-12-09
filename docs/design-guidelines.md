@@ -75,8 +75,8 @@ What the interface favors:
    or for a marker that the user chose: the color of an SSH host. The accent also marks what
    opens in place: a folder of the Files module (2.3). The icon of an IDE is its own, in its own
    colors: it names the program (7). So is the image that the user chose as the icon of the
-   application, in its preview (13.7). A branch color also names the family of a file, in its
-   icon (7). Nothing else.
+   application, in its preview and on the start page (13.7). A branch color also names the
+   family of a file, in its icon (7). Nothing else.
 3. **Surfaces rather than lines.** Areas are separated by their background and by space. Lines
    are only used inside a card or a dialog.
 4. **One shape, one role.** A slightly rounded rectangle can be clicked. A pill or a circle
@@ -572,8 +572,8 @@ The interface has four levels. Each is recognized by its background.
   at rest and `--ink` on hover, as "View" (9.2). The palette keeps the icons of the application:
   its IDE commands take the angle brackets (9.12).
 - **The icon of the application** is not an icon of the set either: the preview of "App icon"
-  (9.18) shows the one in use as it is, the Ramure icon (13) or the image that the user chose in
-  its place (13.7).
+  (9.18) and the start page show the one in use as it is, the Ramure icon (13) or the image that
+  the user chose in its place (13.7).
 - **The icons of the files** are the one other set: in a list of files (the panes of the Files
   module, 9.24; the changed files of the Git module, 9.6; the items of a dialog, 9.10), a file shows
   the icon of its type, from `src/lib/ui/file-icons/`, in one of its two styles, chosen in the
@@ -4322,7 +4322,7 @@ the curves of the graph (10).
 
 | Version | File | Use |
 |---|---|---|
-| Icon | [`logo/ramure-icon.svg`](logo/ramure-icon.svg) | The application: taskbar, window, start page. The symbol in white on a blue tile. |
+| Icon | [`logo/ramure-icon.svg`](logo/ramure-icon.svg) | The application: taskbar, window, start page, unless the user chose an image of their own (13.7). The symbol in white on a blue tile. |
 | Icon, small sizes | [`logo/ramure-icon-small.svg`](logo/ramure-icon-small.svg) | The same, under 40 px. The drawing is simplified: one tine per side, a thicker stroke. |
 | Logo | [`logo/ramure-logo.svg`](logo/ramure-logo.svg), [`logo/ramure-logo-dark.svg`](logo/ramure-logo-dark.svg) | The icon followed by the name. The dark version has the name in a light color, for a dark background. |
 | Symbol | [`logo/ramure-symbol.svg`](logo/ramure-symbol.svg), [`logo/ramure-symbol-small.svg`](logo/ramure-symbol-small.svg) | The drawing alone, in a single color, when the tile does not fit. |
@@ -4371,7 +4371,9 @@ the curves of the graph (10).
 - The icons in `src-tauri/icons` are derived from the same files by
   `scripts/generate-icons.cjs`. That script only needs to be run again if the drawing changes.
 - `src-tauri/src/appicon.rs` keeps the icon that the user chose (13.7), gives it to the windows,
-  and on Linux to the launcher; `src/lib/settings/appIcon.ts` fits the image in its square.
+  and on Linux to the launcher; `src/lib/settings/appIcon.ts` fits the image in its square;
+  `src/lib/settings/appIconState.svelte.ts` holds the icon in use, which the settings change and
+  the start page shows.
 
 ### 13.7 An icon chosen by the user
 
@@ -4382,14 +4384,16 @@ hold for Ramure's icon, not for theirs.
 - **The image is shown as it is.** It is fitted in a square without being distorted, centered,
   on a transparent background. Ramure adds no tile, no corner and no margin, and crops nothing.
   An image that is lost on the panel of one theme, a white or a black glyph on transparency,
-  shows so in the preview, as it will on a taskbar of that color: the preview does not back it.
+  shows so in the preview and on the start page, as it will on a taskbar of that color: neither
+  backs it.
 - **Where it shows.** It replaces the icon of every window, the conflict editor's included, and
   of the taskbar, while Ramure runs; on Ubuntu, that of the dock and of the app grid too, which
   may take a moment to follow. The shortcuts that the Windows installer created keep the Ramure
   icon: they belong to the installer.
-- **Inside the window, the logo stays:** the start page and every place of `Logo.svelte`. The
-  one place that shows the icon itself is the preview of "App icon": the Ramure icon there is
-  `docs/logo/ramure-icon-small.svg`, its tile included, as the taskbar shows it.
+- **Inside the window, on the start page**, the image takes the place of the Ramure icon, at
+  its size, 62 px, and as it is: without its blue tile, nor any other. It follows the setting at
+  once. The other place that shows the icon itself is the preview of "App icon": the Ramure icon
+  there is `docs/logo/ramure-icon-small.svg`, its tile included, as the taskbar shows it.
 - **Going back** to the Ramure icon removes every copy of the image that Ramure wrote, and
   nothing else; the folders made for them go too, when nothing else is left in them. "Reset all"
   keeps the image aside, in the config folder, for its "Undo": that copy goes when another image
