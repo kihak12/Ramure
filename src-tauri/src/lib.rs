@@ -1,6 +1,7 @@
 //! Core of Ramure: everything that touches the disk and the network goes through here.
 //! The interface only calls the commands declared in `invoke_handler`.
 
+mod appicon;
 mod files;
 mod git;
 mod ide;
@@ -11,12 +12,24 @@ mod ssh;
 mod system;
 mod update;
 
-use tauri::{Emitter, Manager};
+use std::path::PathBuf;
+
+use tauri::webview::PageLoadEvent;
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_window_state::StateFlags;
 
 /// What the window keeps from one launch to the next: its size, its place and whether it is
 /// maximized (guidelines, 4.2). Not whether it is shown: it always opens.
 pub const WINDOW_STATE: StateFlags = StateFlags::SIZE.union(StateFlags::POSITION).union(StateFlags::MAXIMIZED);
+
+/// The config folder of Ramure, created if needed: %APPDATA%\Ramure on Windows, ~/.config/ramure
+/// elsewhere. The host book and the icon chosen in the settings live there.
+pub fn config_folder<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    let name = if cfg!(windows) { "Ramure" } else { "ramure" };
+    let dir = app.path().config_dir().map_err(|e| e.to_string())?.join(name);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -42,24 +55,25 @@ pub fn run() {
         .manage(local::LocalState::default())
         .manage(git::clone::CloneState::default())
         .manage(update::Updates::default())
+        .manage(appicon::AppIcon::default())
+        // Every window takes the icon that the user chose, as it opens (guidelines, 13.7).
+        .on_page_load(|webview, payload| {
+            if payload.event() == PageLoadEvent::Started {
+                appicon::give(&webview.window());
+            }
+        })
         .setup(|app| {
+            // The icon chosen in the settings, before the window shows (guidelines, 13.7).
+            appicon::load(app.handle());
             // The window is created hidden, then given its size and its place: it shows once,
             // where it belongs, rather than jumping there.
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
                 let _ = window.set_focus();
             }
-            // Host book: %APPDATA%\Ramure on Windows, ~/.config/ramure elsewhere.
-            let folder = if cfg!(windows) { "Ramure" } else { "ramure" };
-            let store = app
-                .path()
-                .config_dir()
-                .map_err(|e| e.to_string())
-                .and_then(|dir| {
-                    let dir = dir.join(folder);
-                    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-                    ssh::store::Store::open(&dir.join("ramure.db"))
-                })
+            // Host book: in the config folder.
+            let store = config_folder(app.handle())
+                .and_then(|dir| ssh::store::Store::open(&dir.join("ramure.db")))
                 .or_else(|e| {
                     // Without a file, the host book lives in memory for the session.
                     log::warn!("host book not saved: {e}");
@@ -81,6 +95,11 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            appicon::app_icon_read,
+            appicon::app_icon_get,
+            appicon::app_icon_set,
+            appicon::app_icon_clear,
+            appicon::app_icon_restore,
             update::update_info,
             update::update_check,
             update::update_download,

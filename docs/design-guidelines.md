@@ -74,7 +74,8 @@ What the interface favors:
 2. **Color means something.** A bright color stands for a branch, a state or the main action,
    or for a marker that the user chose: the color of an SSH host. The accent also marks what
    opens in place: a folder of the Files module (2.3). The icon of an IDE is its own, in its own
-   colors: it names the program (7). Nothing else.
+   colors: it names the program (7). So is the image that the user chose as the icon of the
+   application, in its preview (13.7). Nothing else.
 3. **Surfaces rather than lines.** Areas are separated by their background and by space. Lines
    are only used inside a card or a dialog.
 4. **One shape, one role.** A slightly rounded rectangle can be clicked. A pill or a circle
@@ -564,6 +565,9 @@ The interface has four levels. Each is recognized by its background.
   programs of the computer. An IDE whose icon is not found takes the angle brackets, in `--muted`
   at rest and `--ink` on hover, as "View" (9.2). The palette keeps the icons of the application:
   its IDE commands take the angle brackets (9.12).
+- **The icon of the application** is not an icon of the set either: the preview of "App icon"
+  (9.18) shows the one in use as it is, the Ramure icon (13) or the image that the user chose in
+  its place (13.7).
 - Drawing: a 16 × 16 grid, a 1.4 stroke with no fill, rounded ends and corners, the color of
   the text (`currentColor`).
 
@@ -2210,6 +2214,31 @@ default. A folder chosen applies at once. A failure of "Browse…" or "Open fold
 said under the control, with what to do, and announced; the field keeps its look, its value not
 being at fault. In "Terminal and SSH", group "Session logs": "Log folder", "Where
 Ramure writes one file per recorded session." (9.15).
+
+**App icon**, the last setting of the group "Appearance" of "General", after "Colors", replaces
+the icon of the application with an image of the user's (13.7). Its help says where the icon
+shows: "The icon of the windows, the taskbar and the dock. A square image fits best." on Linux;
+"The icon of the windows and the taskbar; the Start menu keeps Ramure’s. A square image fits
+best." on Windows.
+
+- Its control, on the right, is the icon in use: a 32 px preview and its name beside it, in
+  13.5 px, cut with an ellipsis and whole in its tooltip, "Ramure" for the icon of the application.
+  Under it, "Choose image…", a small standard button that opens the file picker of the system on
+  the images, and "Use Ramure’s", a small ghost button, disabled while the Ramure icon is in use,
+  its tooltip then saying so.
+- An image chosen applies at once, with nothing to confirm: the preview, the windows and the
+  launcher take it. While it is read, the waiting ring (8) appears under the control with
+  "Applying the icon…", and the two buttons are disabled.
+- An image refused leaves the icon as it was, and says why under the control, with what to do,
+  and is announced: a file that cannot be read as an image ("This file could not be read as an
+  image. Choose a PNG, JPEG, SVG or WebP file."), a file over 20 MB ("This image is larger than
+  20 MB. Choose a smaller one."), a picker that does not open. When the windows take the image
+  but the launcher cannot, it is an error all the same, in the same place and color, announced:
+  the message says that the dock keeps the Ramure icon, why, and what to do.
+- Any other failure, a folder that cannot be written, an "Undo" that cannot bring the image back,
+  says what happened, then what to do (12), with the reason of the system after it, in
+  parentheses.
+- "Reset all" of "General" brings back the Ramure icon, and its "Undo" the image.
 
 **Date and time**, a group of "General", says how every date of the application is written
 (12). Its two settings are plain values, with their control on the right, so that what they are
@@ -4201,7 +4230,8 @@ the curves of the graph (10).
 | `--on-brand` | `#ffffff` | The symbol on the tile. |
 
 - These two colors are fixed: they change neither in the dark theme nor with the color theme.
-  The icon is the same everywhere.
+  The icon is the same everywhere, unless the user replaces it with an image of their own
+  (13.7).
 - The name is in `#171a21` on a light background, in `#e6e9ef` on a dark one.
 - The symbol alone takes the color of the text, the blue of the tile, or white. No other.
 
@@ -4235,6 +4265,30 @@ the curves of the graph (10).
   only source of the drawing.
 - The icons in `src-tauri/icons` are derived from the same files by
   `scripts/generate-icons.cjs`. That script only needs to be run again if the drawing changes.
+- `src-tauri/src/appicon.rs` keeps the icon that the user chose (13.7), gives it to the windows,
+  and on Linux to the launcher; `src/lib/settings/appIcon.ts` fits the image in its square.
+
+### 13.7 An icon chosen by the user
+
+The user may replace the icon of the application with an image of their own, in the settings
+(9.18, "App icon"). It is their choice, not a version of the logo: the rules of 13.2 to 13.5
+hold for Ramure's icon, not for theirs.
+
+- **The image is shown as it is.** It is fitted in a square without being distorted, centered,
+  on a transparent background. Ramure adds no tile, no corner and no margin, and crops nothing.
+  An image that is lost on the panel of one theme, a white or a black glyph on transparency,
+  shows so in the preview, as it will on a taskbar of that color: the preview does not back it.
+- **Where it shows.** It replaces the icon of every window, the conflict editor's included, and
+  of the taskbar, while Ramure runs; on Ubuntu, that of the dock and of the app grid too, which
+  may take a moment to follow. The shortcuts that the Windows installer created keep the Ramure
+  icon: they belong to the installer.
+- **Inside the window, the logo stays:** the start page and every place of `Logo.svelte`. The
+  one place that shows the icon itself is the preview of "App icon": the Ramure icon there is
+  `docs/logo/ramure-icon-small.svg`, its tile included, as the taskbar shows it.
+- **Going back** to the Ramure icon removes every copy of the image that Ramure wrote, and
+  nothing else; the folders made for them go too, when nothing else is left in them. "Reset all"
+  keeps the image aside, in the config folder, for its "Undo": that copy goes when another image
+  is chosen, or at the next start.
 
 ## 14. Changing the guidelines
 
