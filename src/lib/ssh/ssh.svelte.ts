@@ -5,6 +5,7 @@ import { listen } from '@tauri-apps/api/event';
 import { tick } from 'svelte';
 import { dialogs } from '../ui/dialogs.svelte';
 import { toasts } from '../ui/toasts.svelte';
+import type { Carrying } from './guard';
 import { secretsHeld } from './secrets';
 import { addressOf, count, listenOf, type Host, type KeyInfo, type Tunnel, type TunnelState } from './types';
 import { focusWithRing } from '../ui/focus';
@@ -360,7 +361,7 @@ class Ssh {
   }
 
   /** The sessions whose tunnels carry open connections: quitting says them, once for all. */
-  carrying(): { title: string; connections: number }[] {
+  carrying(): Carrying[] {
     return this.sessions.flatMap((session) => {
       const connections = this.openConnections(session);
       return connections ? [{ title: session.title, connections }] : [];

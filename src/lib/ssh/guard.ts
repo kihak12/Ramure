@@ -39,6 +39,14 @@ function connectionsCut(connections: number, of: string): string {
     : `${connections} connections are open through the tunnels of ${of}. They will be cut.`;
 }
 
+/** The line of "Quit Ramure?" and of the restart, once for all the sessions whose tunnels carry
+ *  connections; empty when none does. */
+function carriedCut(carrying: Carrying[]): string {
+  const connections = carrying.reduce((n, c) => n + c.connections, 0);
+  if (!connections) return '';
+  return connectionsCut(connections, carrying.length === 1 ? carrying[0].title : `${carrying.length} SSH sessions`);
+}
+
 /**
  * Ending an SSH session, by its tab (`close`) or "Disconnect": ask when its tunnels carry open
  * connections, which a program may be using out of sight (guidelines, 9.15, "Tunnels").
@@ -107,8 +115,8 @@ export async function mayQuit(
   carrying: Carrying[] = [],
 ): Promise<boolean> {
   const { programs, unknown } = await running(sessions);
-  const connections = carrying.reduce((n, c) => n + c.connections, 0);
-  if (!programs && !unknown && !transfers && !editors.length && !unsent.length && !connections) return true;
+  const cut = carriedCut(carrying);
+  if (!programs && !unknown && !transfers && !editors.length && !unsent.length && !cut) return true;
   const terminals = programs
     ? programs === 1
       ? `A program is running in a terminal. It will be stopped ${LOST}.`
@@ -122,8 +130,6 @@ export async function mayQuit(
   const choices = editors.length ? `The choices not saved in the conflict editor will be lost for good: ${editors.join(', ')}.` : '';
   // The changes not sent of the files opened elsewhere stay in their copies (guidelines, 9.24).
   // One line per thing that stops or stays (9.10, 9.15).
-  // Asked once for all the sessions whose tunnels carry connections (9.15, "Tunnels").
-  const cut = connections ? connectionsCut(connections, carrying.length === 1 ? carrying[0].title : `${carrying.length} SSH sessions`) : '';
   const body = [terminals, cut, transfers ? transfersStopped(transfers) : '', choices, ...unsent].filter(Boolean).join('\n');
   return dialogs.confirm({ title: 'Quit Ramure?', body, confirmLabel: 'Quit', danger: true });
 }
@@ -141,15 +147,26 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /**
  * What installing an update would lose, one line each (guidelines, 9.23): the restart closes SSH
- * sessions and their tunnels, local terminals, and what a repository tab does not keep.
+ * sessions and their tunnels, with the connections they carry, local terminals, and what a
+ * repository tab does not keep.
  */
-export async function restartLosses(sessions: Session[], tunnels: number, repos: OpenRepo[], transfers = 0, unsent: string[] = []): Promise<string[]> {
+export async function restartLosses(
+  sessions: Session[],
+  tunnels: number,
+  repos: OpenRepo[],
+  transfers = 0,
+  unsent: string[] = [],
+  carrying: Carrying[] = [],
+): Promise<string[]> {
   const lines: string[] = [];
   const remote = sessions.filter((s) => s.kind === 'ssh' && s.status !== 'closed').length;
   if (remote) {
     const closed = remote === 1 ? '1 SSH session will be closed' : `${remote} SSH sessions will be closed`;
     lines.push(tunnels ? `${closed}, and ${plural(tunnels, 'tunnel')} with ${remote === 1 ? 'it' : 'them'}.` : `${closed}.`);
   }
+  // With the words of "Quit Ramure?" (9.15, "Tunnels").
+  const cut = carriedCut(carrying);
+  if (cut) lines.push(cut);
   const { programs, unknown } = await running(sessions);
   if (programs) {
     lines.push(

@@ -2121,7 +2121,8 @@ service that only one side can see. Three kinds, named with the words and the fl
   through the tunnels of this session. It will be cut." With no open connection, nothing is asked,
   as a tunnel that only listens loses nothing.
   Closing the window asks once for all the sessions, in "Quit Ramure?", on a line of its own:
-  "3 connections are open through the tunnels of web-staging. They will be cut.", or, for several
+  "3 connections are open through the tunnels of web-staging. They will be cut.", or, for one,
+  "A connection is open through the tunnels of web-staging. It will be cut.", or, for several
   sessions, "…through the tunnels of 2 SSH sessions…".
 - **A session that ends** stops its tunnels and frees their ports. **A lost connection** does not:
   while it is retried, the ports stay taken, so that no other program takes them; a new
@@ -2863,6 +2864,8 @@ next start does not bring back.
 - A warning box lists what would be lost, one line each, only those that apply, in plurals that
   agree:
   - "2 SSH sessions will be closed, and 1 tunnel with them.";
+  - "3 connections are open through the tunnels of web-staging. They will be cut.", with the words
+    of "Quit Ramure?" (9.15, "Tunnels"), only when connections are open;
   - "Programs are running in 2 terminals. They will be stopped and their output lost.", with the
     words of "Quit Ramure?" (9.15); where there is no way to know, on Windows: "3 terminals are
     open. Whatever runs in them will be stopped and its output lost.";
