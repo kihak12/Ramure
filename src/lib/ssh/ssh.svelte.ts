@@ -354,6 +354,19 @@ class Ssh {
     ].map((row) => ({ ...row, state: t.states[row.tunnel.id] ?? IDLE }));
   }
 
+  /** The connections open through the tunnels of a session: closing it asks first (9.15). */
+  openConnections(session: Session): number {
+    return this.tunnelsOf(session).reduce((n, row) => n + row.state.connections, 0);
+  }
+
+  /** The sessions whose tunnels carry open connections: quitting says them, once for all. */
+  carrying(): { title: string; connections: number }[] {
+    return this.sessions.flatMap((session) => {
+      const connections = this.openConnections(session);
+      return connections ? [{ title: session.title, connections }] : [];
+    });
+  }
+
   /** "2 tunnels are paused. Connections in progress are cut.", for the panel of a lost connection;
    *  empty when no tunnel was running. */
   tunnelsPaused(session: Session): string {

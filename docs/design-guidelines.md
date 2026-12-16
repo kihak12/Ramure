@@ -1716,10 +1716,13 @@ own, under its graph (9.20).
   which has the focus, and "Close terminal", a danger button. A shell waiting at its prompt closes
   without a question.
 - Closing the window asks the same way when a program runs in a local terminal, here or under a
-  repository (9.20): "Quit Ramure?", and "Quit". The text agrees with the number of terminals:
+  repository (9.20), or when anything listed below would stop or stay: "Quit Ramure?", and
+  "Quit". The text agrees with the number of terminals:
   "Programs are running in 2 terminals. They will be stopped and their output lost." It also says
-  what else would stop or stay, each on a line of its own (9.10): a transfer of the Files module, the choices of a conflict editor
-  in its window (9.26), a change not sent of a file opened elsewhere, whose copy stays (9.24).
+  what else would stop or stay, each on a line of its own (9.10): the connections open through
+  the tunnels of SSH sessions (below, "Tunnels"), a transfer of the Files module, the choices of a
+  conflict editor in its window (9.26), a change not sent of a file opened elsewhere, whose copy
+  stays (9.24).
 - On Windows, the application cannot tell whether a program runs. The tab of one terminal, which
   the user is looking at, closes without a question; closing the window, or the tab of a
   repository, asks as soon as a shell is open: "A terminal is open…".
@@ -1737,7 +1740,8 @@ Ctrl + K and Ctrl + , included; it lets through the shortcuts with Shift or Alt 
 function keys (11), and two more, Ctrl + Page Down and Ctrl + Page Up. Four shortcuts of the
 SSH module serve to leave it: Ctrl + Page Down and Ctrl + Page Up go to the next and the
 previous tab, as in the terminals of the system, Ctrl + Shift + W closes the tab, as its cross
-does (a program that runs in a local terminal asks first; a session is closed at once), and
+does (a program that runs in a local terminal asks first, and so does a session whose tunnels
+carry open connections; any other session is closed at once), and
 Ctrl + Shift + H gives the keyboard to the filter of the host book, with its ring. They are the commands "Next terminal tab", "Previous terminal tab",
 "Close terminal tab" and "Go to the host book" of the palette, which Ctrl + Shift + P opens from
 a terminal.
@@ -2085,7 +2089,9 @@ service that only one side can see. Three kinds, named with the words and the fl
   the keyboard goes back to "Edit", or to "Edit host…" for a tunnel now kept on the host, with
   the ring after a key only (11).
 - **"Stop" and "Remove" act at once**, with no confirmation: nothing is lost that cannot be
-  started or added again in a click, and a program that was using the tunnel sees a refusal.
+  started or added again in a click, and a program that was using the tunnel sees a refusal. The
+  row says how many connections the tunnel carries, next to these buttons; a tab or the window
+  does not, so closing them asks (below).
 - **The tab** of a session whose tunnels listen carries the "tunnel" icon, 14 px in `--muted`,
   between its name and its cross, with "2 tunnels listening" as tooltip and accessible name, as
   the log does (9.7).
@@ -2106,6 +2112,17 @@ service that only one side can see. Three kinds, named with the words and the fl
   may work. Under the row, in `--warn` at 11.5 px, the last such failure only, with its time in
   `--muted`, to the second, on the clock of the settings (9.18): "Last connection refused: nothing answers at localhost:5432 on the server.", or, for
   a remote forward, "…at localhost:3000 on this machine." No notification: a program that retries would raise one every second.
+- **Closing a session whose tunnels carry connections asks first**: a program may be using them
+  out of sight, a database client in the middle of a query, a browser through the proxy. The cross
+  of its tab, a middle click on it, Ctrl + Shift + W and "Close terminal tab" ask
+  "Close web-staging?", "3 connections are open through the tunnels of this session. They will be
+  cut.", with "Cancel", which has the focus, and "Close tab", a danger button; "Disconnect" asks
+  "Disconnect from web-staging?", with "Disconnect". One connection: "A connection is open
+  through the tunnels of this session. It will be cut." With no open connection, nothing is asked,
+  as a tunnel that only listens loses nothing.
+  Closing the window asks once for all the sessions, in "Quit Ramure?", on a line of its own:
+  "3 connections are open through the tunnels of web-staging. They will be cut.", or, for several
+  sessions, "…through the tunnels of 2 SSH sessions…".
 - **A session that ends** stops its tunnels and frees their ports. **A lost connection** does not:
   while it is retried, the ports stay taken, so that no other program takes them; a new
   connection to them is refused at once, the open ones are cut, and the rows say "Waiting for the
