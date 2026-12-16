@@ -689,7 +689,7 @@ The interface has four levels. Each is recognized by its background.
 | Token | Value | Use |
 |---|---|---|
 | `--ease` | `cubic-bezier(0.2, 0.8, 0.2, 1)` | The only curve in the application. Only a continuous rotation or a continuous sweep is linear. |
-| `--t-fast` | 110 ms | Hover, press, focus, color change, disappearance; the rest of the pointer before the lane under it stands out (10.2). |
+| `--t-fast` | 110 ms | Hover, press, focus, color change, disappearance; the rest of the pointer before the lane under it stands out (10.2); the glide of a notch of the wheel in the conflict editor (9.26). |
 | `--t-med` | 200 ms | Appearance of a menu or a dialog, folding of a section. |
 | `--t-slow` | 340 ms | Long move: the rail marker, reordering of a list. |
 | `--t-step` | 14 ms | Delay between two elements of a staggered entrance. |
@@ -702,7 +702,9 @@ Transitions written in script read the same tokens, through `src/lib/ui/motion.t
 **What is animated.** Opacity, position (`transform`) and colors. An appearance comes from
 close by: an offset of 6 to 10 px at most. One width: the fill of a progress bar, which follows
 what it measures, in `--t-med`. One scale besides the press effect: a color swatch
-grows to 112% on hover, in `--t-fast` (9.21).
+grows to 112% on hover, in `--t-fast` (9.21). One scroll: a notch of the mouse wheel in the
+conflict editor glides in `--t-fast`, its three columns together (9.26), as the system's own
+scroll would.
 
 **The press effect.** A button shrinks to 97% while it is clicked. This applies to buttons,
 toolbar buttons and rail buttons, and to nothing else. A button made of an icon alone is a
@@ -715,7 +717,11 @@ button: the cross and the "+" of a tab bar, the close button of a notification o
   appears at once.
 - The lane under the pointer (10.2): it stands out with no fade, once the pointer has rested
   `--t-fast` on it, so that sweeping the rows does not make it blink; it goes back at once.
-- The scrolling of the graph, of the diff and of the terminal.
+- The scrolling of the graph, of the diff, of the text comparator and of the terminal: what the
+  system does with the wheel is left to it. The conflict editor alone takes the wheel over, to
+  move its three columns together, and glides it as above (9.26).
+- A jump to a place, a mark of an overview strip, the previous or next change or conflict: it is
+  immediate.
 - The width of "Graph" when the scroll stops (10.1): it changes at once.
 - The move of the selection from the keyboard: it is immediate.
 - The width of a card that is hidden or shown: the graph would be laid out again at every frame.
@@ -3385,8 +3391,13 @@ shrinks, and the columns scroll sideways, as one; the header, the toolbar and th
   faces its line there, and the header of a conflict faces its band. Where a column has fewer
   rows, a blank of the missing height fills it, so that the three columns keep the same height:
   a scroll of one, by the wheel, its bar or the keyboard, moves the three. The wheel moves the
-  three at once, in the same frame, none behind the others and with no animation (8); a wheel
-  turned sideways scrolls the column under the pointer alone. The bars of the three columns are
+  three together, in the same frame, none behind the others: a notch of the mouse wheel glides
+  in `--t-fast`, on `--ease` (8), and a notch that comes during a glide adds its own to it,
+  nothing starting again, so that a quick turn speeds up evenly; a touchpad, whose small steps
+  already glide, moves them at once, and so does a notch when the system asks for less
+  animation. A scroll from anywhere else, the bar, the keyboard, the
+  overview, stops the glide where it is. A wheel turned sideways scrolls the column under the
+  pointer alone. The bars of the three columns are
   as high, 33 px, a small button and the padding of a bar, so that their first rows start
   together. The blanks follow the result as
   lines are kept or typed. A line typed over still faces the line it was: where the rows changed,
@@ -3541,8 +3552,8 @@ strip carries no mark, and a click there goes to the end of the file.
   of the strip of its side, the left half in `--l0` for side 1, the right one in `--l1` for side
   2: the place says it, not the color alone (11).
 - A click goes to the nearest mark within 12 px, a 24 px target around the thin ones, or else to
-  the place clicked: it comes to the middle of the three columns, at once, as a scroll does (8); a
-  conflict becomes the current one, a change the last one reached (F7). The tooltip of a mark says what and where: "Conflict 2 · lines
+  the place clicked: it comes to the middle of the three columns, at once, as any jump to a place
+  (8); a conflict becomes the current one, a change the last one reached (F7). The tooltip of a mark says what and where: "Conflict 2 · lines
   112 to 115 · decided", "to decide" or "edited by hand" in the other states, "Change merged by
   git from Upstream · line 40".
 - The strip has no hover of its own: the pointer is a hand over it, and a mark shows its tooltip.
