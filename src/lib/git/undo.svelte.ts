@@ -2,6 +2,8 @@
 // the core runs back or forth (`src-tauri/src/git/undo.rs`), how the action is named, and what an
 // undo and a redo give back, said in their notification.
 
+import type { DeletedBranch } from './types';
+
 /** Where HEAD is: on a branch, or detached on a commit. */
 export interface Target {
   branch: string | null;
@@ -23,6 +25,7 @@ export type Step =
   | { kind: 'switch'; from: Target; to: Target }
   | { kind: 'branch-create'; name: string; sha: string; from: Target | null }
   | { kind: 'branch-delete'; name: string; sha: string; upstream: string | null }
+  | { kind: 'branches-delete'; branches: DeletedBranch[] }
   | { kind: 'branch-rename'; from: string; to: string }
   | { kind: 'discard'; files: FileSnap[] };
 

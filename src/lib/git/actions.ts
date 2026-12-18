@@ -5,10 +5,11 @@ import { invoke } from '@tauri-apps/api/core';
 import { dialogs } from '../ui/dialogs.svelte';
 import type { MenuItem } from '../ui/menu.svelte';
 import { toasts } from '../ui/toasts.svelte';
+import { UNDO_UNTIL, landedText, lostText } from './cleanup';
 import { refName } from './drag.svelte';
 import { bare, type Label } from './labels';
 import { OPERATION, type Repo } from './repo.svelte';
-import type { CommitRow, FileChange, Relation, ResetMode, Stash } from './types';
+import type { Audited, CommitRow, FileChange, Relation, ResetMode, Stash } from './types';
 
 const short = (sha: string) => sha.slice(0, 7);
 const commits = (count: number) => `${count} commit${count === 1 ? '' : 's'}`;
@@ -120,16 +121,50 @@ export async function renameBranch(repo: Repo, name: string) {
   await repo.refOp({ op: 'branch-rename', name, newName: String(answers.name) }, `Branch renamed to ${answers.name}`);
 }
 
+/** Read first as the clean-up reads it (guidelines, 9.30): a branch whose work is in main goes
+ *  without the checkbox, which git would need after a squash merge. */
 export async function deleteBranch(repo: Repo, name: string) {
+  let read: Audited | null = null;
+  let main = 'main';
+  try {
+    const audit = await repo.auditBranches(name);
+    read = audit.branches[0] ?? null;
+    main = audit.base ?? audit.remoteBase ?? main;
+  } catch {
+    // Not read, there being no main to compare with: git checks the branch itself.
+  }
+  const landed = !!read && (read.merged || read.content);
+  const body = ['Only the local branch is deleted.'];
+  let warning: string | undefined;
+  if (read && landed) body.push(landedText(read, main));
+  else if (read && read.lost > 0) {
+    const them = read.lost === 1 ? 'it' : 'them';
+    warning = `${lostText(read)} Deleting the branch loses ${them}; Undo brings ${them} back, ${UNDO_UNTIL}`;
+  } else if (read) body.push(`It is not merged into ${main}, but its commits are on other branches or on the remote.`);
   const answers = await dialogs.ask({
     title: `Delete branch ${name}?`,
-    body: 'Only the local branch is deleted. Its commits stay reachable as long as another branch or a tag contains them.',
-    fields: [{ name: 'force', label: 'Delete even if it is not merged', type: 'checkbox', value: false }],
+    body: body.join('\n'),
+    warning,
+    fields: landed ? [] : [{ name: 'force', label: 'Delete even if it is not merged', type: 'checkbox', value: false }],
     confirmLabel: 'Delete',
     danger: true,
   });
   if (!answers) return;
-  await repo.refOp({ op: 'branch-delete', name, force: answers.force === true }, `Branch ${name} deleted`);
+  await repo.refOp({ op: 'branch-delete', name, force: landed || answers.force === true }, `Branch ${name} deleted`);
+}
+
+/** Opens the clean-up of the branches (guidelines, 9.30). */
+export function cleanUpBranches(repo: Repo) {
+  if (!repo.result || repo.locked) return;
+  repo.cleaning = true;
+}
+
+/** Why the clean-up cannot open, if it cannot: the palette says it in a few words, the menu in a
+ *  sentence (`sentence`) (9.9, 9.30). */
+export function cleanUpBlocked(repo: Repo, sentence = false): string | undefined {
+  if (repo.locked) return sentence ? 'git is working: wait until it has finished' : 'git is working';
+  if (!repo.refs?.branches.some((b) => !b.current)) return sentence ? 'There is no branch to clean up besides the current one' : 'no other branch';
+  return undefined;
 }
 
 export async function deleteRemoteBranch(repo: Repo, name: string) {
@@ -495,7 +530,9 @@ export function labelMenu(repo: Repo, label: Label, sha: string): MenuItem[] {
   items.push({ separator: true }, { label: 'Create branch here…', icon: 'branch', run: () => void createBranch(repo, sha, target) });
   if (local) {
     items.push({ label: 'Rename branch…', icon: 'pencil', run: () => void renameBranch(repo, local) });
-    destructive.push({ label: 'Delete branch…', icon: 'trash', danger: true, disabled: isCurrent, run: () => void deleteBranch(repo, local) });
+    destructive.push({ label: 'Delete branch…', icon: 'trash', danger: true, disabled: isCurrent, hint: isCurrent ? 'You cannot delete the branch you are on' : undefined, run: () => void deleteBranch(repo, local) });
+    const blocked = cleanUpBlocked(repo, true);
+    destructive.push({ label: 'Clean up branches…', icon: 'trash', danger: true, disabled: !!blocked, hint: blocked, run: () => cleanUpBranches(repo) });
   }
   for (const name of label.remotes) {
     destructive.push({ label: `Delete ${name} from the remote…`, icon: 'trash', danger: true, run: () => void deleteRemoteBranch(repo, name) });

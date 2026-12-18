@@ -48,6 +48,16 @@ pub struct Target {
     pub sha: String,
 }
 
+/// A branch deleted, as it was: what brings it back.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeletedBranch {
+    pub name: String,
+    pub sha: String,
+    /// The remote branch it tracked, even gone.
+    pub upstream: Option<String>,
+}
+
 /// An action that can be undone, and redone.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", rename_all_fields = "camelCase")]
@@ -63,6 +73,8 @@ pub enum Step {
     /// A branch created, switched to when `from` is set.
     BranchCreate { name: String, sha: String, from: Option<Target> },
     BranchDelete { name: String, sha: String, upstream: Option<String> },
+    /// The branches deleted by a clean-up (guidelines, 9.30), in one go.
+    BranchesDelete { branches: Vec<DeletedBranch> },
     BranchRename { from: String, to: String },
     Discard { files: Vec<FileSnap> },
 }
@@ -93,7 +105,7 @@ pub struct Undone {
     pub refused: Option<Refusal>,
 }
 
-fn quiet(repo: &Path, args: &[&str]) -> Option<String> {
+pub(super) fn quiet(repo: &Path, args: &[&str]) -> Option<String> {
     run(repo, args).ok().map(|out| text(&out).trim().to_string()).filter(|s| !s.is_empty())
 }
 
@@ -106,11 +118,11 @@ fn head(repo: &Path) -> Option<String> {
     quiet(repo, &["rev-parse", "--verify", "-q", "HEAD"])
 }
 
-fn current_branch(repo: &Path) -> Option<String> {
+pub(super) fn current_branch(repo: &Path) -> Option<String> {
     quiet(repo, &["symbolic-ref", "--short", "-q", "HEAD"])
 }
 
-fn branch_sha(repo: &Path, name: &str) -> Option<String> {
+pub(super) fn branch_sha(repo: &Path, name: &str) -> Option<String> {
     quiet(repo, &["rev-parse", "--verify", "-q", &format!("refs/heads/{name}^{{commit}}")])
 }
 
@@ -132,7 +144,8 @@ pub fn mark(repo: &Path, index: bool, snapshot: bool, name: Option<&str>) -> Mar
         index: if index { quiet(repo, &["write-tree"]) } else { None },
         snapshot: if snapshot { quiet(repo, &["stash", "create"]) } else { None },
         named: name.and_then(|n| branch_sha(repo, n)),
-        upstream: name.and_then(|n| quiet(repo, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", &format!("{n}@{{upstream}}")])),
+        // `for-each-ref` names it even when it is gone, where `@{upstream}` fails.
+        upstream: name.and_then(|n| quiet(repo, &["for-each-ref", "--format=%(upstream:short)", &format!("refs/heads/{n}")])),
     }
 }
 
@@ -219,6 +232,25 @@ fn switch_or_refuse(journal: &mut Vec<CommandLog>, repo: &Path, target: &Target)
         }
         Err(e) => Err(e),
     }
+}
+
+/// Links the branch `name` again to `upstream`, its remote branch (`origin/feat/x`). git refuses
+/// to link a branch to a remote branch that is gone: its configuration is then written as git had
+/// it, so that the branch shows gone again.
+fn relink(journal: &mut Vec<CommandLog>, repo: &Path, name: &str, upstream: &str) {
+    if quiet(repo, &["rev-parse", "--verify", "-q", &format!("refs/remotes/{upstream}")]).is_some() {
+        let _ = step(journal, repo, &["branch", "-q", &format!("--set-upstream-to={upstream}"), name]);
+        return;
+    }
+    // The remote is the longest of the remotes that `upstream` starts with: a remote name can
+    // hold a slash too.
+    let remotes = quiet(repo, &["remote"]).unwrap_or_default();
+    let Some(remote) = remotes.lines().filter(|r| upstream.strip_prefix(r).is_some_and(|rest| rest.len() > 1 && rest.starts_with('/'))).max_by_key(|r| r.len()) else {
+        return;
+    };
+    let merge = format!("refs/heads/{}", &upstream[remote.len() + 1..]);
+    let _ = step(journal, repo, &["config", &format!("branch.{name}.remote"), remote]);
+    let _ = step(journal, repo, &["config", &format!("branch.{name}.merge"), &merge]);
 }
 
 /// Runs `step` backward (undo) or forward (redo).
@@ -337,8 +369,7 @@ pub fn apply(journal: &mut Vec<CommandLog>, repo: &Path, step_: &Step, redo: boo
                 }
                 step(journal, repo, &["branch", "-q", name, sha])?;
                 if let Some(upstream) = upstream {
-                    // Its link to the remote branch, if that one is still there.
-                    let _ = step(journal, repo, &["branch", "-q", &format!("--set-upstream-to={upstream}"), name]);
+                    relink(journal, repo, name, upstream);
                 }
             } else {
                 if branch_sha(repo, name).as_deref() != Some(sha.as_str()) {
@@ -348,6 +379,33 @@ pub fn apply(journal: &mut Vec<CommandLog>, repo: &Path, step_: &Step, redo: boo
                     return refuse(Why::Moved, format!("You are on {name}: it cannot be deleted. Nothing was changed."));
                 }
                 step(journal, repo, &["branch", "-q", "-D", name])?;
+            }
+            RAN
+        }
+        Step::BranchesDelete { branches } => {
+            if !redo {
+                if let Some(again) = branches.iter().find(|b| branch_sha(repo, &b.name).is_some()) {
+                    return refuse(Why::Moved, format!("A branch named {} exists again. Nothing was changed.", again.name));
+                }
+                for branch in branches {
+                    step(journal, repo, &["branch", "-q", &branch.name, &branch.sha])?;
+                    if let Some(upstream) = &branch.upstream {
+                        relink(journal, repo, &branch.name, upstream);
+                    }
+                }
+            } else {
+                let current = current_branch(repo);
+                for branch in branches {
+                    if branch_sha(repo, &branch.name).as_deref() != Some(branch.sha.as_str()) {
+                        return refuse(Why::Moved, format!("{} has moved since. Nothing was changed.", branch.name));
+                    }
+                    if current.as_deref() == Some(branch.name.as_str()) {
+                        return refuse(Why::Moved, format!("You are on {}: it cannot be deleted. Nothing was changed.", branch.name));
+                    }
+                }
+                for branch in branches {
+                    step(journal, repo, &["branch", "-q", "-D", &branch.name])?;
+                }
             }
             RAN
         }
@@ -583,6 +641,46 @@ mod tests {
         assert_eq!(branch_sha(&repo.0, "feature").as_deref(), Some(first.as_str()));
         assert_eq!(redo(&repo, &delete).refused, None);
         assert_eq!(branch_sha(&repo.0, "feature"), None);
+    }
+
+    #[test]
+    fn deleted_branches_come_back_linked_to_their_remote_branch_even_gone() {
+        let origin = Scratch::new("undo-many-origin");
+        origin.git(&["config", "receive.denyCurrentBranch", "ignore"]);
+        let first = commit(&origin, "a.txt", "one\n", "first");
+        origin.git(&["branch", "-q", "kept"]);
+        origin.git(&["branch", "-q", "gone"]);
+        let clone = Scratch::new("undo-many");
+        clone.git(&["remote", "add", "origin", origin.0.to_str().unwrap()]);
+        clone.git(&["fetch", "-q", "origin"]);
+        clone.git(&["reset", "-q", "--hard", "origin/main"]);
+        for name in ["kept", "gone"] {
+            clone.git(&["branch", "-q", "--track", name, &format!("origin/{name}")]);
+        }
+        clone.git(&["branch", "-q", "local"]);
+        origin.git(&["branch", "-q", "-D", "gone"]);
+        clone.git(&["fetch", "-q", "--prune", "origin"]);
+        let marked = mark(&clone.0, false, false, Some("gone"));
+        assert_eq!(marked.upstream.as_deref(), Some("origin/gone"));
+
+        let branches: Vec<DeletedBranch> = ["kept", "gone", "local"]
+            .iter()
+            .map(|name| DeletedBranch { name: name.to_string(), sha: first.clone(), upstream: mark(&clone.0, false, false, Some(name)).upstream })
+            .collect();
+        clone.git(&["branch", "-q", "-D", "kept", "gone", "local"]);
+        let step = Step::BranchesDelete { branches };
+        assert_eq!(undo(&clone, &step).refused, None);
+        let track = clone.git(&["for-each-ref", "--format=%(refname:short) %(upstream:short) %(upstream:track)", "refs/heads"]);
+        assert!(track.contains("gone origin/gone [gone]"), "{track}");
+        assert!(track.contains("kept origin/kept"), "{track}");
+        assert!(track.lines().any(|l| l.trim() == "local"), "{track}");
+
+        assert_eq!(redo(&clone, &step).refused, None);
+        assert_eq!(clone.git(&["for-each-ref", "--format=%(refname:short)", "refs/heads"]).trim(), "main");
+        // A branch made again under one of the names: the undo refuses, all of it.
+        clone.git(&["branch", "-q", "gone"]);
+        assert_eq!(undo(&clone, &step).refused.unwrap().why, Why::Moved);
+        assert_eq!(branch_sha(&clone.0, "kept"), None);
     }
 
     #[test]

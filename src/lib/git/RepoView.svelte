@@ -7,6 +7,7 @@
   import Graph from './Graph.svelte';
   import { SIDES, TERMINAL, fit, fitTerminal, layout, saveLayout } from './layout.svelte';
   import OperationBanner from './OperationBanner.svelte';
+  import CleanupDialog from './CleanupDialog.svelte';
   import RebaseDialog from './RebaseDialog.svelte';
   import type { Repo } from './repo.svelte';
   import Sidebar from './Sidebar.svelte';
@@ -309,6 +310,7 @@
     <StatusBar {repo} />
   {/if}
   <RebaseDialog {repo} />
+  <CleanupDialog {repo} />
 </div>
 
 <style>

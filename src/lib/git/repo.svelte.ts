@@ -16,11 +16,14 @@ import { prefs, type Settings } from './prefs.svelte';
 import { RepoTerminals } from './terminals.svelte';
 import { UndoHistory, short, subject, target, targetName, type Entry, type FileSnap, type Mark, type Undone } from './undo.svelte';
 import type {
+  Audit,
+  Cleaned,
   CommandLog,
   CommitDetail,
   CommitRow,
   ConflictFile,
   Diff,
+  DeletedBranch,
   Done,
   FileChange,
   HistoryOp,
@@ -149,6 +152,8 @@ export class Repo {
   holdConflictFile = false;
   /** Moves the editor open in the main window to its window: set by the view while it is open. */
   moveEditor: (() => void) | null = null;
+  /** The dialog that cleans up the branches is open (guidelines, 9.30). */
+  cleaning = $state(false);
   /** Plan of an interactive rebase being prepared; the dialog opens when it exists. */
   rebasePlan = $state.raw<RebasePlan | null>(null);
   /** The message being reworded in the detail panel (guidelines, 9.25), kept as a draft while
@@ -637,6 +642,51 @@ export class Repo {
     } finally {
       this.switching = null;
     }
+  }
+
+  // --- Cleaning up branches (guidelines, 9.30) ----------------------------------------------
+
+  /** Reads the local branches against main: those that could go, or the branch `only`. */
+  auditBranches(only: string | null = null) {
+    return this.git<Audit>('git_branches_audit', { only }, true);
+  }
+
+  /** Deletes the branches checked in the clean-up, as one action of the history; a branch that
+   *  moved since it was read is kept, and the warning says why. */
+  async deleteBranches(branches: DeletedBranch[]) {
+    if (!this.result || this.busy || !branches.length) return false;
+    this.busy = 'branches-delete';
+    let ok = false;
+    try {
+      const { deleted, kept } = await this.git<Cleaned>('git_branches_delete', { branches });
+      const names = deleted.map((b) => b.name).join(', ');
+      const count = (n: number) => `${n} branch${n === 1 ? '' : 'es'}`;
+      if (deleted.length === 1) {
+        const [one] = deleted;
+        this.steps.add({
+          label: `delete branch ${one.name}`,
+          step: { kind: 'branches-delete', branches: deleted },
+          undone: `${one.name} is back at ${short(one.sha)}.`,
+          redone: `${one.name} is deleted again.`,
+        });
+      } else if (deleted.length > 1) {
+        this.steps.add({
+          label: `delete ${count(deleted.length)}`,
+          step: { kind: 'branches-delete', branches: deleted },
+          undone: `The ${count(deleted.length)} are back: ${names}.`,
+          redone: `The ${count(deleted.length)} are deleted again.`,
+        });
+      }
+      if (!kept.length) toasts.ok(deleted.length === 1 ? `Branch ${names} deleted` : `${count(deleted.length)} deleted`, deleted.length === 1 ? '' : names);
+      else toasts.warn(`${deleted.length} of ${count(branches.length)} deleted`, kept.map((k) => k.why).join('\n'));
+      ok = deleted.length > 0;
+    } catch (e) {
+      toasts.err('Could not delete the branches', errorText(e));
+    } finally {
+      this.busy = '';
+    }
+    await this.reload();
+    return ok;
   }
 
   async history(op: HistoryOp, done: string, failed = 'Operation failed') {

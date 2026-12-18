@@ -135,6 +135,48 @@ export interface Branch {
   current: boolean;
 }
 
+/** A local branch read against main, for a clean-up (guidelines, 9.30). */
+export interface Audited {
+  name: string;
+  sha: string;
+  /** The remote branch it tracks, even gone. */
+  upstream: string | null;
+  gone: boolean;
+  /** The remote branch that stays when it is deleted. */
+  remoteBranch: string | null;
+  /** All its commits are in main. */
+  merged: boolean;
+  /** Its commits are not in main, but its changes are, as after a squash merge. */
+  content: boolean;
+  /** Its tip is that of main: no commit of its own yet. */
+  fresh: boolean;
+  /** Its commits that no other branch, remote branch or tag holds, and the subject of the last. */
+  lost: number;
+  lastLost: string | null;
+  /** Another worktree where it is checked out, as seen from this one. */
+  worktree: string | null;
+}
+
+export interface Audit {
+  /** Main here (`main`) and on the remote (`origin/main`), when they exist. */
+  base: string | null;
+  remoteBase: string | null;
+  branches: Audited[];
+}
+
+/** A branch to delete, as it was read: what brings it back. */
+export interface DeletedBranch {
+  name: string;
+  sha: string;
+  upstream: string | null;
+}
+
+/** What a clean-up deleted, and what it kept, with why. */
+export interface Cleaned {
+  deleted: DeletedBranch[];
+  kept: { name: string; why: string }[];
+}
+
 export interface NamedRef {
   name: string;
   sha: string;
