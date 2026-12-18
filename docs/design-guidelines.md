@@ -731,7 +731,10 @@ button: the cross and the "+" of a tab bar, the close button of a notification o
 
 **The only two loops.** The waiting indicator, in its five forms below, for as long as the
 operation or the wait lasts.
-The halo of the current commit in the graph: a ring that widens and fades, in 2.4 s.
+The halo of the current commit in the graph: a ring that widens and fades, in 2.4 s. It stops
+while a diff or the conflict editor covers the graph: a loop that cannot be seen still repaints
+what lies over it at every frame, the whole table of a long diff. It starts again when the graph
+is uncovered, at once, as what covered it leaves.
 
 The waiting indicator takes one of five forms, each in its own place:
 
