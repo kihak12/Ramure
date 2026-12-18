@@ -12,7 +12,7 @@
   import ImportDialog from './ImportDialog.svelte';
   import type { MenuItem } from '../ui/menu.svelte';
   import { display, keys } from '../ui/keys.svelte';
-  import { mayCloseTerminal } from './guard';
+  import { mayCloseTab } from './guard';
   import { ssh, STATUS, type Session } from './ssh.svelte';
   import Terminal from './Terminal.svelte';
   import { addressOf, count, emptyHost, hostTexts, type Host } from './types';
@@ -123,9 +123,10 @@
     void tick().then(() => tabsEl?.querySelectorAll<HTMLElement>('[role="tab"]')[tabs.indexOf(next)]?.focus());
   }
 
-  /** The cross or the middle click: if a program runs in a local terminal, ask first. */
+  /** The cross or the middle click: if a program runs in a local terminal, or the tunnels of a
+   *  session carry open connections, ask first. */
   async function closeTab(session: Session) {
-    if (await mayCloseTerminal(session)) ssh.close(session.key);
+    if (await mayCloseTab(session, ssh.openConnections(session))) ssh.close(session.key);
   }
 
   /** The menu of the row: the deletion asked for, then the focus to the filter of the book. */

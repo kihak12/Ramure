@@ -26,6 +26,48 @@ async function running(sessions: Session[]) {
 
 const LOST = 'and its output lost';
 
+/** An SSH session whose tunnels carry open connections, and their number (guidelines, 9.15). */
+export interface Carrying {
+  title: string;
+  connections: number;
+}
+
+/** "3 connections are open through the tunnels of web-staging. They will be cut." */
+function connectionsCut(connections: number, of: string): string {
+  return connections === 1
+    ? `A connection is open through the tunnels of ${of}. It will be cut.`
+    : `${connections} connections are open through the tunnels of ${of}. They will be cut.`;
+}
+
+/** The line of "Quit Ramure?" and of the restart, once for all the sessions whose tunnels carry
+ *  connections; empty when none does. */
+function carriedCut(carrying: Carrying[]): string {
+  const connections = carrying.reduce((n, c) => n + c.connections, 0);
+  if (!connections) return '';
+  return connectionsCut(connections, carrying.length === 1 ? carrying[0].title : `${carrying.length} SSH sessions`);
+}
+
+/**
+ * Ending an SSH session, by its tab (`close`) or "Disconnect": ask when its tunnels carry open
+ * connections, which a program may be using out of sight (guidelines, 9.15, "Tunnels").
+ */
+export async function mayEndSession(session: Session, connections: number, how: 'close' | 'disconnect'): Promise<boolean> {
+  if (!connections) return true;
+  const close = how === 'close';
+  return dialogs.confirm({
+    title: close ? `Close ${session.title}?` : `Disconnect from ${session.title}?`,
+    body: connectionsCut(connections, 'this session'),
+    confirmLabel: close ? 'Close tab' : 'Disconnect',
+    danger: true,
+  });
+}
+
+/** The cross of a tab of the SSH module: a local terminal asks for its program, a session for the
+ *  connections of its tunnels. */
+export function mayCloseTab(session: Session, connections: number): Promise<boolean> {
+  return session.kind === 'local' ? mayCloseTerminal(session) : mayEndSession(session, connections, 'close');
+}
+
 /** Closing the tab of a local terminal: ask only when a program is known to run in it. */
 export async function mayCloseTerminal(session: Session): Promise<boolean> {
   const { programs } = await running([session]);
@@ -64,10 +106,17 @@ const transfersStopped = (n: number) =>
   n === 1 ? 'A transfer is running. It will be stopped; the files already copied stay.' : `${n} transfers are running. They will be stopped; the files already copied stay.`;
 
 /** Quitting the application stops every local terminal, those of the repositories and those of
- *  the SSH module, and the transfers of the Files module. */
-export async function mayQuit(sessions: Session[], transfers = 0, editors: string[] = [], unsent: string[] = []): Promise<boolean> {
+ *  the SSH module, the tunnels of the SSH sessions, and the transfers of the Files module. */
+export async function mayQuit(
+  sessions: Session[],
+  transfers = 0,
+  editors: string[] = [],
+  unsent: string[] = [],
+  carrying: Carrying[] = [],
+): Promise<boolean> {
   const { programs, unknown } = await running(sessions);
-  if (!programs && !unknown && !transfers && !editors.length && !unsent.length) return true;
+  const cut = carriedCut(carrying);
+  if (!programs && !unknown && !transfers && !editors.length && !unsent.length && !cut) return true;
   const terminals = programs
     ? programs === 1
       ? `A program is running in a terminal. It will be stopped ${LOST}.`
@@ -81,7 +130,7 @@ export async function mayQuit(sessions: Session[], transfers = 0, editors: strin
   const choices = editors.length ? `The choices not saved in the conflict editor will be lost for good: ${editors.join(', ')}.` : '';
   // The changes not sent of the files opened elsewhere stay in their copies (guidelines, 9.24).
   // One line per thing that stops or stays (9.10, 9.15).
-  const body = [terminals, transfers ? transfersStopped(transfers) : '', choices, ...unsent].filter(Boolean).join('\n');
+  const body = [terminals, cut, transfers ? transfersStopped(transfers) : '', choices, ...unsent].filter(Boolean).join('\n');
   return dialogs.confirm({ title: 'Quit Ramure?', body, confirmLabel: 'Quit', danger: true });
 }
 
@@ -98,15 +147,26 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /**
  * What installing an update would lose, one line each (guidelines, 9.23): the restart closes SSH
- * sessions and their tunnels, local terminals, and what a repository tab does not keep.
+ * sessions and their tunnels, with the connections they carry, local terminals, and what a
+ * repository tab does not keep.
  */
-export async function restartLosses(sessions: Session[], tunnels: number, repos: OpenRepo[], transfers = 0, unsent: string[] = []): Promise<string[]> {
+export async function restartLosses(
+  sessions: Session[],
+  tunnels: number,
+  repos: OpenRepo[],
+  transfers = 0,
+  unsent: string[] = [],
+  carrying: Carrying[] = [],
+): Promise<string[]> {
   const lines: string[] = [];
   const remote = sessions.filter((s) => s.kind === 'ssh' && s.status !== 'closed').length;
   if (remote) {
     const closed = remote === 1 ? '1 SSH session will be closed' : `${remote} SSH sessions will be closed`;
     lines.push(tunnels ? `${closed}, and ${plural(tunnels, 'tunnel')} with ${remote === 1 ? 'it' : 'them'}.` : `${closed}.`);
   }
+  // With the words of "Quit Ramure?" (9.15, "Tunnels").
+  const cut = carriedCut(carrying);
+  if (cut) lines.push(cut);
   const { programs, unknown } = await running(sessions);
   if (programs) {
     lines.push(

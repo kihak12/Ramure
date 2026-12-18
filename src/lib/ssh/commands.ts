@@ -2,7 +2,7 @@
 // current tab.
 
 import type { Command } from '../ui/palette.svelte';
-import { mayCloseTerminal } from './guard';
+import { mayCloseTab } from './guard';
 import { ssh } from './ssh.svelte';
 
 /** The tab `by` places after the active one, in turn: its terminal takes the keyboard. */
@@ -45,9 +45,10 @@ export function sshCommands(): Command[] {
       keywords: 'close tab terminal session disconnect',
       disabled: !session,
       hint: session ? undefined : 'no terminal open',
-      // As the cross of the tab: if a program runs in a local terminal, ask first.
+      // As the cross of the tab: a program in a local terminal, or the open connections of the
+      // tunnels of a session, ask first.
       run: () => {
-        if (session) void mayCloseTerminal(session).then((sure) => sure && ssh.close(session.key));
+        if (session) void mayCloseTab(session, ssh.openConnections(session)).then((sure) => sure && ssh.close(session.key));
       },
     },
     {

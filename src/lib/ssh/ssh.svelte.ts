@@ -5,6 +5,7 @@ import { listen } from '@tauri-apps/api/event';
 import { tick } from 'svelte';
 import { dialogs } from '../ui/dialogs.svelte';
 import { toasts } from '../ui/toasts.svelte';
+import type { Carrying } from './guard';
 import { secretsHeld } from './secrets';
 import { addressOf, count, listenOf, type Host, type KeyInfo, type Tunnel, type TunnelState } from './types';
 import { focusWithRing } from '../ui/focus';
@@ -352,6 +353,19 @@ class Ssh {
       ...kept.map((tunnel) => ({ tunnel, own: false })),
       ...t.own.filter((tunnel) => !ids.has(tunnel.id)).map((tunnel) => ({ tunnel, own: true })),
     ].map((row) => ({ ...row, state: t.states[row.tunnel.id] ?? IDLE }));
+  }
+
+  /** The connections open through the tunnels of a session: closing it asks first (9.15). */
+  openConnections(session: Session): number {
+    return this.tunnelsOf(session).reduce((n, row) => n + row.state.connections, 0);
+  }
+
+  /** The sessions whose tunnels carry open connections: quitting says them, once for all. */
+  carrying(): Carrying[] {
+    return this.sessions.flatMap((session) => {
+      const connections = this.openConnections(session);
+      return connections ? [{ title: session.title, connections }] : [];
+    });
   }
 
   /** "2 tunnels are paused. Connections in progress are cut.", for the panel of a lost connection;

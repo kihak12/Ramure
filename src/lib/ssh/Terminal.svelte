@@ -19,6 +19,7 @@
   import { newJournal, resumed, shown, type JournalOpen } from './journal';
   import { addressOf, tunnelLabel, type Closed, type Connected, type SshError } from './types';
   import { firstCommands } from './cd';
+  import { mayEndSession } from './guard';
   import { announcer } from '../ui/announce.svelte';
 
   let {
@@ -487,9 +488,11 @@
   /** "Disconnect" was clicked: the end of the session is the user's, said so, and never retried. */
   let disconnecting = false;
 
-  /** "Disconnect": the user closes the session (guidelines, 9.15). */
-  function disconnect() {
+  /** "Disconnect": the user closes the session (guidelines, 9.15); asked first when its tunnels
+   *  carry open connections. */
+  async function disconnect() {
     if (sessionId === null) return;
+    if (!(await mayEndSession(session, ssh.openConnections(session), 'disconnect')) || sessionId === null) return;
     disconnecting = true;
     invoke(API.close, { id: sessionId }).catch(() => (disconnecting = false));
   }
