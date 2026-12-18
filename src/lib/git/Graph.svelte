@@ -15,8 +15,9 @@
   import type { CommitRow } from './types';
 
   /** `active`: the tab of this graph is the one in view, in the module in view. */
-  /** `covered`: a diff lies over the graph; it is then out of the reach of the keyboard (9.14). */
-  let { repo, active = true, covered = false }: { repo: Repo; active?: boolean; covered?: boolean } = $props();
+  /** `covered`: a diff lies over the graph; it is then out of the reach of the keyboard (9.14).
+   *  `unseen`: something covers the graph, a diff or the conflict editor: its halo stops (8). */
+  let { repo, active = true, covered = false, unseen = false }: { repo: Repo; active?: boolean; covered?: boolean; unseen?: boolean } = $props();
   // Hidden tabs stay mounted: the ids of the rows belong to each one.
   const uid = $props.id();
 
@@ -672,8 +673,10 @@
         style:height="{(winEnd - winStart) * ROW}px"
         aria-hidden="true"
       ></canvas>
-      {#if ribbon && headIndex >= winStart && headIndex < winEnd && repo.head && repo.head.lane < shownLanes - 1}
-        <!-- Animated halo on the current commit: a CSS element, so as not to draw the canvas again at every frame. -->
+      {#if ribbon && !unseen && headIndex >= winStart && headIndex < winEnd && repo.head && repo.head.lane < shownLanes - 1}
+        <!-- Animated halo on the current commit: a CSS element, so as not to draw the canvas again at every frame.
+             Not under a diff or the conflict editor, which cover the graph: each of its frames would repaint
+             what lies over it, the whole table of a long diff (guidelines, 8). -->
         <span
           class="pulse"
           aria-hidden="true"

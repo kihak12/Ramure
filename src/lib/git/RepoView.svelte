@@ -215,7 +215,7 @@
         <!-- Hidden, the graph stays mounted: its position and its selection are kept. -->
         <div class="center" bind:this={centerEl} hidden={graphHidden} inert={graphHidden}>
           <!-- Under an open diff, the graph is out of the tab order: a stop that cannot be seen (9.14). -->
-          <Graph {repo} {active} covered={!!repo.openFile} />
+          <Graph {repo} {active} covered={!!repo.openFile} unseen={!!repo.openFile || covered} />
           {#if repo.openFile}
             <DiffView
               title={repo.openFile.title}

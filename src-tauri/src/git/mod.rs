@@ -10,7 +10,7 @@ pub mod patch;
 pub mod undo;
 pub mod work;
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::time::Instant;
@@ -131,8 +131,8 @@ pub fn command() -> Command {
     cmd
 }
 
-/// Runs `git` in `dir` and returns its whole output, whatever the exit code.
-pub fn exec(dir: &Path, args: &[&str], opts: Opts) -> Result<Output, String> {
+/// Starts `git` in `dir`, its outputs piped.
+fn spawn(dir: &Path, args: &[&str], opts: Opts) -> Result<std::process::Child, String> {
     let mut cmd = command();
     cmd.arg("--no-optional-locks")
         .arg("-C")
@@ -142,10 +142,12 @@ pub fn exec(dir: &Path, args: &[&str], opts: Opts) -> Result<Output, String> {
         .stdin(if opts.input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    cmd.spawn().map_err(|e| format!("Could not start git: {e}. Check that git is installed."))
+}
 
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("Could not start git: {e}. Check that git is installed."))?;
+/// Runs `git` in `dir` and returns its whole output, whatever the exit code.
+pub fn exec(dir: &Path, args: &[&str], opts: Opts) -> Result<Output, String> {
+    let mut child = spawn(dir, args, opts)?;
     if let (Some(input), Some(mut stdin)) = (opts.input, child.stdin.take()) {
         // If git stops before reading everything, its error message is more useful than ours.
         let _ = stdin.write_all(input);
@@ -210,6 +212,52 @@ pub fn step_with(
         read: reads(args),
     });
     result
+}
+
+/// Runs git, records the command in the command log, and returns at most `max` bytes of its
+/// standard output, and whether it was cut. git is stopped there: a diff of hundreds of megabytes,
+/// that of a stash holding large untracked files for instance, is not read whole only to be cut.
+/// The output is cut at the end of a line.
+pub fn step_capped(
+    journal: &mut Vec<CommandLog>,
+    dir: &Path,
+    args: &[&str],
+    opts: Opts,
+    max: usize,
+) -> Result<(Vec<u8>, bool), String> {
+    let start = Instant::now();
+    let result = capped(dir, args, opts, max);
+    journal.push(CommandLog {
+        command: format!("git {}", args.join(" ")),
+        ms: ms(start),
+        ok: result.is_ok(),
+        read: reads(args),
+    });
+    result
+}
+
+fn capped(dir: &Path, args: &[&str], opts: Opts, max: usize) -> Result<(Vec<u8>, bool), String> {
+    let mut child = spawn(dir, args, Opts { input: None, ..opts })?;
+    // The error output is read beside, so that git never waits on a full pipe.
+    let mut errors = child.stderr.take().ok_or("Could not read git.")?;
+    let reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = errors.read_to_end(&mut buf);
+        buf
+    });
+    let mut stdout = Vec::new();
+    let read = child.stdout.take().ok_or("Could not read git.")?.take(max as u64 + 1).read_to_end(&mut stdout);
+    let cut = stdout.len() > max;
+    if cut {
+        // Its output is no longer read: git is stopped rather than left writing into the void.
+        let _ = child.kill();
+        stdout.truncate(stdout[..max].iter().rposition(|b| *b == b'\n').map_or(max, |n| n + 1));
+    }
+    let status = child.wait().map_err(|e| format!("Could not run git: {e}"))?;
+    let stderr = reader.join().unwrap_or_default();
+    read.map_err(|e| format!("Could not read git: {e}"))?;
+    let fine = cut || status.success() || status.code().is_some_and(|c| opts.accepted.contains(&c));
+    if fine { Ok((stdout, cut)) } else { Err(failure(&Output { status, stdout, stderr })) }
 }
 
 /// Runs git, records the command in the command log and returns the standard output.
@@ -296,6 +344,28 @@ mod tests {
         ] {
             assert!(!reads(args), "{args:?} changes something");
         }
+    }
+
+    #[test]
+    fn a_long_output_is_cut_at_a_line_and_git_stopped() {
+        let dir = std::env::temp_dir().join(format!("ramure-capped-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        run(&dir, &["init", "-q"]).unwrap();
+        // About 6 MB of lines, to be read 1 KB at most.
+        let big: String = (0..400_000).map(|n| format!("line {n}\n")).collect();
+        std::fs::write(dir.join("big.txt"), &big).unwrap();
+        let mut journal = Vec::new();
+        let args = ["diff", "--no-color", "--no-index", "--", "/dev/null", "big.txt"];
+        let opts = Opts { accepted: &[1], ..Opts::default() };
+        let (out, cut) = step_capped(&mut journal, &dir, &args, opts, 1024).unwrap();
+        assert!(cut && out.len() <= 1024 && out.ends_with(b"\n"), "{}", out.len());
+        assert!(journal[0].ok);
+        // A short output is whole, and a failure is one.
+        let (out, cut) = step_capped(&mut journal, &dir, &["rev-parse", "--is-inside-work-tree"], Opts::default(), 1024).unwrap();
+        assert_eq!((text(&out).as_str(), cut), ("true", false));
+        assert!(step_capped(&mut journal, &dir, &["show", "nothing-here"], Opts::default(), 1024).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

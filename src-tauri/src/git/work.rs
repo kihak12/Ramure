@@ -6,7 +6,7 @@ use std::path::Path;
 use serde::Serialize;
 
 use super::ops::{ENGLISH, Outcome, default_remote, guarded, operation};
-use super::{CommandLog, Done, Failed, Opts, blocking, patch, step, step_with, text};
+use super::{CommandLog, Done, Failed, Opts, blocking, patch, step, step_capped, step_with, text};
 
 /// Beyond this, the diff is cut: the interface would not show more anyway.
 const MAX_DIFF_BYTES: usize = 1_000_000;
@@ -222,12 +222,11 @@ fn with_paths<'a>(args: &[&'a str], paths: &'a [String]) -> Vec<&'a str> {
     all
 }
 
-pub fn to_diff(mut raw: Vec<u8>) -> Diff {
-    let truncated = raw.len() > MAX_DIFF_BYTES;
-    if truncated {
-        raw.truncate(MAX_DIFF_BYTES);
-    }
-    Diff { text: utf8(&raw), truncated }
+/// Runs a git command that writes a diff, and reads it up to `MAX_DIFF_BYTES`: git is stopped
+/// beyond.
+pub fn diff_of(journal: &mut Vec<CommandLog>, repo: &Path, args: &[&str], opts: Opts) -> Result<Diff, String> {
+    let (raw, truncated) = step_capped(journal, repo, args, opts, MAX_DIFF_BYTES)?;
+    Ok(Diff { text: utf8(&raw), truncated })
 }
 
 pub fn status(journal: &mut Vec<CommandLog>, repo: &Path) -> Result<Status, String> {
@@ -251,22 +250,20 @@ pub fn diff_file(
     untracked: bool,
 ) -> Result<Diff, String> {
     const COMMON: [&str; 4] = ["diff", "--no-color", "--no-ext-diff", "-M"];
-    let out = if untracked {
+    if untracked {
         // File unknown to git: it is compared with nothing. Code 1 means “differences”.
         let args = ["diff", "--no-color", "--no-ext-diff", "--no-index", "--", "/dev/null", file];
-        step_with(journal, repo, &args, Opts { accepted: &[1], ..Opts::default() })?.stdout
-    } else {
-        let mut args = COMMON.to_vec();
-        if staged {
-            args.push("--cached");
-        }
-        args.push("--");
-        // Both paths are needed for git to recognize the rename.
-        args.extend(old_path);
-        args.push(file);
-        step(journal, repo, &args)?
-    };
-    Ok(to_diff(out))
+        return diff_of(journal, repo, &args, Opts { accepted: &[1], ..Opts::default() });
+    }
+    let mut args = COMMON.to_vec();
+    if staged {
+        args.push("--cached");
+    }
+    args.push("--");
+    // Both paths are needed for git to recognize the rename.
+    args.extend(old_path);
+    args.push(file);
+    diff_of(journal, repo, &args, Opts::default())
 }
 
 pub fn commit_detail(
@@ -317,7 +314,7 @@ pub fn diff_commit(
     };
     args.extend(old_path);
     args.push(file);
-    Ok(to_diff(step(journal, repo, &args)?))
+    diff_of(journal, repo, &args, Opts::default())
 }
 
 pub fn stage(journal: &mut Vec<CommandLog>, repo: &Path, paths: &[String]) -> Result<(), String> {

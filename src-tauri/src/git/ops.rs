@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use super::work::{Diff, Status, check_sha, status, to_diff};
+use super::work::{Diff, Status, check_sha, diff_of, status};
 use super::{CommandLog, Done, Failed, Opts, blocking, check_name, report, run, step, step_with, text};
 
 /// git's messages in English, for the few outputs that Ramure has to interpret.
@@ -316,15 +316,12 @@ pub fn stash_show(journal: &mut Vec<CommandLog>, repo: &Path, index: u32) -> Res
     let common = ["stash", "show", "-p", "--no-color", "--no-ext-diff"];
     let mut full = common.to_vec();
     full.extend(["--include-untracked", &name]);
-    let raw = match step(journal, repo, &full) {
-        Ok(raw) => raw,
-        Err(_) => {
-            let mut plain = common.to_vec();
-            plain.push(&name);
-            step(journal, repo, &plain)?
-        }
-    };
-    Ok(to_diff(raw))
+    // `--include-untracked` came with git 2.32: without it, the stash shows its tracked files.
+    diff_of(journal, repo, &full, Opts::default()).or_else(|_| {
+        let mut plain = common.to_vec();
+        plain.push(&name);
+        diff_of(journal, repo, &plain, Opts::default())
+    })
 }
 
 // --- History operations -------------------------------------------------------------------
