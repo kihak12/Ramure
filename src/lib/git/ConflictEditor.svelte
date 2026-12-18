@@ -32,6 +32,7 @@
   import { align, ancestorSpans, mergedChanges } from './threeway';
   import type { ConflictFile, FileChange } from './types';
   import { motion } from '../ui/motion';
+  import { isNotch } from '../ui/wheel';
 
   let {
     repo,
@@ -388,16 +389,72 @@
       cancelAnimationFrame(release);
       release = requestAnimationFrame(() => (leader = null));
     };
+    // The glide of the notches of a mouse wheel (8, 9.26). Each notch glides on its own, in
+    // `--t-fast` on `--ease`, from the moment it came; the columns are where the notches under way
+    // have brought them so far. A notch that comes during a glide adds its own, and nothing starts
+    // again: a quick turn speeds up evenly, with no frame standing still.
+    let glide = 0;
+    // Where the columns were before the notches under way, the notches, and where the last frame put
+    // the columns, before the engine rounds it.
+    let base = 0;
+    let notches: { at: number; delta: number }[] = [];
+    let placed: number | null = null;
+    const stopGlide = () => {
+      cancelAnimationFrame(glide);
+      glide = 0;
+      notches = [];
+      placed = null;
+    };
+    const place = (pane: HTMLElement, top: number) => {
+      lead(pane);
+      for (const each of scrollers) each.scrollTop = top;
+    };
+    const glideBy = (pane: HTMLElement, delta: number) => {
+      const bottom = Math.max(0, pane.scrollHeight - pane.clientHeight);
+      const duration = motion.fast;
+      // Less animation asked for: the tokens drop to 1 ms, and the notch moves at once.
+      if (duration <= 1) {
+        stopGlide();
+        return place(pane, Math.max(0, Math.min(pane.scrollTop + delta, bottom)));
+      }
+      if (!glide) base = pane.scrollTop;
+      // Where the notches go stays within the text: a notch past an end is cut to it, so that a
+      // notch back moves at once.
+      const goal = notches.reduce((top, n) => top + n.delta, base);
+      notches.push({ at: performance.now(), delta: Math.max(0, Math.min(goal + delta, bottom)) - goal });
+      if (glide) return;
+      const ease = motion.ease;
+      // The time of each frame is read when it is drawn: the time a frame is given can be before
+      // the notch came, and that frame would not move.
+      const frame = () => {
+        const now = performance.now();
+        let top = base;
+        for (const n of notches) top += n.delta * ease((now - n.at) / duration);
+        // A notch done joins where the columns were.
+        for (const n of notches) if (now - n.at >= duration) base += n.delta;
+        notches = notches.filter((n) => now - n.at < duration);
+        placed = top;
+        place(pane, top);
+        if (notches.length) glide = requestAnimationFrame(frame);
+        else stopGlide();
+      };
+      glide = requestAnimationFrame(frame);
+    };
     const offs = scrollers.map((pane) => {
       const onScroll = () => {
+        // A scroll from anywhere else, the bar, the keyboard, the overview, stops the glide where
+        // it is: the glide does not fight it.
+        if (glide && placed !== null && Math.abs(pane.scrollTop - placed) > 2) stopGlide();
         if (leader && leader !== pane) return;
         lead(pane);
         for (const other of scrollers) if (other !== pane && other.scrollTop !== pane.scrollTop) other.scrollTop = pane.scrollTop;
       };
-      // The wheel moves the three at once, in the same frame. Left to the engine, the column under
-      // the pointer scrolls first, smoothly or off the main thread, and the two others follow it a
-      // frame or more behind. A wheel turned sideways stays with the engine: a column scrolls
-      // sideways on its own. A wheel mostly vertical is taken whole, its sideways drift dropped.
+      // The wheel moves the three together, in the same frame. Left to the engine, the column
+      // under the pointer scrolls first, smoothly or off the main thread, and the two others follow
+      // it a frame or more behind. A notch of a mouse wheel glides, as the engine would have; the
+      // small steps of a touchpad move at once, as they already glide. A wheel turned sideways
+      // stays with the engine: a column scrolls sideways on its own. A wheel mostly vertical is
+      // taken whole, its sideways drift dropped.
       const onWheel = (e: WheelEvent) => {
         if (!e.cancelable || e.ctrlKey || e.shiftKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
         e.preventDefault();
@@ -408,9 +465,9 @@
             : e.deltaMode === WheelEvent.DOM_DELTA_PAGE
               ? pane.clientHeight
               : 1;
-        const top = Math.max(0, Math.min(pane.scrollTop + e.deltaY * unit, pane.scrollHeight - pane.clientHeight));
-        lead(pane);
-        for (const each of scrollers) each.scrollTop = top;
+        if (isNotch(e)) return glideBy(pane, e.deltaY * unit);
+        stopGlide();
+        place(pane, Math.max(0, Math.min(pane.scrollTop + e.deltaY * unit, pane.scrollHeight - pane.clientHeight)));
       };
       pane.addEventListener('scroll', onScroll, { passive: true });
       pane.addEventListener('wheel', onWheel, { passive: false });
@@ -421,6 +478,7 @@
     });
     return () => {
       cancelAnimationFrame(release);
+      stopGlide();
       for (const off of offs) off();
     };
   });
