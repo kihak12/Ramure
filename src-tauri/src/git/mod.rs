@@ -1,6 +1,7 @@
 //! Driving the `git` binary installed on the machine.
 //! Ramure does not reimplement Git: it runs the official commands and parses their output.
 
+pub mod cleanup;
 pub mod clone;
 pub mod conflict;
 pub mod graph;
@@ -37,11 +38,17 @@ pub fn reads(args: &[&str]) -> bool {
     match command {
         "status" | "log" | "show" | "diff" | "diff-tree" | "rev-parse" | "rev-list" | "merge-base"
         | "for-each-ref" | "show-ref" | "ls-files" | "cat-file" | "check-ref-format" => true,
+        // With `--write-tree`, it writes the merged tree in the objects of git, and changes no
+        // reference, no index and no file.
+        "merge-tree" => true,
         // With one name, it says what HEAD points to; with a second one, it changes it.
         "symbolic-ref" => !rest.iter().any(|a| matches!(*a, "-d" | "--delete")) && names.count() <= 1,
         // Alone, it lists the remotes; "add", "set-url" or "remove" change them.
         "remote" => matches!(names.next(), None | Some("get-url" | "show")),
         "stash" => matches!(names.next(), Some("list" | "show")),
+        "worktree" => matches!(names.next(), Some("list")),
+        // "expire" and "delete" change it.
+        "reflog" => matches!(names.next(), None | Some("show")),
         _ => false,
     }
 }
@@ -277,6 +284,9 @@ mod tests {
             &["remote"],
             &["stash", "list", "--format=%gd"],
             &["stash", "show", "-p", "stash@{0}"],
+            &["merge-tree", "--write-tree", "main", "feature"],
+            &["worktree", "list", "--porcelain"],
+            &["reflog", "show", "-n", "2", "--format=%H", "refs/heads/main"],
         ] {
             assert!(reads(args), "{args:?} only reads");
         }
@@ -292,6 +302,9 @@ mod tests {
             &["stash", "push", "-u"],
             &["stash", "pop", "stash@{0}"],
             &["update-ref", "refs/remotes/origin/main", "1de100d"],
+            &["worktree", "add", "../hotfix", "-b", "hotfix"],
+            &["branch", "-D", "feature"],
+            &["reflog", "expire", "--all"],
             &[],
         ] {
             assert!(!reads(args), "{args:?} changes something");

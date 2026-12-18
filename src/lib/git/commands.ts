@@ -2,7 +2,7 @@
 // branches, tags, open tabs and recent repositories.
 
 import type { Command } from '../ui/palette.svelte';
-import { abortOperation, createBranch, forcePush, openRepoFolder, push, stashChanges, switchBranch, switchToRemote } from './actions';
+import { abortOperation, cleanUpBlocked, cleanUpBranches, createBranch, forcePush, openRepoFolder, push, stashChanges, switchBranch, switchToRemote } from './actions';
 import { bare } from './labels';
 import { layout, toggleSide, toggleSides } from './layout.svelte';
 import { recallEditor, showEditorWindow } from './editorWindow.svelte';
@@ -60,6 +60,7 @@ export function gitCommands(): Command[] {
       run: () => repo.startReword(),
     });
     add({ id: 'branch', group: 'Actions', icon: 'branch', title: 'Create branch…', keywords: 'new branch', hint: why([!repo.head, 'no commit yet'], [!idle, BUSY]), disabled: !idle || !repo.head, run: () => repo.head && void createBranch(repo, repo.head.sha, branch ?? 'HEAD') });
+    add({ id: 'clean-branches', group: 'Actions', icon: 'trash', title: 'Clean up branches…', keywords: 'delete prune merged gone stale old branches tidy', hint: cleanUpBlocked(repo), disabled: !!cleanUpBlocked(repo), run: () => cleanUpBranches(repo) });
     add({ id: 'wip', group: 'Actions', icon: 'pencil', title: 'Show working changes', keywords: 'stage index wip commit', hint: repo.wipCount ? plural(repo.wipCount, 'file') : 'no working changes', disabled: repo.wipCount === 0, run: () => repo.showWip() });
     add({ id: 'stage-all', group: 'Actions', icon: 'plus', title: 'Stage all', keywords: 'add index', hint: why([!status?.unstaged.length, 'nothing to stage'], [!idle, BUSY]), disabled: !idle || !status?.unstaged.length, run: () => void repo.stage(status?.unstaged ?? []) });
     add({ id: 'stash', group: 'Actions', icon: 'stash', title: 'Stash changes…', keywords: 'set aside save', hint: why([repo.wipCount === 0, 'nothing to stash'], [!idle, BUSY]), disabled: !idle || repo.wipCount === 0, run: () => void stashChanges(repo) });

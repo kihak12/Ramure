@@ -58,6 +58,7 @@ The two screenshots show the application as it is, on a demonstration repository
    - [9.27 Commit detail](#927-commit-detail)
    - [9.28 Undo and redo](#928-undo-and-redo)
    - [9.29 Text comparator](#929-text-comparator)
+   - [9.30 Cleaning up branches](#930-cleaning-up-branches)
 10. [Commit graph](#10-commit-graph)
 11. [Accessibility](#11-accessibility)
 12. [Tone of the interface text](#12-tone-of-the-interface-text)
@@ -1447,7 +1448,8 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   says the result itself, in its body or on the left of its last line (9.15, "Keys"; 9.21). One
   exception: a dialog that closes once its action is done, which the notification then says, and
   offers to undo when it can (the export to `~/.ssh/config`; the import and the export of hosts,
-  9.15).
+  9.15); the actions of git apart, which the Undo of the toolbar takes back (9.28): the clean-up
+  of branches (9.30).
 - Floating: `--raised` background, `--line` border, 8 px corners, `--shadow-pop` shadow.
 - The state is carried by an icon in a tinted circle (success, warning, error), not by a
   colored bar on the edge. The circle takes `--tint-letter` of the color of the state (2.7).
@@ -3727,7 +3729,8 @@ The last git actions of a repository are taken back, then brought again, without
 commands of git.
 
 - **What is undone.** A commit, an amend, a reword, a switch, to a branch or to a commit, a branch
-  created, deleted or renamed, a reset, soft, mixed or hard, and a discard. A hard reset and a
+  created, deleted or renamed, the branches deleted by a clean-up (9.30), as one action, a reset,
+  soft, mixed or hard, and a discard. A hard reset and a
   discard keep a copy of what they remove from the files, in the objects of git, so that undoing
   them brings it back. The rest is not undone: what reaches the remote, a push, a branch or a tag
   deleted there; a fetch, which changes nothing of the work; staging and unstaging, which are
@@ -3740,8 +3743,8 @@ commands of git.
   toolbar does not offer an undo that would be refused.
 - **An action is named** by its verb and its object, in lower case after "Undo", "Redo", "Undone:"
   or "Can’t undo": "commit “Fix the parser”", "amend “Fix the parser”", "reword “Fix the
-  parser”", "switch to main", "create branch feature/x", "delete branch feature/x", "rename
-  branch a to b", "reset main to 3f2a9c1", "discard changes to “a.txt”", "discard changes to 3
+  parser”", "switch to main", "create branch feature/x", "delete branch feature/x", "delete 4
+  branches", "rename branch a to b", "reset main to 3f2a9c1", "discard changes to “a.txt”", "discard changes to 3
   files"; a message cut at 50 characters, a count in the American format.
 - **Before going back or forth**, the core checks that the repository is as the action left it.
   Otherwise it changes nothing, and a warning notification (9.11) says so, its title naming the
@@ -4090,6 +4093,91 @@ XML files, two outputs of a command, read at a glance, fixed in place and copied
     The toolbar says "These texts could not be compared. Change one to try again.", drawn and heard
     as the sentence over the limit. A change to a text, or to an option, compares them again, and
     the sentence goes at once.
+
+### 9.30 Cleaning up branches
+
+The local branches whose work has landed in main, merged, often by a squash, and their remote
+branches deleted after it, go in one go; a branch whose work exists nowhere else never goes
+without being checked on its own.
+
+- **Where.** "Clean up branches…", in the palette, in the group "Actions", and in the menu of a
+  local branch, after "Delete branch…", among the destructive actions, in `--bad` (9.9). Disabled
+  while git works, and when the current branch is the only one; the palette says why in a few
+  words, "git is working", "no other branch", the menu in a sentence, "git is working: wait until
+  it has finished", "There is no branch to clean up besides the current one". "Delete branch…",
+  disabled on the current branch, says "You cannot delete the branch you are on".
+- **Main** is the default branch of the repository: the one its remote names (`origin/HEAD`), or
+  else main, or else master. A branch is compared with it here and on the remote, main and
+  origin/main, so that a local main behind the remote does not hide what was merged on the
+  server; the local main itself, with origin/main only. The texts name it as it is called,
+  master in a repository whose main is master. With no main at all, the list says why in
+  `--bad`, "No main branch to compare with: there is no main nor master, and the remote names no
+  default branch.", and the last line holds "Close" alone.
+- **How a branch is read.**
+  - **Merged**: all its commits are in main.
+  - **Its changes are in main**: its commits are not, but merging it into main would change
+    nothing, as after a squash merge.
+  - **Commits found nowhere else**: those of no other branch, local or remote, and of no tag.
+  - **Gone**: its remote branch no longer exists (9.6).
+- **The dialog**, "Clean up branches", 560 px, says what it does: "Only local branches are
+  deleted. Nothing changes on the remote.", then "Compared with main and origin/main.", with the
+  names it used. While Ramure reads the branches, the list holds the waiting ring and "Looking at
+  the branches…" (8); when they come, the keyboard still on "Cancel", a screen reader hears "8
+  branches listed, 4 checked." (11).
+- **The rows**, under two headers, as in the export of hosts (9.15): a checkbox, the name of the
+  branch in weight 650, its "gone" chip as in the branch list (9.6), and under the name, in
+  `--muted` at 11.5 px, why it can go.
+  - **"Merged into main"**, checked, its header checking its rows, partly checked when some are
+    (9.3): "All its commits are in main." or "Its changes are in main, though its commits are
+    not."; then, when it has a remote branch still there, "Its remote branch origin/fix/typo
+    stays.", or, when it has none and was never gone, "Never pushed.". A branch at the tip of
+    main that has not moved since it was created, which its reflog tells, is unchecked: "No
+    commits of its own yet: it may have just been created."; one merged by a fast-forward has
+    the same tip, but it moved.
+  - **"Not merged"**: the gone branches whose changes are not in main, unchecked, and their
+    header has no checkbox: each one is checked on its own. Under the name, the warning icon,
+    then in `--warn`: "2 commits are found nowhere else, the last “Export to CSV”.", for one, "1
+    commit is found nowhere else: “Export to CSV”.", or, in `--muted`, when none would be lost:
+    "Not in main, but its commits are on other branches or on the remote."
+  - A branch checked out in another worktree keeps its row, its checkbox disabled: "Checked out
+    in ../shop-hotfix: git cannot delete it there."
+  - Not listed: main, the current branch, and the branches neither merged nor gone, which the
+    last line of the list says, in `--muted`: "Not listed: main, the current branch, and the
+    branches neither merged nor gone.", without "main," when it is the current branch. With
+    nothing to list, the list says "No branch to clean up: every branch is the current one or
+    still in progress.", and the last line holds "Close" alone.
+- **A warning** comes under the list as soon as a row of "Not merged" whose commits would be lost
+  is checked: "feature/export has 1 commit found nowhere else. Deleting it loses it; Undo brings
+  it back, until you close the repository, pull, merge or rebase.", or, for several, "2 branches
+  have commits found nowhere else: feature/export, feature/old. Deleting them loses those
+  commits; Undo brings them back, until you close the repository, pull, merge or rebase.".
+- **The last line**: "Check at least one branch." on its left while none is, as the export of
+  hosts does (9.15); "Cancel", which has the focus (9.10); "Delete 4 branches", a danger button,
+  disabled while none is checked, and while git works, "git is working" then on its left. Its
+  verb is not the title's: the title names the task, the button what it does to each branch.
+- **Enter on a checkbox deletes nothing**, unlike the export of hosts: in a destructive dialog only
+  the button deletes (9.10). With none checked, it turns "Check at least one branch." to
+  `--warn`, with the warning icon (9.1).
+- **Then** the dialog closes, and the deletion runs as the other actions of git: the status bar
+  says "Deleting branches…" (9.13), the command log shows each `git branch -D`. A branch that
+  moved since the dialog read it is kept. A success notification says "4 branches deleted", the
+  names in its detail, or "Branch feature/x deleted" for one, as the single delete says it; with
+  no "Undo" button, as the other actions of git: the one of the toolbar takes it back (9.28). When
+  some were kept, a warning, "3 of 4 branches deleted", says which and
+  why in its detail: "feature/x has moved since: kept.". It is one action of the history, "delete
+  4 branches", or "delete branch feature/x" for one (9.28): undoing it brings them all back, each
+  at its commit, and with its link to its remote branch, gone or not.
+- **Deleting a single branch**, "Delete branch…" in its menu, reads it the same way before it
+  asks "Delete branch feature/login?", under "Only the local branch is deleted.":
+  - merged, or its changes in main: the text says it, "All its commits are in main." or "Its
+    changes are in main, though its commits are not.", and "Delete" deletes it, with no
+    checkbox: Ramure has checked what git could not, after a squash merge;
+  - otherwise, a warning, "2 commits are found nowhere else, the last “Export to CSV”. Deleting
+    the branch loses them; Undo brings them back, until you close the repository, pull, merge or
+    rebase.", or the text "It is not merged into main, but its commits are on other branches or
+    on the remote."; and the checkbox "Delete even if it is not merged", which git needs;
+  - a branch that cannot be read, with no main to compare it with: "Only the local branch is
+    deleted." alone, and the checkbox, git checking the branch itself.
 
 ## 10. Commit graph
 

@@ -125,6 +125,8 @@ pub fn run() {
             git::ops::git_remote_relation,
             git::ops::git_switch_blockers,
             git::ops::git_ref_op,
+            git::cleanup::git_branches_audit,
+            git::cleanup::git_branches_delete,
             git::ops::git_stash_show,
             git::ops::git_history,
             git::ops::git_operate,

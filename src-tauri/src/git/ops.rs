@@ -57,7 +57,7 @@ pub struct Refs {
 }
 
 /// `[ahead 2, behind 1]`, `[ahead 2]`, `[gone]` or empty → (ahead, behind, gone).
-fn parse_track(track: &str) -> (u32, u32, bool) {
+pub(super) fn parse_track(track: &str) -> (u32, u32, bool) {
     let inner = track.trim_matches(['[', ']']);
     let (mut ahead, mut behind, mut gone) = (0, 0, false);
     for part in inner.split(", ") {

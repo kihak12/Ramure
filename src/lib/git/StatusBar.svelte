@@ -62,7 +62,7 @@
   const doing = $derived(
     repo.switching
       ? `Switching to ${repo.switching}…`
-      : ({ reword: 'Rewording…', fetch: 'Fetching…', undo: 'Undoing…', redo: 'Redoing…' } as Record<string, string>)[repo.busy] ?? 'Working…',
+      : ({ reword: 'Rewording…', fetch: 'Fetching…', undo: 'Undoing…', redo: 'Redoing…', 'branches-delete': 'Deleting branches…' } as Record<string, string>)[repo.busy] ?? 'Working…',
   );
 
   // What git starts doing, said once: "Switching to main…"; not an automatic fetch, which the
