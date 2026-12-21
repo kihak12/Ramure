@@ -8,9 +8,11 @@ import { tick } from 'svelte';
 import { prefs, savePrefs } from '../git/prefs.svelte';
 import { dialogs, type Version } from '../ui/dialogs.svelte';
 import { exceptionFor, matchFor, normalMatch } from './opening';
+import { FIRST, Meter, type Pace } from './speed';
 import { dateTime } from '../ui/dates';
 import { focusBack, focusWithRing } from '../ui/focus';
 import { toasts } from '../ui/toasts.svelte';
+import { announcer } from '../ui/announce.svelte';
 import { explain } from '../ssh/reasons';
 import { ssh } from '../ssh/ssh.svelte';
 import { modules } from '../ui/modules.svelte';
@@ -114,6 +116,11 @@ export interface Transfer {
   dest: string;
   /** The file opened in another program whose changes this sends. */
   watch?: number;
+  /** Its pace while it copies, written once a second; once copied, `average` (guidelines, 9.24). */
+  pace?: Pace;
+  /** Once copied: its average speed, in bytes per second, and how long it took, counting left
+   *  out. None for a copy of less than a second. */
+  average?: { rate: number; ms: number };
 }
 
 /**
@@ -1189,11 +1196,24 @@ class Files {
   }
 
   async #run(t: Transfer, taken: Taken) {
+    // The pace is measured from the first bytes, counting left out, and written once a second:
+    // the speed does not flicker (guidelines, 9.24).
+    const meter = new Meter();
+    t.pace = undefined;
+    t.average = undefined;
     const progress = new Channel<Progress>();
     progress.onmessage = (p) => {
       t.progress = p;
       if (t.state === 'counting' && !p.counting) t.state = 'copying';
+      if (!p.counting) meter.add(performance.now(), p.bytesDone, p.filesDone);
     };
+    const clock = setInterval(() => {
+      if (t.state !== 'copying') return;
+      const was = t.pace?.stalled;
+      t.pace = meter.pace(performance.now(), t.progress.bytesTotal);
+      // A copy that stalls is said once, as an operation that stopped (guidelines, 11).
+      if (t.pace.stalled && !was) announcer.say(`${t.title} stalled`);
+    }, 1000);
     try {
       const summary = await invoke<Summary>('transfer_start', {
         params: { id: t.id, from: t.from.place, to: t.to.place, sources: t.sources, dest: t.dest, taken },
@@ -1201,6 +1221,8 @@ class Files {
       });
       t.summary = summary;
       t.state = summary.failed.length ? 'incomplete' : 'done';
+      const ms = meter.elapsed(performance.now());
+      if (t.state === 'done' && ms >= FIRST) t.average = { rate: t.progress.bytesDone / (ms / 1000), ms };
     } catch (e) {
       const error = e as { kind?: string };
       if (error?.kind === 'canceled') {
@@ -1210,6 +1232,8 @@ class Files {
         t.error = isLost(e) ? `The connection to ${this.#lostOf(t)} was lost. Connect again, then retry.` : fsMessage(e);
       }
     }
+    clearInterval(clock);
+    t.pace = undefined;
     // The folder it went to is listed again, and what was copied becomes its selection, under the
     // new names of what was kept beside a name already there.
     const target = this.pane(t.to.paneKey);

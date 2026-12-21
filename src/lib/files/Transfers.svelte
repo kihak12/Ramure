@@ -16,6 +16,7 @@
   import { count } from '../ssh/types';
   import { files, type Transfer } from './files.svelte';
   import { sizeOf } from './types';
+  import { speed, spokenPace, spokenSpeed, timeLeft, took } from './speed';
 
   const WORDS: Record<Transfer['state'], string> = {
     waiting: 'To send',
@@ -200,9 +201,26 @@
                 >Send changes</button
               ></span
             >
+            <span class="speed"></span>
           {:else}
-            <span class="bar"><ProgressBar percent={percent(t)} tone={TONE[t.state]} /></span>
-            <span class="amounts">{amounts(t)}</span>
+            {@const left = t.state === 'copying' && t.pace?.left != null ? timeLeft(t.pace.left) : undefined}
+            <span class="bar" title={left}><ProgressBar percent={percent(t)} tone={TONE[t.state]} /></span>
+            <span class="amounts" title={left}>{amounts(t)}</span>
+            <!-- The speed, written once a second and never announced: read with its row (guidelines,
+                 9.24 and 11). -->
+            {#if t.state === 'copying' && t.pace?.stalled}
+              <span class="speed stalled">stalled</span>
+            {:else if t.state === 'copying' && t.pace?.rate != null}
+              <span class="speed"><span aria-hidden="true">{speed(t.pace.rate)}</span><span class="spoken">{spokenPace(t.pace.rate, t.pace.left)}</span></span>
+            {:else if t.state === 'done' && t.average}
+              <span class="speed" title="Average speed: {speed(t.average.rate)}. Took {took(t.average.ms)}."
+                ><span aria-hidden="true">{speed(t.average.rate)}</span><span class="spoken"
+                  >Average speed {spokenSpeed(t.average.rate)}, took {took(t.average.ms)}</span
+                ></span
+              >
+            {:else}
+              <span class="speed"></span>
+            {/if}
           {/if}
           {#if t.state === 'waiting'}
             <button class="icon-btn" type="button" aria-label="Stop watching {t.title}" title="Stop watching" onclick={() => void files.stopWatchingOf(t)}>
@@ -261,7 +279,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 110px minmax(0, 1fr) 120px minmax(0, max-content) 24px;
+    grid-template-columns: 110px minmax(0, 1fr) 120px minmax(0, max-content) 72px 24px;
     align-items: center;
     gap: 12px;
     min-height: 28px;
@@ -335,6 +353,17 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* The speed: a column of its own, so that a figure that changes moves nothing (guidelines, 9.24). */
+  .speed {
+    color: var(--muted);
+    font-size: var(--fs-small);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .speed.stalled {
+    color: var(--warn);
   }
   .icon-btn {
     display: grid;

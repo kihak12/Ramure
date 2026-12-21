@@ -209,7 +209,7 @@ Every theme must meet them, in light and in dark.
 | `--ink` on `--accent-soft`, `--ok-soft`, `--warn-soft`, `--bad-soft` | 7:1 |
 | `--muted` on `--panel`, `--side`, `--sel`, `--raised`, `--hover`, `--hover-side`, `--warn-soft` | 4.5:1 |
 | `--on-accent` on `--accent`, `--bad` and each branch color, at rest and on hover; also the picture of a "Solid" icon of a file on a branch color (7) | 4.5:1 |
-| `--ok`, `--warn`, `--bad` on `--panel`, `--bg` and `--raised` (the result of a test in a dialog) | 4.5:1 |
+| `--ok`, `--warn`, `--bad` on `--panel`, `--bg` and `--raised` (the result of a test in a dialog, "stalled" in a transfer) | 4.5:1 |
 | `--bad` on `--side` (a fetch that failed, in the status bar, 9.13) | 4.5:1 |
 | `--ok` on `--side` and `--hover-side` (the check of a comparison whose texts are identical, on its tab at rest and hovered, 9.29) | 3:1 |
 | `--bad` on `--bad-soft` and `--warn-soft` (ghost danger button, destructive menu item, the banner of an operation) | 4.5:1 |
@@ -3219,8 +3219,24 @@ at half opacity (9.6).
   color when it has one, as on the header of its pane; its tooltip names the folder it goes into;
   between two hosts, the tooltip also says that the files go through this machine. Then a bar of
   120 px (9.23), in `--accent` while it runs, then in the color of the result: `--ok` "Copied",
-  `--warn` "Incomplete", `--bad` "Failed", `--muted` "Canceled"; and "18.4 of 60 MB · 12 of 40
-  files" in 11.5 px and tabular figures.
+  `--warn` "Incomplete", `--bad` "Failed", `--muted` "Canceled"; "18.4 of 60 MB · 12 of 40
+  files" in 11.5 px and tabular figures; then the speed.
+- **The speed**, in a column of its own, 72 px, aligned on the right, in 11.5 px, `--muted` and
+  tabular figures: "24.3 MB/s", in the units of the sizes. It is measured on the bytes of the last
+  3 seconds and written again once a second: it follows a change of pace and does not flicker. It
+  stays empty while Ramure counts and during the first second of the copy. After 5 seconds without
+  a byte or a file, it says "stalled", in `--warn`, until bytes move again: "0 B/s" would read as a
+  slow copy. Once copied, it keeps the average speed of the copy, counting left out, its tooltip
+  saying it whole: "Average speed: 25.6 MB/s. Took 59 seconds."; a copy of less than a second, and
+  one "Incomplete", "Failed" or "Canceled", leave it empty. It changes on its own, so its figure is
+  never announced (11): a screen reader reads it with its row, with the time left that the eye
+  finds in a tooltip, "24.3 megabytes per second, about 40 seconds left", and once copied "Average
+  speed 25.6 megabytes per second, took 59 seconds". A copy that stalls is said once, as an
+  operation that stopped (11): "big-movie.mp4 stalled"; the pace that comes back is not.
+- **The time left** is in the tooltip of the bar and of the amounts, once the copy has run 5
+  seconds and while it is not stalled: "A few seconds left" under 10 seconds, "About 40 seconds
+  left", "About 3 minutes left", "About 1 hour 10 minutes left". Not in the row, where a second
+  figure that moves would cost room and calm.
 - A bar whose total was never known, the transfer having stopped while it counted, stays empty;
   a copy with nothing to copy, an empty folder, is full.
 - A transfer "Incomplete" or "Failed" sits on a tinted box, `--warn-soft` or `--bad-soft`, with
@@ -4351,7 +4367,7 @@ eye; during a scroll, the lanes that do not fit yet are cut as above.
   `hidden`: the reference reads it, as the reason of a disabled item of a menu (9.9). Only what the user asked for or must know is said:
   the answer to "Check for updates", an operation that stopped, what git starts doing, the line
   of the keyboard cursor in a diff, a warning that comes, a copy that starts ("Copying
-  report.pdf…", its later states in its row), the reason of a refusal (F2 on a commit that cannot
+  report.pdf…", its later states in its row) or stalls, the reason of a refusal (F2 on a commit that cannot
   be reworded), a note that comes under a field; never what changes on its own, an
   automatic fetch (9.13), the timings of the command log, the clock of the last fetch, each line of a clone. A count told by an
   icon says its meaning in words: "2 to pull", "3 modified"; a busy mark is an image with a name
