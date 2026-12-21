@@ -212,6 +212,8 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
   machine and a host or between two hosts; onto a folder row to put them inside it. On the same
   place, a drop moves them, unless Ctrl is held. "Copy to …" and "Move to …", in the menu of a
   row, do the same from the keyboard. Before replacing what is already there, Ramure asks.
+- **Upload from the system**: drop files and folders from Explorer, the Files of Ubuntu or any
+  other program onto the pane of a host to copy them there.
 - **Transfers** run in the background, in a card under the panes: progress in bytes and files,
   "Cancel transfer", "Retry". A file is written under a temporary name and takes its own once
   whole: a canceled transfer leaves no half file. What could not be copied is listed with why.
@@ -279,8 +281,6 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
 
 ### Not there yet
 
-- The Files module does not take files dropped from the file manager of the system: use a pane
-  of this machine.
 - Tunnels are not read from `~/.ssh/config` (LocalForward, RemoteForward, DynamicForward), nor
   written to it, yet (#163).
 - The interface exists in English only: no other language is planned.

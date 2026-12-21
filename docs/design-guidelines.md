@@ -3190,8 +3190,10 @@ at half opacity (9.6).
   too. While the pointer is over a pane, its foot says it in `--ink` and weight 650, on an
   `--accent-soft` band, as the strip of uncommitted changes speaks (9.22): "Copy 3 items here",
   "Move 2 items into releases". A drop that cannot be made is refused, with the "not allowed" cursor and
-  the reason in the foot: "Already in this folder.", "A folder cannot go into itself.", "Not
-  connected."
+  the reason in the foot, in `--muted` and the regular weight, with no band, as the pane takes no
+  tint: "Already in this folder.", "A folder cannot go into itself.", "Not connected." A sentence
+  too long for the foot is cut with an ellipsis (3.4), with no tooltip: none shows while a drag
+  lasts.
 - **A name already there.** A copy that would replace something first asks (9.10): "Replace 2
   items in releases?", or "Replace report.pdf in releases?", with "on web-prod" after the folder
   when it is on a server. The facts come first, under the title:
@@ -3219,6 +3221,30 @@ at half opacity (9.6).
   items were not moved", the names in its detail).
 - A file is written under a name of its own, then takes its name once whole: a file already
   there is only replaced by a whole one, and a transfer that stops leaves no half file.
+
+**A drop from the system.** Files and folders dragged from the file manager of the system, or
+from another program, are sent to a server: the pane of a host receives them as it receives the
+rows of a pane of this machine, a folder row with its outline, the rest of the pane with its tint.
+
+- **Always a copy**, Ctrl held or not: a drop never takes a file away from the system. The foot
+  says "Copy 3 items here", "Copy report.pdf into releases". On Linux the names are known from the
+  moment the pointer enters the window; on Windows only their number, "Copy 1 item here", until
+  the drop.
+- **Refused**, with the "not allowed" cursor and the reason in the foot: on a pane of this machine,
+  "Drop on a server pane to upload.", the file manager being the place to copy between two folders
+  of this machine; on the pane of a host not connected, "Not connected.". An empty pane has no
+  place to receive them: it takes no tint, and the drop is refused with no word, as anywhere else
+  in the window, and as on every pane for the instant, on Linux, before the files of the drag are
+  known. A dropped file never replaces the window: the page does not open it.
+- **Two items of one name**, from two folders: nothing is copied, and an error notification says
+  why (9.11): "Nothing was copied", "Two items are called report.pdf. Drop them separately.". The
+  same title, with "Ramure could not read where the dropped files are. Drop them again, or copy
+  them from a pane of this machine.", when the system gives no path.
+- **After the drop**, the window comes to the front, and the pane that receives the files has the
+  keyboard, as after a drag between panes. Then everything goes as for a copy between two panes:
+  the question about a name already there, with "From" and the folder the files were dragged from;
+  the transfer, "This machine → web-staging"; "Retry", which copies them again from where they
+  were.
 
 **Transfers.** A copy runs in the background. While there is one, or a result to read, a card
 "Transfers" sits under the panes, as wide as the row, 8 px below it; it goes when it is empty.

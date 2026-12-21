@@ -11,6 +11,7 @@
   import FilesWorkspace from './lib/files/FilesWorkspace.svelte';
   import { filesCommands } from './lib/files/commands';
   import { files } from './lib/files/files.svelte';
+  import { fromSystem } from './lib/files/drop';
   import CompareWorkspace from './lib/compare/CompareWorkspace.svelte';
   import { compareCommands } from './lib/compare/commands';
   import { modules, type Module } from './lib/ui/modules.svelte';
@@ -171,9 +172,24 @@
     if (command?.disabled) command.refused?.();
     else if (command) (command.key ?? command.run)();
   }
+
+  // Files dragged from the system go to the pane of a host only (guidelines, 9.24): anywhere else,
+  // they are refused, and the page never opens a dropped file in place of the window.
+  function refuseFiles(e: DragEvent) {
+    if (e.type === 'drop') files.outside = null;
+    if (e.defaultPrevented || !fromSystem(e)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+  }
+
+  /** A drag that leaves the window: the paths of the next one are not these. */
+  function leaveWindow(e: DragEvent) {
+    const out = e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight;
+    if (e.relatedTarget === null && out) files.outside = null;
+  }
 </script>
 
-<svelte:window onkeydowncapture={onKey} />
+<svelte:window onkeydowncapture={onKey} ondragover={refuseFiles} ondrop={refuseFiles} ondragleave={leaveWindow} />
 
 <div class="shell">
   <nav class="rail" aria-label="Modules">
