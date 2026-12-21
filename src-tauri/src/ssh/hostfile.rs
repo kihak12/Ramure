@@ -41,6 +41,7 @@ struct Shared {
     tags: Vec<String>,
     color: String,
     startup_command: String,
+    default_folder: String,
     proxy_jump: bool,
     log_sessions: bool,
     tunnels: Vec<Tunnel>,
@@ -69,6 +70,7 @@ impl From<&Host> for Shared {
             tags: host.tags.clone(),
             color: host.color.clone(),
             startup_command: host.startup_command.clone(),
+            default_folder: host.default_folder.clone(),
             proxy_jump: host.proxy_jump,
             log_sessions: host.log_sessions,
             tunnels: host.tunnels.clone(),
@@ -89,6 +91,7 @@ impl From<Shared> for Host {
             tags: shared.tags,
             color: shared.color,
             startup_command: shared.startup_command,
+            default_folder: shared.default_folder,
             proxy_jump: shared.proxy_jump,
             log_sessions: shared.log_sessions,
             tunnels: shared.tunnels,
@@ -414,7 +417,9 @@ mod tests {
         web.updated_at = 42;
         web.group = "Production".into();
         web.tags = vec!["nginx".into()];
+        web.default_folder = "/var/www".into();
         let text = write(&[web.clone()]);
+        assert!(text.contains("\"defaultFolder\": \"/var/www\""));
         assert!(text.contains("\"format\": \"ramure-hosts\""));
         assert!(!text.contains("abc") && !text.contains("updatedAt"));
         let back = read(&text).unwrap();

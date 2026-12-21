@@ -1884,7 +1884,8 @@ keys…" follows them. A button that opens a menu ends with a 14 px chevron turn
   hosts" beside "Add host…", with the same menu: "No hosts. Add one, or import them from
   ~/.ssh/config, a Ramure file, FileZilla or PuTTY."
 - **A file of Ramure** holds what the book keeps of each host: its name, address, port, user, the
-  way it signs in and its key, group, tags, color, startup command, bastion, log and tunnels.
+  way it signs in and its key, group, tags, color, startup command, default folder, bastion, log
+  and tunnels.
   Never a secret: no password, no passphrase. A key under `~/.ssh` is written `~/.ssh/name`, which
   means the same on another machine. It is a JSON file.
 - **The preview of an import**, a dialog of 640 px: its list and its last line show once the file
@@ -1904,7 +1905,8 @@ keys…" follows them. A button that opens a menu ends with a 14 px chevron turn
   “staging”.". "Not imported", the warning icon in `--warn` in place of the checkbox, with why in
   `--muted`. The hosts already in the book under the same name and at the same address are not
   listed: a line in `--muted` under the list counts them, "3 hosts are already in the book."
-- **From FileZilla**, an SFTP site becomes a host, in the group "Imported from FileZilla"; an FTP
+- **From FileZilla**, an SFTP site becomes a host, in the group "Imported from FileZilla", its
+  "Default remote directory" as its default folder (9.21); an FTP
   or FTPS site is "Not imported", "FTP is not supported: Ramure opens SSH and SFTP.". A key file
   of PuTTY (`.ppk`) without a passphrase is converted into `~/.ssh` as its host is added, as
   "Import key…" does (Keys, below), its line saying so, "key id_prod.ppk, converted to
@@ -1946,7 +1948,7 @@ keys…" follows them. A button that opens a menu ends with a 14 px chevron turn
 - **Exporting to a Ramure file**, a dialog of 640 px, "Export to a Ramure file": "Ramure writes the
   hosts you check into a file you can hand to someone. Passwords and passphrases are never
   written.", then "The file holds names, addresses, users, key paths, groups, tags, colors, startup
-  commands and tunnels." The rows, in the order of the book, under the headers of their groups: a
+  commands, default folders and tunnels." The rows, in the order of the book, under the headers of their groups: a
   checkbox, the name in weight 650 and the address under it in the code font (9.21); the header of
   a group has a checkbox that checks its hosts, partly checked when some are (9.3), and "Check all"
   heads the list; both act on the hosts the filter shows, the button counting all those checked.
@@ -2605,7 +2607,13 @@ A local terminal under the graph, opened in the folder of the repository, to run
 The dialog that adds a host to the book or changes one (9.10). It is 600 px wide: its fields
 need the room.
 
-- **The log.** Under "Startup command", the checkbox "Record a log of every session" (9.3), with its
+- **The default folder.** Under "Startup command", "Default folder", a field in the code font,
+  `/var/www` as its example, with its help under it, in 11.5 px, `--muted`: "Where the Files module
+  opens this host. Empty: its home folder. The terminal does not use it." It takes a path
+  of the server, `~` and `~/www` included, as the path bar does (9.24); it is kept trimmed, and
+  nothing checks it when the host is saved, since the server may be off. The terminal does not
+  use it: its folder is the one of the startup command, and two folders would fight.
+- **The log.** Under "Default folder", the checkbox "Record a log of every session" (9.3), with its
   help under it, in 11.5 px, `--muted`: "One text file per session, in the log folder of the
   settings. It holds everything the terminal shows, sensitive data included." No folder in the form:
   a setting has one place (9.18).
@@ -2686,8 +2694,8 @@ need the room.
     9.15.
   - Success is announced as a status (`role="status"`), failure as an alert (`role="alert"`).
   - The result goes away as soon as a field of the connection changes: the address, the port,
-    the user, the authentication, the key, the bastion. The name, the group, the tags, the color
-    and the startup command do not touch it.
+    the user, the authentication, the key, the bastion. The name, the group, the tags, the color,
+    the startup command and the default folder do not touch it.
 - **What a connection asks, the test asks too**, in the same line, in place of the result:
   - an unknown server: its fingerprint in the code font, with "Trust and remember" and "Trust
     this time", as when a session connects (9.15); a fingerprint that has
@@ -2914,6 +2922,13 @@ place: "This machine", or a host of the book.
   pane to choose a location. It then comes back as it was left: the same panes, on the same
   folders, an empty pane completing a row of one. A host is never connected at launch: its pane says "Not connected" and offers
   "Connect", so that three panes never ask three passwords at once.
+- **The folder a host opens on.** A host chosen in a pane, from its list, the menu of the
+  locations or "Browse files", opens on its default folder (9.21), else on its home folder. A pane
+  that comes back at launch, and one connected again after a lost connection, keep the folder they
+  show: what was being done there is not lost. A default folder that cannot be opened gives way to
+  the home folder, and a warning notification says why and what to do (9.11): "web-staging opened
+  in its home folder", "/srv/www does not exist, or no longer does. Change the default folder in
+  the form of the host."
 - **The active pane** is the one that last took a click or the keyboard: Enter, Delete, F2, the
   double-click and the commands of the palette act on it. Its selected rows are on `--sel`; those
   of the other panes step back to a neutral tint, `--muted` at `--tint-sel-quiet` over the card

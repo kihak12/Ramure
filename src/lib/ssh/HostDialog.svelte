@@ -505,6 +505,13 @@
           <small>Sent to the terminal as soon as the shell is ready.</small>
         </label>
 
+        <!-- The folder of the Files module: a pane that chooses the host opens there (9.21, 9.24). -->
+        <label class="full">
+          <span class="label">Default folder</span>
+          <input class="field mono" type="text" placeholder="/var/www" spellcheck="false" autocomplete="off" bind:value={form.defaultFolder} />
+          <small>Where the Files module opens this host. Empty: its home folder. The terminal does not use it.</small>
+        </label>
+
         <!-- The log of every session: its folder is in the settings, a single place (9.18). -->
         <div class="full journal">
           <label class="check">

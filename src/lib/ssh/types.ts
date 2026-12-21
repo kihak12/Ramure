@@ -17,6 +17,9 @@ export interface Host {
   /** Index in the palette of the lanes (`0` to `7`), or empty. */
   color: string;
   startupCommand: string;
+  /** Where a pane of the Files module opens this host when it chooses it; empty for the home
+   *  folder (guidelines, 9.21 and 9.24). */
+  defaultFolder: string;
   proxyJump: boolean;
   /** Every session of this host records its log (guidelines, 9.15, "The log of a session"). */
   logSessions: boolean;
@@ -190,6 +193,7 @@ export const emptyHost = (): Host => ({
   tags: [],
   color: '',
   startupCommand: '',
+  defaultFolder: '',
   proxyJump: false,
   logSessions: false,
   tunnels: [],
