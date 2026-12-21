@@ -16,8 +16,9 @@ use super::secrets;
 const SCHEMA_VERSION: i32 = 2;
 
 /// Every row carries a unique identifier, a modification date and a deletion marker: a future
-/// synchronization between machines will rely on them without changing the schema. The SFTP and
-/// log columns are for the next milestones. A book written by an earlier version is brought up to
+/// synchronization between machines will rely on them without changing the schema.
+/// `sftp_remote_dir` holds the default folder of a host; `sftp_local_dir` is for a later
+/// milestone. A book written by an earlier version is brought up to
 /// date by `migrate`.
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS hosts (
@@ -111,6 +112,9 @@ pub struct Host {
     /// Index of the color in the palette of the interface, or empty.
     pub color: String,
     pub startup_command: String,
+    /// The folder a pane of the Files module opens it on, when it chooses it: empty for the home
+    /// folder (guidelines, 9.21 and 9.24). Kept in the column `sftp_remote_dir`.
+    pub default_folder: String,
     /// The host goes through a bastion: imported, but it cannot be connected to yet.
     pub proxy_jump: bool,
     /// Every session of this host records its log.
@@ -185,7 +189,7 @@ impl Store {
         let mut statement = conn
             .prepare(
                 "SELECT id, alias, hostname, port, user, auth, key_path, grp, tags, color,
-                        startup_command, proxy_jump, updated_at, log_sessions, tunnels
+                        startup_command, proxy_jump, updated_at, log_sessions, tunnels, sftp_remote_dir
                  FROM hosts WHERE deleted = 0
                  ORDER BY grp COLLATE NOCASE, alias COLLATE NOCASE",
             )
@@ -210,6 +214,7 @@ impl Store {
                     updated_at: row.get(12)?,
                     log_sessions: row.get(13)?,
                     tunnels: read_tunnels(&tunnels),
+                    default_folder: row.get(15)?,
                 })
             })
             .map_err(db)?;
@@ -223,6 +228,7 @@ impl Store {
         host.user = host.user.trim().to_string();
         host.group = host.group.trim().to_string();
         host.tags = host.tags.iter().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
+        host.default_folder = host.default_folder.trim().to_string();
         if host.alias.is_empty() {
             return Err("Enter a name for the host.".into());
         }
@@ -247,12 +253,12 @@ impl Store {
         self.conn()?
             .execute(
                 "INSERT INTO hosts (id, alias, hostname, port, user, auth, key_path, grp, tags, color,
-                                    startup_command, proxy_jump, updated_at, log_sessions, tunnels, deleted)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 0)
+                                    startup_command, proxy_jump, updated_at, log_sessions, tunnels, sftp_remote_dir, deleted)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, 0)
                  ON CONFLICT(id) DO UPDATE SET
                     alias = ?2, hostname = ?3, port = ?4, user = ?5, auth = ?6, key_path = ?7, grp = ?8,
                     tags = ?9, color = ?10, startup_command = ?11, proxy_jump = ?12, updated_at = ?13,
-                    log_sessions = ?14, tunnels = ?15, deleted = 0",
+                    log_sessions = ?14, tunnels = ?15, sftp_remote_dir = ?16, deleted = 0",
                 params![
                     host.id,
                     host.alias,
@@ -269,6 +275,7 @@ impl Store {
                     host.updated_at,
                     host.log_sessions,
                     tunnels,
+                    host.default_folder,
                 ],
             )
             .map_err(db)?;
@@ -402,12 +409,14 @@ mod tests {
         vps.port = 2222;
         vps.auth = "anything".into();
         vps.startup_command = "cd /srv/docker".into();
+        vps.default_folder = "  /var/www ".into();
         let saved = store.save(vps.clone()).unwrap();
         assert_eq!(saved.id, vps.id);
         let listed = store.list().unwrap();
         assert_eq!(listed.len(), 2);
         assert_eq!((listed[1].port, listed[1].auth.as_str()), (2222, "auto"));
         assert_eq!(listed[1].startup_command, "cd /srv/docker");
+        assert_eq!(listed[1].default_folder, "/var/www");
         assert_eq!(listed[1].tags, vec!["prod", "web"]);
 
         store.delete(&vps.id).unwrap();

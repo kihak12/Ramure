@@ -124,6 +124,7 @@ const LOCAL_HOST: Host = {
   tags: [],
   color: '',
   startupCommand: '',
+  defaultFolder: '',
   proxyJump: false,
   logSessions: false,
   tunnels: [],

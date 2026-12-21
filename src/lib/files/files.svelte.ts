@@ -480,7 +480,16 @@ class Files {
       pane.attempt = {};
       if (opened.learnFailed) toasts.warn('The fingerprint could not be remembered', opened.learnFailed);
       if (opened.keepFailed) toasts.warn('The secret could not be kept', `The system keyring refused it: ${opened.keepFailed}`);
-      await this.list(pane, pane.path || opened.home, undefined, pane.path ? opened.home : undefined);
+      // A pane that has no folder yet, the host just chosen, opens on its default folder; a pane
+      // restored at launch or connected again keeps the folder it shows (guidelines, 9.24).
+      const folder = pane.path ? '' : (host.defaultFolder ?? '').trim();
+      const refused = folder ? await this.list(pane, folder, undefined, undefined, true) : null;
+      if (refused !== null) {
+        toasts.warn(`${host.alias} opened in its home folder`, `${refused} Change the default folder in the form of the host.`);
+        await this.list(pane, opened.home);
+      } else if (!folder) {
+        await this.list(pane, pane.path || opened.home, undefined, pane.path ? opened.home : undefined);
+      }
     } catch (e) {
       if (pane.seq !== asked) return;
       const problem = normalize(e);

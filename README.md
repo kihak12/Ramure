@@ -136,8 +136,8 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
 ### SSH
 
 - **Host book**: name, address, port, user, authentication (agent and default keys, key file, or
-  password), group, tags, color, startup command. It is stored in a SQLite file
-  (`%APPDATA%\Ramure` or `~/.config/ramure`), with no secret in it.
+  password), group, tags, color, startup command, default folder in Files. It is stored in a
+  SQLite file (`%APPDATA%\Ramure` or `~/.config/ramure`), with no secret in it.
 - **Import of `~/.ssh/config`**: Host, HostName, User, Port, IdentityFile. A host that goes
   through a bastion (ProxyJump) is imported, but cannot be connected to yet.
 - **Tabbed terminals**: a double-click on a host opens a terminal; "Reconnect" restarts a
@@ -202,8 +202,9 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
   host's pane uses the same connection, fingerprint check and kept secrets as a terminal. "Browse
   files", in the menu of a host or its folder button in the book, opens it there.
 - **Browsing**: the path as segments to click, or typed (`~` is the home folder); "Up", "Refresh",
-  hidden files on demand, columns sorted by name, date or size. The panes and their folders come
-  back at the next launch; a host is connected when you ask.
+  hidden files on demand, columns sorted by name, date or size. A host opens on its default
+  folder, set in its form or brought from FileZilla. The panes and their folders come back at the
+  next launch; a host is connected when you ask.
 - **Open terminal here**, in the menu of a folder: a terminal in that folder; in the menu of a
   file, of the empty part of a pane or in the palette: in the folder the pane shows. A local one
   for this machine, a session that starts with `cd` to it for a host.

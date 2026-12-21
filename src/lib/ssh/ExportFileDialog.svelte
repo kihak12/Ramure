@@ -138,7 +138,7 @@
     <header>
       <h2 id="export-file-title">Export to a Ramure file</h2>
       <p id="export-file-intro">Ramure writes the hosts you check into a file you can hand to someone. Passwords and passphrases are never written.</p>
-      <p>The file holds names, addresses, users, key paths, groups, tags, colors, startup commands and tunnels.</p>
+      <p>The file holds names, addresses, users, key paths, groups, tags, colors, startup commands, default folders and tunnels.</p>
       {#if hosts.length > 8}
         <label class="search">
           <Icon name="search" size={14} />
