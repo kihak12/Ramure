@@ -147,8 +147,8 @@ mod tests {
         assert!(own("tauri://localhost/"));
         assert!(own("http://tauri.localhost/index.html"));
         assert!(own("https://tauri.localhost/"));
-        // The server of `npm run tauri dev`: tests run in a debug build.
-        assert!(own("http://localhost:1420/"));
+        // The server of `npm run tauri dev`, in a debug build only.
+        assert_eq!(own("http://localhost:1420/"), cfg!(debug_assertions));
         assert!(own("about:blank"));
         assert!(!own("file:///home/alice/report.pdf"));
         assert!(!own("file:///C:/Users/alice/report.pdf"));
