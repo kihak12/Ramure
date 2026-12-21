@@ -3261,7 +3261,10 @@ rows of a pane of this machine, a folder row with its outline, the rest of the p
   between two hosts, the tooltip also says that the files go through this machine. Then a bar of
   120 px (9.23), in `--accent` while it runs, then in the color of the result: `--ok` "Copied",
   `--warn` "Incomplete", `--bad` "Failed", `--muted` "Canceled"; "18.4 of 60 MB · 12 of 40
-  files" in 11.5 px and tabular figures; then the speed.
+  files" in 11.5 px and tabular figures; then the speed. The rows share their columns: the bars
+  stand one above the other, the amounts taking the width of the longest of them, 192 px at the
+  least, the room of "999.9 of 999.9 MB · 99999 of 99999 files", so that the figures of a copy
+  under way do not move its bar.
 - **The speed**, in a column of its own, 72 px, aligned on the right, in 11.5 px, `--muted` and
   tabular figures: "24.3 MB/s", in the units of the sizes. It is measured on the bytes of the last
   3 seconds and written again once a second: it follows a change of pace and does not flicker. It
