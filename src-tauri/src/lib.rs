@@ -49,9 +49,12 @@ pub fn run() {
         // The window opens again as it was left. A place on a screen that is no longer there is
         // not used: the window then opens where the system puts it.
         .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(WINDOW_STATE).build())
+        // A file dropped where nothing takes it never replaces the page (guidelines, 9.24).
+        .plugin(files::dropped::guard())
         .manage(ssh::SshState::default())
         .manage(ssh::hostfile::Pending::default())
         .manage(files::FilesState::default())
+        .manage(files::dropped::Dragged::default())
         .manage(local::LocalState::default())
         .manage(git::clone::CloneState::default())
         .manage(update::Updates::default())
@@ -70,6 +73,8 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
                 let _ = window.set_focus();
+                // The files dropped onto the window from the system (guidelines, 9.24).
+                files::dropped::listen(&window);
             }
             // Host book: in the config folder.
             let store = config_folder(app.handle())
@@ -183,6 +188,7 @@ pub fn run() {
             ssh::keyfiles::ssh_keys_list,
             ssh::keyfiles::ssh_key_generate,
             ssh::keyfiles::ssh_key_import,
+            files::dropped::files_dragged,
             files::sftp_connect,
             files::sftp_close,
             files::files_home,

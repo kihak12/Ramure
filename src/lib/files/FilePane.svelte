@@ -10,7 +10,8 @@
   import { count } from '../ssh/types';
   import ConnectPanel from './ConnectPanel.svelte';
   import LocationPicker from './LocationPicker.svelte';
-  import { files, MAX_PANES, visible, type Pane, type SortBy } from './files.svelte';
+  import { files, MAX_PANES, SYSTEM, visible, type Dragged, type Pane, type SortBy } from './files.svelte';
+  import { droppedPaths } from './drop';
   import { fullDate, joinPath, nameOf, parentPath, segments, shortDate, size, type Entry } from './types';
   import { announcer } from '../ui/announce.svelte';
 
@@ -615,7 +616,7 @@
 
   /** Where the pointer would drop, and what that would do. `into`: the row that receives it;
    *  `named`: the folder the foot names. */
-  let over = $state<{ dest: string; into: string | null; named: string | null; refusal: string; copy: boolean } | null>(null);
+  let over = $state<{ dragged: Dragged; dest: string; into: string | null; named: string | null; refusal: string; copy: boolean } | null>(null);
 
   // A drag that ends anywhere, canceled with Escape or dropped elsewhere, ends in the source pane
   // only: the other panes let go of where it would have landed.
@@ -638,9 +639,10 @@
     over = null;
   }
 
-  /** Where the pointer of a drag aims in this pane: a folder row, or the folder the pane shows. */
-  function aim(e: DragEvent) {
-    const dragged = files.drag;
+  /** Where the pointer of a drag aims in this pane: a folder row, or the folder the pane shows.
+   *  The drag is one of rows of a pane, or one of files of the system (guidelines, 9.24). */
+  function aim(e: DragEvent, dropping = false) {
+    const dragged = files.drag ?? files.fromSystem(e, dropping);
     if (!dragged || !pane.location) return null;
     const row = e.target instanceof Element ? e.target.closest<HTMLElement>('.row') : null;
     // The parent row receives the drop into the parent folder (guidelines, 9.24).
@@ -677,22 +679,34 @@
     if (!inside || (e.clientX === 0 && e.clientY === 0)) over = null;
   }
 
+  /** A drag from the system that ended without a drop here, refused or canceled with Escape:
+   *  WebKitGTK does not always say so. The page hears no pointer while a drag lasts, so the first
+   *  move after it lets go of where it would have landed. */
+  function endOutsideDrag() {
+    if (over && !files.drag) over = null;
+  }
+
   /** The drop aims where the pointer is now, whatever the last `dragover` said. */
   function drop(e: DragEvent) {
     e.preventDefault();
-    const aimed = aim(e);
+    const aimed = aim(e, true);
     over = null;
     // The keyboard follows the files, into the pane that receives them; while the drag lasts, the
     // focus it gives selects no first row (9.24).
-    if (aimed && !aimed.refusal) takeKeyboard();
+    if (aimed && !aimed.refusal) {
+      files.drag = aimed.dragged;
+      takeKeyboard();
+    }
     files.drag = null;
     if (!aimed || aimed.refusal) return;
-    void files.drop(aimed.dragged, pane, aimed.dest, e.ctrlKey);
+    // From the system: its paths are read now, while the drop lasts, and the files always copied.
+    if (aimed.dragged.paneKey === SYSTEM) void files.upload(droppedPaths(e), pane, aimed.dest);
+    else void files.drop(aimed.dragged, pane, aimed.dest, e.ctrlKey);
   }
 
   const dragging = $derived(files.drag?.paneKey === pane.key ? new Set(files.drag.names) : null);
   const footDrop = $derived(
-    files.drag && over ? (over.refusal || files.verb(files.drag, pane, over.named, over.copy)) : '',
+    over ? (over.refusal || files.verb(over.dragged, pane, over.named, over.copy)) : '',
   );
 
   // Said through the regions kept in the page, which a reader notices when they are filled
@@ -718,6 +732,7 @@
 <!-- A modifier alone (Shift, Ctrl held during a click) is not a use of the keyboard. -->
 <svelte:window
   onpointerdowncapture={() => (pointed = true)}
+  onpointermove={endOutsideDrag}
   onkeydowncapture={(e) => {
     if (!MODIFIERS.has(e.key)) pointed = false;
   }}

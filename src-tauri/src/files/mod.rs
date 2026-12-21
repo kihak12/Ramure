@@ -5,6 +5,7 @@
 //! Every command takes the place it acts on, so that one code path lists, renames or copies
 //! files wherever they are. Transfers between two places are in `transfer`.
 
+pub mod dropped;
 pub mod paths;
 pub mod transfer;
 

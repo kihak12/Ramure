@@ -46,3 +46,13 @@ base64 = "0.23"
 png = "0.18"
 # Reading the clipboard for "Paste" in the text comparator: the webview may not let a page read it.
 arboard = { version = "3", default-features = false }
+
+# The paths of the files dropped onto the window from the system, read beside the webview
+# (src/files/dropped.rs): the versions Tauri already builds.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+webkit2gtk = "=2.0"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"

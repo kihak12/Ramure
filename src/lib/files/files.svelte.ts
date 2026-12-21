@@ -9,6 +9,7 @@ import { prefs, savePrefs } from '../git/prefs.svelte';
 import { dialogs, type Version } from '../ui/dialogs.svelte';
 import { exceptionFor, matchFor, normalMatch } from './opening';
 import { dateTime } from '../ui/dates';
+import { countOnWindows, fromSystem, listenDrops } from './drop';
 import { focusBack, focusWithRing } from '../ui/focus';
 import { toasts } from '../ui/toasts.svelte';
 import { explain } from '../ssh/reasons';
@@ -145,10 +146,26 @@ export interface Watch {
   toast: number | null;
 }
 
-/** What is being dragged: rows of a pane. */
+/** The pane of what comes from the system, which has none: files dropped from the file manager,
+ *  a copy of a file of a server whose changes are sent (guidelines, 9.24). */
+export const SYSTEM = -1;
+
+/** What is being dragged: rows of a pane, or files of the system (`paneKey` SYSTEM), whose names
+ *  are known during the drag on Linux only. `count`: how many, when the names are not known. */
 export interface Dragged {
   paneKey: number;
   names: string[];
+  count?: number;
+}
+
+/** Where a copy takes its items: a pane, or the folders of this machine they were dropped from.
+ *  `entries`: what is known of them: a folder told from a file, its size and date. */
+interface Origin {
+  key: number;
+  place: Place;
+  label: string;
+  color: string;
+  entries: Existing[];
 }
 
 /** What is kept of a pane between two launches: no connection, no listing. */
@@ -223,6 +240,9 @@ class Files {
   /** The pane that last had the keyboard or the pointer: its name is in weight 650. */
   focused = $state(0);
   drag = $state.raw<Dragged | null>(null);
+  /** The paths of the drag from the system over the window, on Linux: null until they are known,
+   *  and once it is dropped or gone. */
+  outside = $state.raw<string[] | null>(null);
   #started = false;
 
   /** The panes as they were left, or "This machine" and an empty pane the first time. */
@@ -249,6 +269,7 @@ class Files {
       pane.remoteId = null;
       if (pane.phase.step === 'ready') pane.phase = { step: 'lost' };
     });
+    listenDrops((paths) => (this.outside = paths));
   }
 
   /** Kept for the next launch: where each pane is, never a connection. */
@@ -771,7 +792,7 @@ class Files {
         progress: { counting: false, filesTotal: 0, filesDone: 0, bytesTotal: 0, bytesDone: 0, current: '' },
         summary: null,
         error: '',
-        from: { paneKey: -1, place: { kind: 'local' }, label: 'This machine', color: '' },
+        from: { paneKey: SYSTEM, place: { kind: 'local' }, label: 'This machine', color: '' },
         to: { paneKey: w.paneKey, place: (pane && this.place(pane)) ?? { kind: 'local' }, label: w.label, color: (pane && this.host(pane)?.color) ?? '' },
         sources: [w.copy],
         dest: w.dir,
@@ -1017,8 +1038,24 @@ class Files {
 
   // --- Transfers ------------------------------------------------------------------------------
 
+  /** A drag from the system, as a pane receives it: its names on Linux, its number on Windows.
+   *  Null when it brings no file of this machine, or before its names are known; except at the
+   *  drop, which reads its paths beside the page whatever the names said (`drop.ts`). */
+  fromSystem(e: DragEvent, dropping = false): Dragged | null {
+    if (!fromSystem(e)) return null;
+    const counted = countOnWindows(e);
+    if (counted !== null) return counted ? { paneKey: SYSTEM, names: [], count: counted } : null;
+    if (this.outside?.length) return { paneKey: SYSTEM, names: this.outside.map(nameOf) };
+    return dropping ? { paneKey: SYSTEM, names: [] } : null;
+  }
+
   /** Why a drop of `dragged` into `dest` of `target` cannot be made; empty when it can. */
   refusal(dragged: Dragged, target: Pane, dest: string): string {
+    // From the system: to a server only, the file manager copies between two folders of this machine.
+    if (dragged.paneKey === SYSTEM) {
+      if (target.location?.kind === 'local') return 'Drop on a server pane to upload.';
+      return this.place(target) ? '' : 'Not connected.';
+    }
     const source = this.pane(dragged.paneKey);
     if (!source || !this.place(source)) return 'Not connected.';
     if (!this.place(target)) return 'Not connected.';
@@ -1036,7 +1073,7 @@ class Files {
   verb(dragged: Dragged, target: Pane, into: string | null, copy: boolean): string {
     const source = this.pane(dragged.paneKey);
     const move = !!source && this.samePlace(source, target) && !copy;
-    const what = dragged.names.length === 1 ? dragged.names[0] : count(dragged.names.length, 'item');
+    const what = dragged.names.length === 1 ? dragged.names[0] : count(dragged.count ?? dragged.names.length, 'item');
     return `${move ? 'Move' : 'Copy'} ${what} ${into ? `into ${into}` : 'here'}`;
   }
 
@@ -1078,8 +1115,52 @@ class Files {
   /** Copies between two places, after asking about the names already there. */
   async copy(source: Pane, target: Pane, names: string[], dest: string) {
     const from = this.place(source);
+    if (!from) return;
+    const origin = { key: source.key, place: from, label: this.label(source), color: this.host(source)?.color ?? '', entries: source.entries };
+    return this.#copy(origin, target, names.map((n) => joinPath(source.path, n)), dest);
+  }
+
+  /** Files dropped from the system onto the pane of a host: copied there (guidelines, 9.24). */
+  async upload(paths: Promise<string[]>, target: Pane, dest: string) {
+    // The window comes to the front, over the program the files came from.
+    void getCurrentWindow().setFocus().catch(() => {});
+    const sources = await paths;
+    if (!sources.length) {
+      toasts.err('Nothing was copied', 'Ramure could not read where the dropped files are. Drop them again, or copy them from a pane of this machine.');
+      return;
+    }
+    // Two items of one name, from two folders, would go to one place.
+    const seen = new Set<string>();
+    for (const source of sources) {
+      const name = nameOf(source);
+      if (seen.has(name)) {
+        toasts.err('Nothing was copied', `Two items are called ${name}. Drop them separately.`);
+        return;
+      }
+      seen.add(name);
+    }
+    await this.#fromSystem(target, sources, dest);
+  }
+
+  /** Copies files of this machine, read where they are, to `dest` of `target`. */
+  async #fromSystem(target: Pane, sources: string[], dest: string) {
+    const folderOf = (path: string) => parentPath(path) ?? path;
+    const folders = [...new Set(sources.map(folderOf))];
+    const entries = (
+      await Promise.all(
+        folders.map((dir) =>
+          invoke<Existing[]>('files_existing', { place: { kind: 'local' }, dir, names: sources.filter((s) => folderOf(s) === dir).map(nameOf) }).catch(() => []),
+        ),
+      )
+    ).flat();
+    await this.#copy({ key: SYSTEM, place: { kind: 'local' }, label: 'This machine', color: '', entries }, target, sources, dest);
+  }
+
+  async #copy(origin: Origin, target: Pane, sources: string[], dest: string) {
+    const from = origin.place;
     const to = this.place(target);
-    if (!from || !to) return;
+    if (!to) return;
+    const names = sources.map(nameOf);
     let mode: Taken = 'skip';
     try {
       const taken = await invoke<Existing[]>('files_existing', { place: to, dir: dest, names });
@@ -1088,7 +1169,7 @@ class Files {
         const chosen: { answer: Taken | null } = { answer: null };
         const one = taken.length === 1;
         const first = taken[0];
-        const copied = (name: string) => source.entries.find((e) => e.name === name);
+        const copied = (name: string) => origin.entries.find((e) => e.name === name);
         const isDir = (t: Existing) => t.dir || !!copied(t.name)?.dir;
         // The free name of the first one, as an example, among the names the destination pane
         // shows when it shows that folder: the core finds the real ones as it copies.
@@ -1104,7 +1185,9 @@ class Files {
         let versions: Version[] | undefined;
         if (one) {
           // The copied file as it is now, not as the pane listed it: it may have changed since.
-          const now = await invoke<Existing[]>('files_existing', { place: from, dir: source.path, names: [first.name] }).catch(() => []);
+          const path = sources[names.indexOf(first.name)];
+          const folder = parentPath(path) ?? path;
+          const now = await invoke<Existing[]>('files_existing', { place: from, dir: folder, names: [first.name] }).catch(() => []);
           const mine: Pick<Existing, 'dir' | 'size' | 'modified'> | undefined = now[0] ?? copied(first.name);
           const when = (seconds: number | null | undefined) => (seconds ? shortDate(seconds) : '—');
           const mark =
@@ -1118,8 +1201,8 @@ class Files {
           versions = [
             { label: `In ${folderOf(dest)}`, where: `${joinPath(dest, first.name)} · ${targetLabel}`, size: isDir(first) ? '' : size(first.size), date: when(first.modified) },
             {
-              label: `From ${folderOf(source.path)}`,
-              where: `${joinPath(source.path, first.name)} · ${this.label(source)}`,
+              label: `From ${folderOf(folder)}`,
+              where: `${path} · ${origin.label}`,
               size: mine && !mine.dir ? size(mine.size) : '',
               date: when(mine?.modified),
               mark,
@@ -1168,20 +1251,19 @@ class Files {
       toasts.err('The copy could not start', fsMessage(e));
       return;
     }
-    const sourceLabel = this.label(source);
     const targetLabel = this.label(target);
     const transfer: Transfer = {
       id: nextTransfer++,
       title: names.length === 1 ? names[0] : count(names.length, 'item'),
-      route: `${sourceLabel} → ${targetLabel}`,
+      route: `${origin.label} → ${targetLabel}`,
       relayed: from.kind === 'remote' && to.kind === 'remote',
       state: 'counting',
       progress: { counting: true, filesTotal: 0, filesDone: 0, bytesTotal: 0, bytesDone: 0, current: '' },
       summary: null,
       error: '',
-      from: { paneKey: source.key, place: from, label: sourceLabel, color: this.host(source)?.color ?? '' },
+      from: { paneKey: origin.key, place: from, label: origin.label, color: origin.color },
       to: { paneKey: target.key, place: to, label: targetLabel, color: this.host(target)?.color ?? '' },
-      sources: names.map((n) => joinPath(source.path, n)),
+      sources,
       dest,
     };
     this.transfers.push(transfer);
@@ -1249,8 +1331,17 @@ class Files {
       t.state = 'waiting';
       return this.sendChanges(t);
     }
-    const source = this.pane(t.from.paneKey);
     const target = this.pane(t.to.paneKey);
+    // Dropped from the system: copied again from where the files were.
+    if (t.from.paneKey === SYSTEM) {
+      this.dismiss(t);
+      if (!target || !this.place(target)) {
+        toasts.err('The copy could not start', `Connect ${t.to.label} first.`);
+        return;
+      }
+      return this.#fromSystem(target, t.sources, t.dest);
+    }
+    const source = this.pane(t.from.paneKey);
     this.dismiss(t);
     if (!source || !target || !this.place(source) || !this.place(target)) {
       toasts.err('The copy could not start', 'Connect both panes first.');
