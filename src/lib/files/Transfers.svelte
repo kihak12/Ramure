@@ -187,7 +187,7 @@
             <span role="status">{WORDS[t.state]}</span>
           </span>
           <span class="what" title="{t.route}, into {t.dest}{t.relayed ? '. The files go through this machine.' : ''}">
-            <span class="name">{t.title}</span>
+            <span class="name" title={t.title}>{t.title}</span>
             <span class="route"
               >{#each [t.from, t.to] as end, i (i)}{#if i}{' → '}{/if}{#if end.color}<span class="dot" style:--c="var(--l{end.color})" aria-hidden="true"></span>{/if}{end.label}{/each}</span
             >
@@ -270,18 +270,27 @@
     gap: 8px;
     padding: 6px 12px 2px;
   }
+  /* The rows share the columns of the list, so that their bars stand one above the other: the
+     amounts take the width of the longest of them (guidelines, 9.24). */
   ul {
+    display: grid;
+    grid-template-columns: 110px minmax(0, 1fr) 120px minmax(192px, max-content) 72px 24px;
+    column-gap: 12px;
+    align-content: start;
     list-style: none;
     margin: 0;
     padding: 0 12px 8px;
     overflow-y: auto;
     min-height: 0;
   }
+  li,
   .row {
+    grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: 110px minmax(0, 1fr) 120px minmax(0, max-content) 72px 24px;
+    grid-template-columns: subgrid;
+  }
+  .row {
     align-items: center;
-    gap: 12px;
     min-height: 28px;
   }
   .state {
@@ -387,7 +396,8 @@
     transform: scale(0.97);
   }
   .more {
-    margin: 0 0 4px 122px;
+    grid-column: 2 / -1;
+    margin: 0 0 4px;
     color: var(--muted);
     font-size: var(--fs-small);
     overflow-wrap: anywhere;
