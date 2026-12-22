@@ -1,8 +1,8 @@
 //! The sites of a FileZilla export (File, Export) or of its Site Manager (`sitemanager.xml`), as
 //! hosts of the book (guidelines, 9.15, "Importing and exporting hosts").
 //!
-//! An SFTP site becomes a host; an FTP or FTPS site is listed, not imported: Ramure opens SSH and
-//! SFTP only. A password FileZilla kept in clear (base64) is read, and kept in the system keyring
+//! An SFTP, FTP or FTPS site becomes a host; one of another protocol (S3, WebDAV) is listed, not
+//! imported. A password FileZilla kept in clear (base64) is read, and kept in the system keyring
 //! only when the user asks; one it kept encrypted with a master password cannot be read.
 
 use base64::Engine;
@@ -20,7 +20,8 @@ fn child<'a>(node: roxmltree::Node<'a, 'a>, name: &str) -> Option<&'a str> {
 
 /// The "Default remote directory" of a site, which FileZilla writes as the kind of its server, then
 /// its prefix and each of its folders after their length in characters: "1 0 4 home 5 alice" is
-/// `/home/alice`, "1 0" the root. Only a path of the Unix kind (0 or 1), the kind of an SFTP server.
+/// `/home/alice`, "1 0" the root. Only a path of the Unix kind (0, the default, or 1): an FTP server
+/// of another kind, DOS or VMS, opens on its own folder.
 fn remote_dir(safe: &str) -> Option<String> {
     /// The next part, `length text`, taken from the front of `rest`.
     fn part(rest: &mut &str) -> Option<String> {
@@ -68,25 +69,47 @@ pub fn read(text: &str) -> Result<Vec<Found>, String> {
 fn site(node: roxmltree::Node) -> Found {
     let hostname = child(node, "Host").unwrap_or_default().to_string();
     let alias = child(node, "Name").map(str::to_string).unwrap_or_else(|| hostname.clone());
-    let port = child(node, "Port").and_then(|p| p.parse().ok()).unwrap_or(22);
     let user = child(node, "User").unwrap_or_default().to_string();
     let default_folder = child(node, "RemoteDir").and_then(remote_dir).unwrap_or_default();
-    let mut host = Host { alias, hostname, port, user, auth: "auto".into(), group: GROUP.into(), default_folder, ..Host::default() };
 
-    // 1 is SFTP; 0, 3, 4 and 5 are FTP in its forms.
-    let protocol = child(node, "Protocol").unwrap_or("0");
-    let refused = match protocol {
-        "1" => None,
-        "0" | "3" | "4" | "5" => Some("FTP is not supported: Ramure opens SSH and SFTP.".to_string()),
-        _ => Some("This protocol is not supported: Ramure opens SSH and SFTP.".to_string()),
+    // The numbers of `ServerProtocol` in FileZilla (`src/include/server.h`): 0 is FTP with TLS when
+    // the server has it, 1 SFTP, 3 FTP over implicit TLS, 4 over explicit TLS, 6 plain FTP; the
+    // others are HTTP and the storage services. 0 comes with explicit TLS: Ramure does not go back
+    // to plain FTP on its own.
+    let (protocol, encryption) = match child(node, "Protocol").unwrap_or("0") {
+        "1" => ("ssh", ""),
+        "0" | "4" => ("ftp", "explicit"),
+        "3" => ("ftp", "implicit"),
+        "6" => ("ftp", "none"),
+        _ => ("", ""),
+    };
+    let ftp = protocol == "ftp";
+    let mut host = Host {
+        alias,
+        hostname,
+        user,
+        auth: if ftp { "password" } else { "auto" }.into(),
+        group: GROUP.into(),
+        default_folder,
+        protocol: if ftp { "ftp" } else { "ssh" }.into(),
+        ..Host::default()
+    };
+    if ftp {
+        host.encryption = encryption.into();
     }
-    .or_else(|| host.hostname.is_empty().then(|| "It has no address.".to_string()));
+    host.port = child(node, "Port").and_then(|p| p.parse().ok()).unwrap_or_else(|| super::store::port_of(&host));
+    let refused = protocol
+        .is_empty()
+        .then(|| "This protocol is not supported: Ramure opens SSH, SFTP and FTP.".to_string())
+        .or_else(|| host.hostname.is_empty().then(|| "It has no address.".to_string()));
 
-    // How it signs in: 1 normal, 2 ask, 3 interactive, 4 account, 5 key file.
+    // How it signs in: 0 anonymous, 1 normal, 2 ask, 3 interactive, 4 account, 5 key file.
     let mut password = None;
     let mut key = None;
     match child(node, "Logontype").unwrap_or("1") {
-        "5" => {
+        "0" if ftp => (host.auth, host.user) = ("anonymous".into(), String::new()),
+        // A key is for SSH alone.
+        "5" if !ftp => {
             let path = child(node, "Keyfile").unwrap_or_default().to_string();
             host.auth = "keyFile".into();
             host.key_path = path.clone();
@@ -163,7 +186,7 @@ mod tests {
 </FileZilla3>"#;
 
     #[test]
-    fn the_sftp_sites_become_hosts_and_the_ftp_ones_are_refused() {
+    fn the_sftp_and_ftp_sites_become_hosts() {
         let found = read(EXPORT).unwrap();
         assert_eq!(found.len(), 4);
         let files = &found[0];
@@ -174,7 +197,10 @@ mod tests {
         assert!(files.refused.is_none());
         assert_eq!(found[2].host.default_folder, "");
 
-        assert_eq!(found[1].refused.as_deref(), Some("FTP is not supported: Ramure opens SSH and SFTP."));
+        let acme = &found[1];
+        assert!(acme.refused.is_none());
+        assert_eq!((acme.host.protocol.as_str(), acme.host.encryption.as_str(), acme.host.port), ("ftp", "explicit", 21));
+        assert_eq!((acme.host.user.as_str(), acme.host.auth.as_str()), ("acme", "password"));
 
         let web = &found[2];
         assert_eq!((web.host.port, web.host.auth.as_str(), web.host.key_path.as_str()), (2222, "keyFile", "/nowhere/id_deploy.ppk"));
@@ -182,6 +208,43 @@ mod tests {
 
         // A password encrypted with a master password cannot be read: it is asked when connecting.
         assert_eq!((found[3].host.auth.as_str(), found[3].password.as_deref()), ("password", None));
+    }
+
+    /// The only site of an export, from its elements.
+    fn only(site: &str) -> Found {
+        read(&format!("<FileZilla3><Servers><Server><Host>ftp.acme.example</Host>{site}</Server></Servers></FileZilla3>")).unwrap().remove(0)
+    }
+
+    #[test]
+    fn each_protocol_of_filezilla_comes_with_its_encryption() {
+        let kind = |number: &str| {
+            let found = only(&format!("<Protocol>{number}</Protocol><User>acme</User>"));
+            (found.host.protocol, found.host.encryption, found.host.port, found.refused.is_none())
+        };
+        let ftp = |encryption: &str, port| ("ftp".to_string(), encryption.to_string(), port, true);
+        // TLS "if available" never becomes plain FTP on its own.
+        assert_eq!(kind("0"), ftp("explicit", 21));
+        assert_eq!(kind("4"), ftp("explicit", 21));
+        assert_eq!(kind("3"), ftp("implicit", 990));
+        assert_eq!(kind("6"), ftp("none", 21));
+        let sftp = kind("1");
+        assert_eq!((sftp.0.as_str(), sftp.2, sftp.3), ("ssh", 22, true));
+        // HTTP, HTTPS, S3, WebDAV.
+        for other in ["2", "5", "7", "9", "x"] {
+            let refused = only(&format!("<Protocol>{other}</Protocol>")).refused;
+            assert_eq!(refused.as_deref(), Some("This protocol is not supported: Ramure opens SSH, SFTP and FTP."), "protocol {other}");
+        }
+    }
+
+    #[test]
+    fn an_ftp_site_signs_in_with_a_password_or_anonymously() {
+        let anonymous = only("<Protocol>6</Protocol><Logontype>0</Logontype><User>anonymous</User>");
+        assert_eq!((anonymous.host.auth.as_str(), anonymous.host.user.as_str(), anonymous.password), ("anonymous", "", None));
+        let kept = only(r#"<Protocol>4</Protocol><Port>2121</Port><Logontype>1</Logontype><User>u123</User><Pass encoding="base64">czNjcmV0</Pass>"#);
+        assert_eq!((kept.host.auth.as_str(), kept.host.port, kept.password.as_deref()), ("password", 2121, Some("s3cret")));
+        // A key file has no meaning over FTP: the password is asked.
+        let key = only("<Protocol>0</Protocol><Logontype>5</Logontype><User>u123</User><Keyfile>/nowhere/id</Keyfile>");
+        assert_eq!((key.host.auth.as_str(), key.host.key_path.as_str(), key.key), ("password", "", None));
     }
 
     #[test]

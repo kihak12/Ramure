@@ -166,8 +166,8 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
   "From a Ramure file…", shows what such a file would add, rename or leave out before adding
   anything. A host of the book is never changed by an import.
 - **Moving over from FileZilla**: "Import hosts", then "From FileZilla…", reads a FileZilla
-  export or its `sitemanager.xml`: the SFTP sites become hosts, the FTP ones are left out and
-  listed, a PuTTY key without a passphrase is converted into `~/.ssh`, and the passwords FileZilla
+  export or its `sitemanager.xml`: the SFTP and FTP sites become hosts, with their encryption, a
+  site of another kind (S3, WebDAV) is left out and listed, a PuTTY key without a passphrase is converted into `~/.ssh`, and the passwords FileZilla
   kept in clear go to the system keyring only if you check it.
 - **Moving over from PuTTY**: "Import hosts", then "From PuTTY…", reads a `.reg` export of the
   sessions of PuTTY on Windows, or the folder `~/.putty/sessions` on Linux: the SSH sessions
