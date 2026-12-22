@@ -1,6 +1,16 @@
 // Mirror of the structures of the SSH module (src-tauri/src/ssh).
 
-export type AuthKind = 'auto' | 'keyFile' | 'password';
+/** SSH: `auto`, `keyFile` or `password`; FTP: `password` or `anonymous`. */
+export type AuthKind = 'auto' | 'keyFile' | 'password' | 'anonymous';
+
+/** `ssh`, or `ftp` for a host that has no SSH: no terminal, its files only (guidelines, 9.21). */
+export type Protocol = 'ssh' | 'ftp';
+
+/** How an FTP host is protected: TLS on port 21, TLS from the start on 990, or none. */
+export type Encryption = 'explicit' | 'implicit' | 'none';
+
+/** The usual port of a protocol (guidelines, 9.21). */
+export const usualPort = (protocol: Protocol, encryption: Encryption) => (protocol === 'ssh' ? 22 : encryption === 'implicit' ? 990 : 21);
 
 /** A host of the book (src-tauri/src/ssh/store.rs). */
 export interface Host {
@@ -10,6 +20,9 @@ export interface Host {
   hostname: string;
   port: number;
   user: string;
+  protocol: Protocol;
+  /** For FTP only. */
+  encryption: Encryption;
   auth: AuthKind;
   keyPath: string;
   group: string;
@@ -139,13 +152,27 @@ export interface KeyInfo {
 /** The texts of a host that a filter searches (guidelines, 9.3): its name, its address as it is
  *  shown, `deploy@web1.example.com:2222`, which holds its user, `defaultUser` when it has none, and
  *  its port; its group and its tags. */
-export const hostTexts = (h: Host, defaultUser: string) => [h.alias, addressOf(h.user || defaultUser, h.hostname, h.port), h.group, ...h.tags];
+export const hostTexts = (h: Host, defaultUser: string) => [h.alias, hostAddress(h, defaultUser), h.group, ...h.tags];
 
 /** The address of a host, as it is shown: `deploy@vps.example.net:2222`. Without a user, the
  *  address alone, never an "@" on its own; the port, if it is given and is not 22 (guidelines, 9.21). */
 export function addressOf(user: string, hostname: string, port = 22): string {
   return `${user ? `${user}@` : ''}${hostname}${port && port !== 22 ? `:${port}` : ''}`;
 }
+
+/** The address of a host of the book as it is shown (guidelines, 9.21): that of `addressOf` for
+ *  SSH, `defaultUser` standing for an empty user; for FTP, its protocol first,
+ *  `ftps://u123@ftp.example.com`, `ftp://…` in clear, the port only when it is not the usual one. */
+export function hostAddress(h: Pick<Host, 'protocol' | 'encryption' | 'auth' | 'user' | 'hostname' | 'port'>, defaultUser: string): string {
+  if (h.protocol !== 'ftp') return addressOf(h.user || defaultUser, h.hostname, h.port);
+  const usual = usualPort('ftp', h.encryption);
+  const user = h.auth === 'anonymous' ? '' : h.user;
+  const port = h.port && h.port !== usual ? `:${h.port}` : '';
+  return `${h.encryption === 'none' ? 'ftp' : 'ftps'}://${user ? `${user}@` : ''}${h.hostname}${port}`;
+}
+
+/** An FTP host: no terminal opens on it (guidelines, 9.21). */
+export const isFtp = (h: Pick<Host, 'protocol'> | null | undefined) => h?.protocol === 'ftp';
 
 export interface Connected {
   id: number;
@@ -187,6 +214,8 @@ export const emptyHost = (): Host => ({
   hostname: '',
   port: 22,
   user: '',
+  protocol: 'ssh',
+  encryption: 'explicit',
   auth: 'auto',
   keyPath: '',
   group: '',

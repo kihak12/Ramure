@@ -17,7 +17,7 @@ import { announcer } from '../ui/announce.svelte';
 import { explain } from '../ssh/reasons';
 import { ssh } from '../ssh/ssh.svelte';
 import { modules } from '../ui/modules.svelte';
-import { addressOf, count, type Host, type SshError } from '../ssh/types';
+import { count, emptyHost, hostAddress, isFtp, usualPort, type Host, type SshError } from '../ssh/types';
 import {
   fsMessage,
   isLost,
@@ -30,9 +30,11 @@ import {
   type Entry,
   type Existing,
   type Listing,
+  type FtpError,
   type Place,
   type Progress,
   type SftpOpened,
+  type Unverified,
   type Summary,
   type Taken,
 } from './types';
@@ -50,13 +52,16 @@ export type Phase =
   | { step: 'connecting' }
   | { step: 'hostKey'; fingerprint: string; algorithm: string }
   | { step: 'hostKeyChanged'; fingerprint: string; line: number }
+  /** An FTPS certificate this machine could not verify; `changed`: it replaces one trusted for good. */
+  | { step: 'certificate'; cert: Unverified; changed: boolean }
   | { step: 'passphrase'; path: string; error: string }
   | { step: 'password'; error: string }
   | { step: 'failed'; message: string }
   | { step: 'lost' }
   | { step: 'ready' };
 
-/** What the next connection carries: an accepted fingerprint, a typed secret. */
+/** What the next connection carries: an accepted fingerprint, of a key or of a certificate, a
+ *  typed secret. */
 interface Attempt {
   accept?: string;
   remember?: boolean;
@@ -307,7 +312,7 @@ class Files {
   /** The address of the host of a pane (guidelines, 9.21). */
   address(pane: Pane): string {
     const host = this.host(pane);
-    return host ? addressOf(host.user || ssh.defaultUser, host.hostname, host.port) : '';
+    return host ? hostAddress(host, ssh.defaultUser) : '';
   }
 
   /** Where commands of the pane act; null while a host pane is not connected. */
@@ -334,7 +339,9 @@ class Files {
     this.panes.splice(at, 0, pane);
     this.focused = pane.key;
     this.save();
-    return pane;
+    // The pane as the state holds it: changing the object given to `splice` would change nothing
+    // that is shown ("Browse files" then left the new pane empty).
+    return this.panes[at];
   }
 
   /** The transfers under way that use the connection of a pane. */
@@ -427,12 +434,26 @@ class Files {
     this.save();
   }
 
-  /** "Browse files" on a host of the book: in an empty pane if there is one, else in a new pane,
-   *  else in place of the last one (guidelines, 9.24). */
+  /** "Browse files" on a host of the book: the pane that already shows it takes the focus; else
+   *  in an empty pane if there is one, else in a new pane, else in place of the last one
+   *  (guidelines, 9.24). */
   browse(host: Host) {
     this.start();
+    const shown = this.panes.find((p) => p.location?.kind === 'host' && p.location.hostId === host.id);
+    if (shown) {
+      // Its connection, if it was lost or never opened, is a click away in the pane.
+      void this.focus(shown);
+      return;
+    }
     const pane = this.panes.find((p) => !p.location) ?? this.add(this.panes.at(-1)) ?? this.panes.at(-1);
     if (pane) this.choose(pane, { kind: 'host', hostId: host.id });
+  }
+
+  /** "Add host…", from an empty pane or the menu of the locations: the form of a new host, FTP
+   *  chosen; "Save and connect" opens it in this pane (guidelines, 9.24). */
+  addHost(pane: Pane) {
+    ssh.editingFor = pane.key;
+    ssh.editing = { ...emptyHost(), protocol: 'ftp', auth: 'password', port: usualPort('ftp', 'explicit') };
   }
 
   /** "Open terminal here": a terminal on the machine of the pane, in the SSH module, in the folder
@@ -443,7 +464,8 @@ class Files {
       ssh.openLocal(path);
     } else {
       const host = this.host(pane);
-      if (!host) return;
+      // FTP has no terminal: the menus say so (guidelines, 9.24).
+      if (!host || isFtp(host)) return;
       ssh.open(host, path);
     }
     modules.show('ssh');
@@ -457,6 +479,7 @@ class Files {
       pane.phase = { step: 'failed', message: 'This host is no longer in the book. Choose another location.' };
       return;
     }
+    if (isFtp(host)) return this.#connectFtp(pane, host, next);
     const user = host.user || ssh.defaultUser;
     if (host.proxyJump) {
       pane.phase = { step: 'failed', message: 'This host goes through a bastion (ProxyJump). Connecting through a bastion is not supported yet.' };
@@ -490,27 +513,7 @@ class Files {
           rememberSecret: attempt.keep ?? false,
         },
       });
-      // The pane was given another location meanwhile: this connection has no place.
-      if (pane.seq !== asked || pane.location?.kind !== 'host') {
-        void invoke('sftp_close', { id: opened.id }).catch(() => {});
-        return;
-      }
-      pane.remoteId = opened.id;
-      pane.phase = { step: 'ready' };
-      // Secrets do not outlive the opening of the connection.
-      pane.attempt = {};
-      if (opened.learnFailed) toasts.warn('The fingerprint could not be remembered', opened.learnFailed);
-      if (opened.keepFailed) toasts.warn('The secret could not be kept', `The system keyring refused it: ${opened.keepFailed}`);
-      // A pane that has no folder yet, the host just chosen, opens on its default folder; a pane
-      // restored at launch or connected again keeps the folder it shows (guidelines, 9.24).
-      const folder = pane.path ? '' : (host.defaultFolder ?? '').trim();
-      const refused = folder ? await this.list(pane, folder, undefined, undefined, true) : null;
-      if (refused !== null) {
-        toasts.warn(`${host.alias} opened in its home folder`, `${refused} Change the default folder in the form of the host.`);
-        await this.list(pane, opened.home);
-      } else if (!folder) {
-        await this.list(pane, pane.path || opened.home, undefined, pane.path ? opened.home : undefined);
-      }
+      await this.#opened(pane, host, opened, asked);
     } catch (e) {
       if (pane.seq !== asked) return;
       const problem = normalize(e);
@@ -539,6 +542,100 @@ class Files {
       } else {
         pane.phase = { step: 'failed', message: problem.kind === 'auth' ? problem.message : explain(problem.message) };
       }
+    }
+  }
+
+  /** The connection of a pane is open: the pane lists its folder. */
+  async #opened(pane: Pane, host: Host, opened: SftpOpened, asked: number) {
+    // The pane was given another location meanwhile: this connection has no place.
+    if (pane.seq !== asked || pane.location?.kind !== 'host') {
+      void invoke('sftp_close', { id: opened.id }).catch(() => {});
+      return;
+    }
+    pane.remoteId = opened.id;
+    pane.phase = { step: 'ready' };
+    // Secrets do not outlive the opening of the connection.
+    pane.attempt = {};
+    if (opened.learnFailed) toasts.warn(isFtp(host) ? 'The certificate could not be remembered' : 'The fingerprint could not be remembered', opened.learnFailed);
+    if (opened.keepFailed) toasts.warn('The secret could not be kept', `The system keyring refused it: ${opened.keepFailed}`);
+    // A pane that has no folder yet, the host just chosen, opens on its default folder; a pane
+    // restored at launch or connected again keeps the folder it shows (guidelines, 9.24).
+    const folder = pane.path ? '' : (host.defaultFolder ?? '').trim();
+    const refused = folder ? await this.list(pane, folder, undefined, undefined, true) : null;
+    if (refused !== null) {
+      toasts.warn(`${host.alias} opened in its home folder`, `${refused} Change the default folder in the form of the host.`);
+      await this.list(pane, opened.home);
+    } else if (!folder) {
+      await this.list(pane, pane.path || opened.home, undefined, pane.path ? opened.home : undefined);
+    }
+  }
+
+  /** The connection of a pane to an FTP host: its password, typed or kept, or anonymous, and the
+   *  certificate of an FTPS server (guidelines, 9.24). */
+  async #connectFtp(pane: Pane, host: Host, next: Attempt) {
+    const anonymous = host.auth === 'anonymous';
+    if (!anonymous && !host.user.trim()) {
+      pane.phase = { step: 'failed', message: 'This host has no user: edit the host to add one.' };
+      return;
+    }
+    pane.attempt = { ...pane.attempt, ...next };
+    const attempt = pane.attempt;
+    pane.phase = { step: 'connecting' };
+    this.#disconnect(pane);
+    const asked = pane.seq;
+    try {
+      const opened = await invoke<SftpOpened>('ftp_connect', {
+        params: {
+          host: host.hostname,
+          port: host.port || usualPort('ftp', host.encryption),
+          security: host.encryption,
+          user: host.user,
+          anonymous,
+          password: attempt.password ?? null,
+          acceptCertificate: attempt.accept ?? null,
+          rememberCertificate: attempt.remember ?? false,
+          rememberSecret: attempt.keep ?? false,
+        },
+      });
+      await this.#opened(pane, host, opened, asked);
+    } catch (e) {
+      if (pane.seq !== asked) return;
+      const problem: FtpError = e && typeof e === 'object' && 'kind' in e ? (e as FtpError) : { kind: 'other', message: String(e) };
+      if (problem.kind === 'certificate') {
+        const { kind: _, ...cert } = problem;
+        pane.phase = { step: 'certificate', cert, changed: !!cert.previous };
+      } else if (problem.kind === 'needPassword') {
+        pane.attempt.password = undefined;
+        pane.phase = { step: 'password', error: problem.refused ? 'The server refused the remembered password. It has been forgotten.' : '' };
+      } else if (problem.kind === 'auth' && !anonymous) {
+        pane.attempt.password = undefined;
+        pane.phase = { step: 'password', error: problem.message };
+      } else {
+        // An anonymous sign-in refused has no password to ask for: it fails, and says why.
+        pane.phase = { step: 'failed', message: problem.message };
+      }
+    }
+  }
+
+  /** "Trust the new certificate…": a certificate trusted for good was replaced by another that
+   *  cannot be verified; the user confirms before it takes its place (guidelines, 9.24). */
+  async trustChanged(pane: Pane) {
+    if (pane.phase.step !== 'certificate') return;
+    const { cert } = pane.phase;
+    const host = this.host(pane);
+    const confirmed = await dialogs.confirm({
+      title: 'Trust the new certificate?',
+      // What is replaced, and how to go back (guidelines, 9.10 and 9.24).
+      body: [
+        `The certificate of ${host?.hostname ?? 'this server'} is not the one you trusted, and this machine cannot verify it.`,
+        'Trust it only if you know why it changed: your provider renewed it, or moved your account. Otherwise, someone may be intercepting the connection.',
+        `It replaces the certificate you trusted${host?.auth === 'anonymous' ? '' : ', and your password is then sent to this server'}. “Forget certificate”, in the form of the host, removes it.`,
+      ].join('\n'),
+      confirmLabel: 'Trust new certificate',
+      danger: true,
+    });
+    if (confirmed && pane.phase.step === 'certificate' && pane.phase.cert.fingerprint === cert.fingerprint) {
+      await this.connect(pane, { accept: cert.fingerprint, remember: true });
     }
   }
 

@@ -5,7 +5,7 @@
   import Icon from '../ui/Icon.svelte';
   import { modules } from '../ui/modules.svelte';
   import { ssh } from '../ssh/ssh.svelte';
-  import { addressOf, hostTexts, type Host } from '../ssh/types';
+  import { hostAddress, hostTexts, type Host } from '../ssh/types';
   import { matches, needleOf } from '../ui/match';
   import { files, type Pane } from './files.svelte';
 
@@ -47,7 +47,7 @@
     rows[next].focus();
   }
 
-  const address = (host: Host) => addressOf(host.user || ssh.defaultUser, host.hostname, host.port);
+  const address = (host: Host) => hostAddress(host, ssh.defaultUser);
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -98,12 +98,16 @@
     {/each}
     {#if !ssh.hosts.length && ssh.loaded}
       <div class="none">
-        <p>Add hosts in the SSH module to browse their files.</p>
+        <p>No hosts yet. Add one here, or import yours in the SSH module.</p>
         <button class="btn small" type="button" onclick={() => modules.show('ssh')}><Icon name="terminal" size={14} /> Show SSH terminal</button>
       </div>
     {:else if needle && !local && !shown.length}
       <p class="none">No location matches “{filter.trim()}”.</p>
     {/if}
+    <!-- A host added from here is often a hosting account: FTP is chosen (guidelines, 9.24). -->
+    <div class="add">
+      <button class="btn ghost small" type="button" onclick={() => files.addHost(pane)}><Icon name="plus" size={14} /> Add host…</button>
+    </div>
   </div>
 </div>
 
@@ -232,5 +236,8 @@
   }
   .none p {
     margin: 0;
+  }
+  .add {
+    padding: 4px 6px 10px;
   }
 </style>

@@ -388,9 +388,14 @@ pub fn undo_at(path: &Path, written: &str, had_backup: bool) -> Result<(), Strin
     }
 }
 
+/// The SSH hosts of the book: an FTP host has nothing to do in `~/.ssh/config`.
+fn ssh_hosts(store: &Store) -> Result<Vec<Host>, String> {
+    Ok(store.list()?.into_iter().filter(|h| h.protocol != "ftp").collect())
+}
+
 /// The hosts of the book to consider: all of them, or those of `ids`.
 fn hosts_of(store: &Store, ids: &Option<Vec<String>>) -> Result<Vec<Host>, String> {
-    let hosts = store.list()?;
+    let hosts = ssh_hosts(store)?;
     Ok(match ids {
         Some(ids) => hosts.into_iter().filter(|h| ids.contains(&h.id)).collect(),
         None => hosts,
@@ -406,7 +411,7 @@ pub fn ssh_config_preview(store: State<'_, Store>, ids: Option<Vec<String>>) -> 
 #[tauri::command]
 pub fn ssh_config_export(store: State<'_, Store>, ids: Vec<String>) -> Result<Exported, String> {
     // The whole book, so that two hosts with the same name see each other.
-    export_to(&config_path()?, &store.list()?, &ids)
+    export_to(&config_path()?, &ssh_hosts(&store)?, &ids)
 }
 
 #[tauri::command]

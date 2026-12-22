@@ -793,7 +793,7 @@ States are the same everywhere:
 | Primary | `--accent` background, `--on-accent` text, weight 650. | The expected action. Only one per surface (see "Hierarchy" below). |
 | Danger | `--bad` background, `--on-accent` text, weight 650. | Confirming a destructive action, in a dialog. |
 | Ghost | No background and no border at rest. | What comes second to something else (see "Hierarchy" below). |
-| Ghost danger | A ghost button whose text is in `--bad`; on hover, a `--bad-soft` background. | Opens a destructive action that a dialog then confirms, never the action itself: "Delete host…". Its label ends with "…". |
+| Ghost danger | A ghost button whose text is in `--bad`; on hover, a `--bad-soft` background, or `--hover` on a card that already has it. | Opens a destructive action that a dialog then confirms, never the action itself: "Delete host…". Its label ends with "…". |
 | Small | 24 px high, 12 px text. | In a card header or a row. |
 | Large | A standard button, 12 px inner margins: a 20 px icon in `--muted`, with no square behind it, then its label, weight 650, over a line in `--muted` at 11.5 px that says from what or where. | The actions of the start page, the only thing to do there. Never mixed with buttons of another size. |
 
@@ -1827,6 +1827,9 @@ panel shows.
   the reason under it, in 11.5 px, announced at once.
 - **A secret that is kept is used without a question.** The header of the session says where it
   came from: "password from the keyring", "key id_ed25519, passphrase from the keyring".
+- **The password of an FTP host** (9.21) is kept apart from that of SSH, and that of plain FTP
+  apart from that of FTPS: a password kept for TLS is never sent in clear. Changing the encryption
+  of a host to "None" asks for its password again.
 - **A kept secret that is refused is forgotten**, so that it is not offered to the server a
   second time, and the panel asks again, with the reason under the field: "The server refused
   the remembered password. It has been forgotten."
@@ -2607,6 +2610,44 @@ A local terminal under the graph, opened in the folder of the repository, to run
 The dialog that adds a host to the book or changes one (9.10). It is 600 px wide: its fields
 need the room.
 
+- **The protocol.** Under "Name", "Protocol", segments (9.19): "SSH", the default, and "FTP", for
+  a host that has no SSH, such as a hosting account that gives an FTP address, a user and a
+  password. It stands above all it changes, so it never moves when clicked. An FTP host has no
+  terminal: its form keeps Name, Protocol, Address and Port, then "Encryption", User,
+  "Authentication", the kept password, "Default folder", Group, Tags and Color. The key,
+  "Startup command", the log, the tunnels and the warning of a bastion go. What was typed in them
+  stays while the form is open, so that coming back to SSH loses nothing; an FTP host is saved
+  without it.
+  - "Encryption", a list (9.3): "TLS (FTPS, explicit)", the default, "TLS from the start (FTPS,
+    implicit)" and "None (plain FTP)". A provider writes "FTP": the user picks "FTP" and gets TLS
+    without having to know the difference. Ramure never falls back to clear on its own: a server
+    without TLS says "The server does not offer TLS. If your provider only has plain FTP, set
+    “Encryption” to “None” in the form of the host."
+  - "None" shows a warning box under the list (9.10), as "Let other machines connect" does: "Your
+    password and your files travel unencrypted: anyone on the way can read them. Use TLS if your
+    provider offers it."
+  - The port follows the protocol and the encryption, 22, 21 or 990, until the user types one.
+  - "Authentication", a list: "Password", the default, and "Anonymous", which hides "User". The
+    user has no example taken from the account of this machine, and is required unless
+    "Anonymous": "Enter a name, an address and a user."
+  - A certificate of the server trusted for good (9.24) is said under "Encryption", in 11.5 px,
+    `--muted`: "A certificate of this server is trusted.", with "Forget certificate", a small ghost
+    button under it, as a kept password is. The line follows the fields, not the test: a
+    certificate a test remembers shows there the next time the form opens, so that nothing above
+    the result moves (9.1).
+  - The help of "Default folder" says: "Where the Files module opens this host. Empty: the folder
+    the server opens the session in."
+  - "Test connection" signs in, then lists the default folder, or the folder the session opens in:
+    a passive connection blocked by a firewall is the failure FTP is known for, and signing in alone
+    would not show it. Success says how, "TLS, password, in 340 ms", "plain FTP, anonymous, …"; a
+    listing that fails after the sign-in says "Signed in, but the files could not be listed:", then
+    why. A certificate that cannot be verified is asked about in the line of the test, as a
+    fingerprint is: why, its fingerprint, "Trust and remember" and "Trust this time"; before the
+    password, as in the pane. One that replaced a certificate trusted for good says "It is not the
+    one you trusted." and offers "Trust this time" only: replacing a trusted certificate is done in
+    the pane, where a dialog confirms it (9.24).
+  - "Save and connect" opens an FTP host in the Files module (9.24), which is where it is used.
+
 - **The default folder.** Under "Startup command", "Default folder", a field in the code font,
   `/var/www` as its example, with its help under it, in 11.5 px, `--muted`: "Where the Files module
   opens this host. Empty: its home folder. The terminal does not use it." It takes a path
@@ -2694,8 +2735,10 @@ need the room.
     9.15.
   - Success is announced as a status (`role="status"`), failure as an alert (`role="alert"`).
   - The result goes away as soon as a field of the connection changes: the address, the port,
-    the user, the authentication, the key, the bastion. The name, the group, the tags, the color,
-    the startup command and the default folder do not touch it.
+    the user, the authentication, the key, the bastion; for an FTP host, the protocol, the
+    encryption and the default folder too, since its test lists that folder. The name, the
+    group, the tags, the color, the startup command and, for SSH, the default folder do not touch
+    it.
 - **What a connection asks, the test asks too**, in the same line, in place of the result:
   - an unknown server: its fingerprint in the code font, with "Trust and remember" and "Trust
     this time", as when a session connects (9.15); a fingerprint that has
@@ -2748,6 +2791,14 @@ need the room.
   keys; "Browse files" has none, the Menu key reaching it in the menu. For a host behind a
   bastion, the tooltips say why "Open terminal" and "Browse files" are disabled ("Jump through a
   bastion: not supported yet").
+- **An FTP host in the book** opens its files where an SSH host opens a terminal: Enter and the
+  double-click do "Browse files", and the tooltip of the row says so ("double-click to browse its
+  files, right-click for actions"). Its row has no "Open terminal" button; the two others keep
+  their places, at the right, and its folder button says its key, "Browse files (Enter)". Its menu has neither "Open terminal" nor "Export to
+  ~/.ssh/config…", and the export to `~/.ssh/config` leaves it out. Its address carries its
+  protocol, `ftps://u123@ftp.example.com`, `ftp://…` in clear, with the port only when it is not
+  the usual one, 21 or 990: the one string serves the book, the menu of the locations, the header
+  of a pane and the filter, where "ftp" finds them, with no chip and no taller row.
 - **In the host book**, the chosen color is a 4 px bar with round ends on the left of the row, as
   high as the row. It names the host and never says its state, which is why it is the one colored
   bar allowed on the edge of a row (1): the selection is the background of the row (9.6), and the
@@ -2905,7 +2956,8 @@ next start does not bring back.
 
 The third module of the rail: the files of this machine and of the hosts of the book, side by
 side, to copy from one to another by dragging them. A host is reached over SFTP, through the
-same connection, fingerprint check and secrets as a terminal (9.15).
+same connection, fingerprint check and secrets as a terminal (9.15); a host that has no SSH, over
+FTP or FTPS (9.21, and "An FTP host" below).
 
 **The module.** "Files" in the rail, after "SSH terminal", with the folder icon. Ctrl + Shift + L,
 or "Show files" in the palette, shows it from anywhere. It sits on `--side`, with 8 px around
@@ -2948,9 +3000,11 @@ place: "This machine", or a host of the book.
   the host book (9.3) when the book has hosts, then a list (9.6): "This machine" with the computer
   icon and the home folder under it, then the hosts as the book shows them, in their groups,
   with their color bar, their name and their address (9.21). A click or Enter opens one: nothing
-  else can be done with a row. With no host, a sentence says where they come from, "Add hosts in
-  the SSH module to browse their files.", and "Show SSH terminal", a small standard button, goes
-  there.
+  else can be done with a row. With no host, a sentence says where they come from, "No hosts yet.
+  Add one here, or import yours in the SSH module.", and "Show SSH terminal", a small standard
+  button, goes there. Under the list, "Add host…", a small ghost button with the plus icon, opens the form of
+  a new host (9.21), "FTP" chosen, since a host added from here is often a hosting account; "Save
+  and connect" opens it in that pane. The menu of the locations ends with "Add host…" too.
 - **The header** of a pane, 35 px, says where it is. Its location is a ghost button, which opens
   the menu of the locations under it (9.9): "This machine", then the hosts. For a host: the 8 px
   dot of its tab (9.15), in its color or `--ok`, then its name in weight 650 and its address in
@@ -2973,6 +3027,9 @@ place: "This machine", or a host of the book.
   canceled in its dialog leaves the keyboard where it was.
 - "Browse files", in the menu of a host in the book or its button on the row (9.21), shows the
   module with that host: in the empty pane if there is one, otherwise in a new pane, or in place of the last pane at four.
+  A host a pane already shows is not opened again: that pane takes the focus, so that the
+  double-click on an FTP host (9.21) does not pile up panes. A second pane of the same host is
+  chosen from the menu of the locations.
 
 **The path bar**, 36 px, under the header: "Up" (an icon alone, Backspace or Alt + ↑ from the
 list), then the folder as a path of segments in the interface font, each a ghost button 24 px
@@ -3315,6 +3372,48 @@ at the most, and its text wraps. "Cancel" gives the pane back to the choice of a
   lost connection stay under the veil, dimmed. A pane does not reconnect on its own: a click is
   enough, and a transfer that was cut says so in its row.
 - Each pane opens its own connection, a secret kept in the keyring makes the second one silent.
+
+**An FTP host** connects with its password, typed or kept, or anonymously; its pane then works as
+one of SFTP: the drag, the drop from the system, "Replace" and "Keep both", the transfers. What
+differs:
+
+- **The certificate of an FTPS server.** One this machine verifies connects without a question,
+  renewed or not. One it cannot verify shows the panel "Certificate not verified", before any
+  password is asked, which says why in one line: "It is self-signed.", "It is issued for
+  server42.hosting.example, not for ftp.mysite.com.", "It expired on 03-02-2026.", "It is valid
+  only from 03-02-2026.", "It is issued by Example CA, an authority this machine does not
+  trust." ("by an authority this machine does not trust." when it names none), or "It could not
+  be verified:" and the reason TLS gives; then "Issued by" and "Valid until", and its SHA-256
+  fingerprint in the code font, broken after a colon only; then "Your password has not been
+  sent.", for a host with a password. The buttons are those of an unknown server: "Trust and
+  remember", "Trust this time", "Cancel". Pinning every certificate would raise an alarm at each
+  automatic renewal: only one the system refuses is remembered. A certificate that could not be
+  remembered says so in a warning notification, "The certificate could not be remembered".
+- **A certificate that changed.** A certificate trusted for good replaced by another that cannot
+  be verified shows "Server certificate changed", the title in `--bad`, with the fingerprint
+  trusted and the new one, "Choose another location", the main button, and "Trust the new
+  certificate…", a ghost danger button, which a dialog confirms (9.10), "Cancel" having the
+  focus. The main button is a way out, as 9.1 does not otherwise allow: here leaving is what the
+  panel advises, and the action is the danger. The dialog says what is replaced and how to undo
+  it: "It replaces the certificate you trusted, and your password is then sent to this server.
+  “Forget certificate”, in the form of the host, removes it." (without the password for an
+  anonymous host). SSH sends the user to `known_hosts`; here there is no such file, and a dead end
+  would leave no way out.
+- **A connection that waited.** A server closes a connection that waits a few minutes: the next
+  action opens another, with the same password, kept in memory while the pane is open, and the
+  pane says nothing of it. "Connection lost" is for a server that cannot be reached again. A copy
+  takes connections of its own, so the pane can be browsed while it runs.
+- **Plain FTP** is said where the user decides, in the form (9.21), and where files land: in the
+  header of the pane, after the address, the fragment "not encrypted" (12) with the warning icon,
+  both in `--ink` so that they read on a tinted header, never cut: the address gives way first,
+  then the name of the host. No dialog, no notification, no question at each connection. Choosing
+  "None" in the form announces its warning box (11).
+- **No terminal.** "Open terminal here" is disabled in the pane of an FTP host, its tooltip saying
+  why: "FTP has no terminal."; the palette says "no terminal over FTP".
+- **Times.** A server that gives no exact time for its files cannot tell whether a file opened
+  elsewhere changed: its send asks as when the file cannot be read ("Ramure could not check
+  whether…", above).
+
 ### 9.25 Rewording a commit
 
 Giving a commit a new message, without leaving it: the message is edited in place, in the detail

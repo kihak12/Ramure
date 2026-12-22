@@ -138,6 +138,11 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
 - **Host book**: name, address, port, user, authentication (agent and default keys, key file, or
   password), group, tags, color, startup command, default folder in Files. It is stored in a
   SQLite file (`%APPDATA%\Ramure` or `~/.config/ramure`), with no secret in it.
+- **FTP hosts**, for an account that has no SSH, such as most web hosting: "Protocol: FTP" in the
+  form of a host, then the encryption, TLS (FTPS, explicit, on port 21) by default, TLS from the
+  start (implicit, port 990), or none, which the form and the pane say plainly. A password or an
+  anonymous sign-in. Ramure never falls back to clear on its own. An FTP host opens in the Files
+  module: it has no terminal, and is left out of the export to `~/.ssh/config`.
 - **Import of `~/.ssh/config`**: Host, HostName, User, Port, IdentityFile. A host that goes
   through a bastion (ProxyJump) is imported, but cannot be connected to yet.
 - **Tabbed terminals**: a double-click on a host opens a terminal; "Reconnect" restarts a
@@ -198,9 +203,16 @@ Manager) or the SSH agent. Ramure does not ask for a password or a passphrase it
 ### Files
 
 - **A module of its own**, the folder in the rail (Ctrl + Shift + L): panes side by side, up to
-  four, each showing a folder of this machine or of a host of the book, reached over SFTP. A
-  host's pane uses the same connection, fingerprint check and kept secrets as a terminal. "Browse
-  files", in the menu of a host or its folder button in the book, opens it there.
+  four, each showing a folder of this machine or of a host of the book, reached over SFTP, or over
+  FTP and FTPS for a host that has no SSH. A host's pane uses the same connection, fingerprint
+  check and kept secrets as a terminal. "Browse files", in the menu of a host or its folder button
+  in the book, opens it there; "Add host…", in an empty pane or the menu of the locations, adds one.
+- **FTPS certificates**: a certificate this machine verifies connects without a question. One it
+  cannot verify, self-signed, issued for another name, expired, shows why, its issuer and its
+  SHA-256 fingerprint before anything is sent; "Trust and remember" keeps it with the host book.
+  A remembered certificate replaced by another that cannot be verified is said before anything
+  else. A connection the server closed after a few idle minutes is opened again on the next action,
+  without a word.
 - **Browsing**: the path as segments to click, or typed (`~` is the home folder); "Up", "Refresh",
   hidden files on demand, columns sorted by name, date or size. A host opens on its default
   folder, set in its form or brought from FileZilla. The panes and their folders come back at the
@@ -370,6 +382,13 @@ To run the SFTP test against a real server, name it and the key that opens it:
 cd src-tauri && RAMURE_SFTP_TEST="user@host:22:/path/to/key" cargo test files_go_both_ways
 ```
 
+The FTP test, against a real server, with its encryption, `explicit`, `implicit` or `none`; a
+self-signed certificate is accepted for the test:
+
+```bash
+cd src-tauri && RAMURE_FTP_TEST="user:password@host:21:explicit" cargo test files_go_to_an_ftp_server
+```
+
 To measure how long a real repository takes to load, without opening the interface:
 
 ```bash
@@ -386,7 +405,7 @@ cd src-tauri && RAMURE_TEST_REPO=/path/to/repository cargo test real_repo -- --n
 | `.github/workflows/` | The release workflow, which builds the installers on Windows and Ubuntu |
 | `src-tauri/src/git/` | Running git, the log parser, lane computation |
 | `src-tauri/src/ssh/` | russh sessions, reading `~/.ssh/config`, the host book and keys |
-| `src-tauri/src/files/` | The file explorer: folders of this machine and of the hosts over SFTP, transfers between them |
+| `src-tauri/src/files/` | The file explorer: folders of this machine and of the hosts over SFTP or FTP, transfers between them |
 | `.claude/` | For Claude Code: the `design-reviewer` subagent, which reviews interface changes against the design guidelines, the `ux-designer` subagent, which proposes improvements to a screen, and the trials that measure them |
 
 The interface touches neither the disk nor the network: it calls the commands of the Rust core.

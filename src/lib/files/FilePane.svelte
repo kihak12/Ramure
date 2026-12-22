@@ -114,6 +114,8 @@
         disabled: h.proxyJump,
         run: () => files.choose(pane, { kind: 'host', hostId: h.id }),
       })),
+      { separator: true },
+      { label: 'Add host…', icon: 'plus', run: () => files.addHost(pane) },
     ];
   }
 
@@ -587,7 +589,9 @@
   /** "Open terminal here", in a terminal of the SSH module: the folder of the row when the menu is
    *  that of a folder, else the folder the pane shows (9.24). */
   function terminalItem(entry?: Entry): MenuItem {
-    return { label: 'Open terminal here', icon: 'terminal', run: () => files.terminalHere(pane, entry) };
+    // FTP has no terminal: the item stays, disabled, and says why (9.24).
+    const ftp = host?.protocol === 'ftp';
+    return { label: 'Open terminal here', icon: 'terminal', disabled: ftp, hint: ftp ? 'FTP has no terminal.' : undefined, run: () => files.terminalHere(pane, entry) };
   }
 
   function listMenu(e: MouseEvent) {
@@ -767,7 +771,7 @@
         bind:this={whereEl}
         aria-haspopup="menu"
         aria-expanded={menu.isUnder(whereEl)}
-        title={menu.isUnder(whereEl) ? undefined : `${label}${host ? ` · ${files.address(pane)} · ${pane.phase.step === 'ready' ? 'Connected' : pane.phase.step === 'connecting' ? 'Connecting' : 'Not connected'}` : ''} — choose another location`}
+        title={menu.isUnder(whereEl) ? undefined : `${label}${host ? ` · ${files.address(pane)}${host.protocol === 'ftp' && host.encryption === 'none' ? ' · not encrypted' : ''} · ${pane.phase.step === 'ready' ? 'Connected' : pane.phase.step === 'connecting' ? 'Connecting' : 'Not connected'}` : ''} — choose another location`}
         onclick={(e) => menu.openUnder(e.currentTarget, locations, e.detail === 0)}
       >
         {#if pane.location.kind === 'local'}
@@ -786,6 +790,8 @@
         {/if}
         <span class="name">{label}</span>
         {#if host}<span class="address mono">{files.address(pane)}</span>{/if}
+        <!-- Plain FTP, said where the files land; never cut, the address gives way (9.24). -->
+        {#if host?.protocol === 'ftp' && host.encryption === 'none'}<span class="clear"><Icon name="warning" size={14} />not encrypted</span>{/if}
         {#if stateText}<span class="state">{stateText}</span>{/if}
         <!-- Turned down: it opens a menu, as a list does (guidelines, 9.3). -->
         <span class="down" aria-hidden="true"><Icon name="chevron" size={14} /></span>
@@ -1090,8 +1096,10 @@
     padding: 0 6px;
     color: var(--muted);
   }
+  /* The address gives way first, then the name: the state and "not encrypted" are never cut (9.24). */
   .name {
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
     max-width: 60%;
     font-weight: var(--fw-strong);
     overflow: hidden;
@@ -1099,12 +1107,25 @@
     white-space: nowrap;
   }
   .address {
+    flex: 0 100 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--muted);
     font-size: var(--fs-small);
+  }
+  .clear {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--ink);
+    font-size: var(--fs-small);
+    white-space: nowrap;
+  }
+  .where .clear :global(.icon) {
+    color: var(--ink);
   }
   .state {
     flex: none;

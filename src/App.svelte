@@ -9,6 +9,7 @@
   import GitWorkspace from './lib/git/GitWorkspace.svelte';
   import SshWorkspace from './lib/ssh/SshWorkspace.svelte';
   import FilesWorkspace from './lib/files/FilesWorkspace.svelte';
+  import HostDialog from './lib/ssh/HostDialog.svelte';
   import { filesCommands } from './lib/files/commands';
   import { files } from './lib/files/files.svelte';
   import { fromSystem } from './lib/files/drop';
@@ -238,7 +239,9 @@
   </main>
 </div>
 
-<!-- Layers shared by the whole application. -->
+<!-- Layers shared by the whole application. The form of a host opens from the SSH and the Files
+     modules (guidelines, 9.21 and 9.24): it stays out of their sections, which are inert when hidden. -->
+<HostDialog />
 <CommandPalette />
 <Dialog />
 <ContextMenu />

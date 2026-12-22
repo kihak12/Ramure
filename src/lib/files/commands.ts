@@ -6,6 +6,8 @@ import { files, MAX_PANES } from './files.svelte';
 export function filesCommands(): Command[] {
   const pane = files.pane(files.focused) ?? files.panes[0];
   const ready = !!pane && !!files.place(pane);
+  // FTP has no terminal (guidelines, 9.24).
+  const ftp = !!pane && files.host(pane)?.protocol === 'ftp';
   return [
     {
       id: 'files-add-pane',
@@ -80,8 +82,8 @@ export function filesCommands(): Command[] {
       icon: 'terminal',
       title: 'Open terminal here',
       keywords: 'shell ssh console cd folder',
-      disabled: !ready,
-      hint: ready ? undefined : 'the pane is not connected',
+      disabled: !ready || ftp,
+      hint: ftp ? 'no terminal over FTP' : ready ? undefined : 'the pane is not connected',
       run: () => pane && files.terminalHere(pane),
     },
     {

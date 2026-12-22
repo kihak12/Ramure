@@ -331,7 +331,7 @@ async fn put_in_place(to: &Fs, part: &str, dst: &str) -> Result<(), FsError> {
     match to {
         // The system replaces the file in one step, on Windows as on Linux.
         Fs::Local => to.rename(part, dst).await,
-        Fs::Remote(_) => {
+        Fs::Remote(_) | Fs::Ftp(_) => {
             if to.lstat(dst).await?.is_some() {
                 to.remove_file(dst).await?;
             }
