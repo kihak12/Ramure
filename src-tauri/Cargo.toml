@@ -46,6 +46,14 @@ base64 = "0.23"
 png = "0.18"
 # Reading the clipboard for "Paste" in the text comparator: the webview may not let a page read it.
 arboard = { version = "3", default-features = false }
+# FTP and FTPS hosts in the file explorer (src/files/ftp.rs). `deprecated` holds implicit FTPS;
+# rustls with `ring`, as russh, and the system's certificates through the verifier reqwest builds.
+suppaftp = { version = "13.1.0", default-features = false, features = ["tokio-rustls-ring", "deprecated"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-platform-verifier = "0.7"
+# Who issued a certificate that could not be verified, and until when: shown before trusting it.
+x509-cert = { version = "0.3", default-features = false }
+sha2 = "0.10"
 
 # The paths of the files dropped onto the window from the system, read beside the webview
 # (src/files/dropped.rs): the versions Tauri already builds.

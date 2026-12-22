@@ -2,7 +2,8 @@
 //! (GNOME Keyring, KWallet) on Linux.
 //!
 //! Two kinds of secrets, each stored under what it belongs to:
-//! - the password of an account on a server, under `user@server:port`;
+//! - the password of an account on a server, under `user@server:port`, apart for SSH, FTPS and
+//!   plain FTP;
 //! - the passphrase of a key, under the path of its file.
 //!
 //! A secret is written nowhere else: not in the host book, not in a log, not in a message. It never
@@ -24,6 +25,8 @@ const SERVICE: &str = "Ramure";
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Secret {
     Password { user: String, host: String, port: u16 },
+    /// `tls`: FTPS; false for plain FTP.
+    FtpPassword { user: String, host: String, port: u16, tls: bool },
     Passphrase { path: String },
 }
 
@@ -31,6 +34,7 @@ impl Secret {
     fn account(&self) -> String {
         match self {
             Secret::Password { user, host, port } => password_account(user, host, *port),
+            Secret::FtpPassword { user, host, port, tls } => ftp_password_account(user, host, *port, *tls),
             Secret::Passphrase { path } => passphrase_account(&config::expand(path)),
         }
     }
@@ -40,6 +44,12 @@ impl Secret {
 /// host book: changing the address of a host does not send its old password to another server.
 pub fn password_account(user: &str, host: &str, port: u16) -> String {
     format!("ssh-password:{user}@{host}:{port}")
+}
+
+/// The name of the password of `user` on the FTP server `host:port`. A password kept for FTPS is
+/// never sent in clear: plain FTP keeps its own (guidelines, 9.15, "Secrets").
+pub fn ftp_password_account(user: &str, host: &str, port: u16, tls: bool) -> String {
+    format!("{}-password:{user}@{host}:{port}", if tls { "ftps" } else { "ftp" })
 }
 
 /// The name of the passphrase of the key `path`: it is good for every host that uses the key.
@@ -183,6 +193,8 @@ mod tests {
     #[test]
     fn a_password_belongs_to_an_account_on_a_server() {
         assert_eq!(password_account("deploy", "server.example", 22), "ssh-password:deploy@server.example:22");
+        assert_eq!(ftp_password_account("u123", "ftp.example", 21, true), "ftps-password:u123@ftp.example:21");
+        assert_eq!(ftp_password_account("u123", "ftp.example", 21, false), "ftp-password:u123@ftp.example:21");
         // The same user on another port is another account.
         assert_ne!(password_account("deploy", "server.example", 22), password_account("deploy", "server.example", 2222));
     }

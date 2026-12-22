@@ -5,7 +5,6 @@
   import { dialogs } from '../ui/dialogs.svelte';
   import Icon from '../ui/Icon.svelte';
   import { menu } from '../ui/menu.svelte';
-  import HostDialog from './HostDialog.svelte';
   import KeysDialog from './KeysDialog.svelte';
   import ExportDialog from './ExportDialog.svelte';
   import ExportFileDialog from './ExportFileDialog.svelte';
@@ -15,7 +14,7 @@
   import { mayCloseTab } from './guard';
   import { ssh, STATUS, type Session } from './ssh.svelte';
   import Terminal from './Terminal.svelte';
-  import { addressOf, count, emptyHost, hostTexts, type Host } from './types';
+  import { count, emptyHost, hostAddress, hostTexts, isFtp, type Host } from './types';
   import { matches, needleOf } from '../ui/match';
   import { motion } from '../ui/motion';
   import { modules } from '../ui/modules.svelte';
@@ -60,7 +59,8 @@
     void tick().then(() => document.querySelector<HTMLElement>(`.book .host[data-id="${CSS.escape(host.id)}"]`)?.focus());
   }
 
-  /** The keys of a host: ↑ ↓ Home End move, Enter opens a terminal, F2 edits, Delete deletes. */
+  /** The keys of a host: ↑ ↓ Home End move, Enter opens a terminal (the files of an FTP host),
+   *  F2 edits, Delete deletes. */
   function hostKey(e: KeyboardEvent, host: Host) {
     const at = ordered.findIndex((h) => h.id === host.id);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -71,7 +71,7 @@
       moveHost(e.key === 'Home' ? 0 : ordered.length - 1);
     } else if (e.key === 'Enter' && !host.proxyJump) {
       e.preventDefault();
-      ssh.open(host);
+      use(host);
     } else if (e.key === 'F2') {
       e.preventDefault();
       ssh.editing = host;
@@ -92,7 +92,7 @@
     ),
   );
 
-  const address = (host: Host) => addressOf(host.user || ssh.defaultUser, host.hostname, host.port);
+  const address = (host: Host) => hostAddress(host, ssh.defaultUser);
 
   /** "2 tunnels listening", for the tab of a session whose tunnels listen; empty otherwise (9.15). */
   const listening = (session: Session) => {
@@ -140,14 +140,19 @@
     files.browse(host);
   }
 
+  /** What Enter and the double-click do: a terminal, or the files of an FTP host, which has no
+   *  terminal (guidelines, 9.21). */
+  const use = (host: Host) => (isFtp(host) ? browse(host) : ssh.open(host));
+
   function hostMenu(event: MouseEvent, host: Host) {
+    const ftp = isFtp(host);
     menu.open(event, [
-      { label: 'Open terminal', icon: 'terminal', disabled: host.proxyJump, run: () => ssh.open(host) },
+      ...(ftp ? [] : [{ label: 'Open terminal', icon: 'terminal' as const, disabled: host.proxyJump, run: () => ssh.open(host) }]),
       { label: 'Browse files', icon: 'folder', disabled: host.proxyJump, run: () => browse(host) },
       { separator: true },
       { label: 'Edit…', icon: 'pencil', run: () => (ssh.editing = host) },
       { label: 'Duplicate…', icon: 'copy', run: () => (ssh.editing = { ...host, id: '', alias: `${host.alias} (copy)` }) },
-      { label: 'Export to ~/.ssh/config…', icon: 'export', run: () => (ssh.exporting = host.id) },
+      ...(ftp ? [] : [{ label: 'Export to ~/.ssh/config…', icon: 'export' as const, run: () => (ssh.exporting = host.id) }]),
       { label: 'Export to a Ramure file…', icon: 'export', run: () => (ssh.exportingFile = host.id) },
       { separator: true },
       { label: 'Delete host…', icon: 'trash', danger: true, run: () => void removeHost(host) },
@@ -197,8 +202,8 @@
                 type="button"
                 data-id={host.id}
                 tabindex={host.id === current ? 0 : -1}
-                title="{host.alias ? `${host.alias} (${address(host)})` : address(host)} — double-click to open a terminal, right-click for actions"
-                ondblclick={() => !host.proxyJump && ssh.open(host)}
+                title="{host.alias ? `${host.alias} (${address(host)})` : address(host)} — double-click to {isFtp(host) ? 'browse its files' : 'open a terminal'}, right-click for actions"
+                ondblclick={() => !host.proxyJump && use(host)}
                 onfocus={() => (currentId = host.id)}
                 onkeydown={(e) => hostKey(e, host)}
                 oncontextmenu={(e) => hostMenu(e, host)}
@@ -223,8 +228,10 @@
               </button>
               <!-- For the mouse: the keyboard has Enter and F2 on the row (9.21). -->
               <span class="acts">
-                <button type="button" tabindex="-1" aria-label="Open terminal on {host.alias}" title={host.proxyJump ? 'Jump through a bastion: not supported yet' : 'Open terminal (Enter)'} disabled={host.proxyJump} onclick={() => ssh.open(host)}><Icon name="play" size={14} /></button>
-                <button type="button" tabindex="-1" aria-label="Browse files on {host.alias}" title={host.proxyJump ? 'Jump through a bastion: not supported yet' : 'Browse files'} disabled={host.proxyJump} onclick={() => browse(host)}><Icon name="folder" size={14} /></button>
+                {#if !isFtp(host)}
+                  <button type="button" tabindex="-1" aria-label="Open terminal on {host.alias}" title={host.proxyJump ? 'Jump through a bastion: not supported yet' : 'Open terminal (Enter)'} disabled={host.proxyJump} onclick={() => ssh.open(host)}><Icon name="play" size={14} /></button>
+                {/if}
+                <button type="button" tabindex="-1" aria-label="Browse files on {host.alias}" title={host.proxyJump ? 'Jump through a bastion: not supported yet' : isFtp(host) ? 'Browse files (Enter)' : 'Browse files'} disabled={host.proxyJump} onclick={() => browse(host)}><Icon name="folder" size={14} /></button>
                 <button type="button" tabindex="-1" aria-label="Edit {host.alias}" title="Edit (F2)" onclick={() => (ssh.editing = host)}><Icon name="pencil" size={14} /></button>
               </span>
             </li>
@@ -356,7 +363,7 @@
     {:else}
       <div class="empty">
         <span class="art"><Icon name="terminal" size={30} /></span>
-        <p>Double-click a host to open a remote terminal, or open a terminal on this machine.</p>
+        <p>Double-click an SSH host to open a remote terminal, or open a terminal on this machine.</p>
         <div class="row">
           <button class="btn primary" type="button" onclick={() => (ssh.editing = emptyHost())}><Icon name="plus" size={14} /> Add host…</button>
           <button class="btn" type="button" onclick={() => ssh.openLocal()}><Icon name="laptop" size={14} /> Open local terminal</button>
@@ -379,7 +386,6 @@
   </div>
 </div>
 
-<HostDialog />
 <KeysDialog />
 <ExportDialog />
 <ImportDialog />

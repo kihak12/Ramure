@@ -5,14 +5,30 @@
   import { open } from '@tauri-apps/plugin-dialog';
   import Icon from '../ui/Icon.svelte';
   import Select from '../ui/Select.svelte';
+  import Choice from '../ui/Choice.svelte';
   import { ssh } from './ssh.svelte';
+  import { files } from '../files/files.svelte';
+  import { modules } from '../ui/modules.svelte';
+  import { certificateReason, type FtpError, type Unverified } from '../files/types';
   import { closeDialog, focusWithRing } from '../ui/focus';
   import { announcer } from '../ui/announce.svelte';
   import { veil } from '../ui/veil';
   import { explain } from './reasons';
   import { forgetSecret, keyringAvailable, NO_KEYRING, secretsHeld, type SecretRef } from './secrets';
   import TunnelForm from './TunnelForm.svelte';
-  import { TUNNEL_KIND_SHORT, tunnelLabel, tunnelSummary, tunnelTitle, type Host, type SshError, type Tunnel } from './types';
+  import {
+    TUNNEL_KIND_SHORT,
+    tunnelLabel,
+    tunnelSummary,
+    tunnelTitle,
+    usualPort,
+    type AuthKind,
+    type Encryption,
+    type Host,
+    type Protocol,
+    type SshError,
+    type Tunnel,
+  } from './types';
 
   let element = $state<HTMLDialogElement>();
   let form = $state<Host | null>(null);
@@ -27,18 +43,55 @@
   let failure = $state('');
 
   const editing = $derived(ssh.editing);
-  const valid = $derived(!!form && form.alias.trim() !== '' && form.hostname.trim() !== '');
+  /** An FTP host: no terminal, a form of its own (guidelines, 9.21). */
+  const ftp = $derived(form?.protocol === 'ftp');
+  /** The user of an FTP host is required, but for an anonymous one: there is no account of this
+   *  machine to stand for it. */
+  const needsUser = $derived(ftp && form?.auth !== 'anonymous');
+  const valid = $derived(!!form && form.alias.trim() !== '' && form.hostname.trim() !== '' && (!needsUser || form.user.trim() !== ''));
   // A host being added (or a copy) is not in the book yet: one nearly always connects to it at
   // once, so saving connects. A host being edited is only saved.
   const adding = $derived(!editing?.id);
   /** What is missing while the form is not valid: said beside the test and in the tooltips (9.1). */
-  const MISSING = 'Enter a name and an address.';
+  const MISSING = $derived(needsUser ? 'Enter a name, an address and a user.' : 'Enter a name and an address.');
   // Enter in an incomplete form: nothing is saved, the sentence turns to a warning (9.1).
   let tried = $state(false);
   $effect(() => {
     if (valid) tried = false;
   });
   const COLORS = ['0', '1', '2', '3', '4', '5', '6', '7'];
+  const PROTOCOLS = [
+    { value: 'ssh', label: 'SSH' },
+    { value: 'ftp', label: 'FTP' },
+  ] as const;
+
+  // --- The protocol (guidelines, 9.21) -----------------------------------------------------------
+  /** The port follows the protocol and the encryption, 22, 21 or 990, until the user types one. */
+  let portTyped = $state(false);
+  /** The authentication of the other protocol, kept while the form is open: coming back loses nothing. */
+  let otherAuth = $state<AuthKind>('password');
+
+  function setProtocol(protocol: Protocol) {
+    if (!form || form.protocol === protocol) return;
+    const auth = otherAuth;
+    otherAuth = form.auth;
+    form.protocol = protocol;
+    form.auth = protocol === 'ftp' ? (auth === 'anonymous' ? 'anonymous' : 'password') : auth === 'anonymous' ? 'auto' : auth;
+    if (!portTyped) form.port = usualPort(protocol, form.encryption);
+    // Back to FTP with "None" chosen: its warning box comes again, and is said again.
+    if (protocol === 'ftp' && form.encryption === 'none') announcer.say(CLEAR);
+  }
+
+  /** The warning box of plain FTP (guidelines, 9.21). */
+  const CLEAR = 'Your password and your files travel unencrypted: anyone on the way can read them. Use TLS if your provider offers it.';
+
+  function setEncryption(encryption: Encryption) {
+    if (!form) return;
+    form.encryption = encryption;
+    if (!portTyped) form.port = usualPort(form.protocol, encryption);
+    // A warning that comes is said (guidelines, 11).
+    if (encryption === 'none') announcer.say(CLEAR);
+  }
 
   $effect(() => {
     if (!element) return;
@@ -51,8 +104,13 @@
       keyError = '';
       failure = '';
       forgetError = { password: '', passphrase: '' };
+      portTyped = Number(editing.port) !== usualPort(editing.protocol, editing.encryption);
+      otherAuth = editing.protocol === 'ftp' ? 'auto' : 'password';
+      certificate = { trusted: false, error: '' };
       forget();
       element.showModal();
+      // The form opens at its top, wherever the last one was left.
+      element.querySelector('.content')?.scrollTo({ top: 0 });
       // On the first opening, the fields appear after the dialog: `autofocus` does not act there.
       // The focus then goes to the first field, "Name" (guidelines, 9.10).
       void tick().then(() => element?.querySelector<HTMLInputElement>('input[autofocus]')?.focus());
@@ -65,12 +123,13 @@
   const close = () => {
     forget();
     ssh.editing = null;
+    ssh.editingFor = null;
   };
 
   /** The host as the form has it, tags included. */
   function current(): Host | null {
     if (!form) return null;
-    return { ...form, port: Number(form.port) || 22, tags: tags.split(',').map((t) => t.trim()).filter(Boolean) };
+    return { ...form, port: Number(form.port) || usualPort(form.protocol, form.encryption), tags: tags.split(',').map((t) => t.trim()).filter(Boolean) };
   }
 
   // "Delete host…": only for a host already in the book, not for one being added nor for a copy.
@@ -92,17 +151,25 @@
     if (!form || !valid) return;
     // A tunnel being added or edited is part of what is saved: it is applied first, or its fields
     // say what is missing and nothing is saved.
-    if (tunnelDraft && tunnelForm && !tunnelForm.submit()) return;
+    if (!ftp && tunnelDraft && tunnelForm && !tunnelForm.submit()) return;
     const host = current();
     if (!host) return;
     failure = '';
+    const pane = ssh.editingFor === null ? undefined : files.pane(ssh.editingFor);
     const saved = await ssh.save(host);
     if (typeof saved === 'string') {
       failure = saved;
       return;
     }
     close();
-    if (connect) ssh.open(saved);
+    if (!connect) return;
+    // Added from a pane of the Files module: it opens there. An FTP host opens in the Files
+    // module, which is where it is used; an SSH host, in a terminal (guidelines, 9.21 and 9.24).
+    if (pane) void files.choose(pane, { kind: 'host', hostId: saved.id });
+    else if (saved.protocol === 'ftp') {
+      modules.show('files');
+      files.browse(saved);
+    } else ssh.open(saved);
   }
 
   /** Chooses the private key in the file picker of the system, opened in `~/.ssh`. */
@@ -185,8 +252,14 @@
 
   const passwordRef = $derived.by((): SecretRef | null => {
     if (!form || form.auth !== 'password') return null;
-    const user = form.user.trim() || ssh.defaultUser;
     const host = form.hostname.trim();
+    if (form.protocol === 'ftp') {
+      // A password kept for TLS is never sent in clear: each has its own account (9.15).
+      const user = form.user.trim();
+      const port = Number(form.port) || usualPort('ftp', form.encryption);
+      return user && host ? { kind: 'ftpPassword', user, host, port, tls: form.encryption !== 'none' } : null;
+    }
+    const user = form.user.trim() || ssh.defaultUser;
     return user && host ? { kind: 'password', user, host, port: Number(form.port) || 22 } : null;
   });
   const passphraseRef = $derived.by((): SecretRef | null => {
@@ -216,6 +289,39 @@
     if (editing) void keyringAvailable().then((answer) => (keyring = answer));
   });
 
+  // --- The certificate of an FTPS server, trusted for good (guidelines, 9.21 and 9.24) -----------
+  let certificate = $state({ trusted: false, error: '' });
+  let encryptionEl = $state<HTMLSelectElement>();
+  const certificateAt = $derived.by(() => {
+    if (!form || form.protocol !== 'ftp' || form.encryption === 'none' || !form.hostname.trim()) return null;
+    return { host: form.hostname.trim(), port: Number(form.port) || usualPort('ftp', form.encryption) };
+  });
+  let certificateRead = 0;
+  async function readCertificate() {
+    const mine = ++certificateRead;
+    const at = certificateAt;
+    const trusted = at ? await invoke<boolean>('certificate_trusted', at).catch(() => false) : false;
+    if (mine === certificateRead) certificate.trusted = trusted;
+  }
+  $effect(() => {
+    void certificateAt;
+    certificate = { trusted: false, error: '' };
+    const timer = window.setTimeout(() => void readCertificate(), 250);
+    return () => window.clearTimeout(timer);
+  });
+  async function forgetCertificate() {
+    const at = certificateAt;
+    if (!at) return;
+    certificate.error = '';
+    try {
+      await invoke('certificate_forget', at);
+      certificate.trusted = false;
+      focusWithRing(encryptionEl);
+    } catch (e) {
+      certificate.error = `The certificate could not be forgotten: ${typeof e === 'string' ? e : String(e)}`;
+    }
+  }
+
   /** Forgets the kept secret; the focus goes to the field it depends on, since the button is gone. */
   async function forgetHeld(kind: 'password' | 'passphrase') {
     const ref = kind === 'password' ? passwordRef : passphraseRef;
@@ -239,6 +345,8 @@
     | { step: 'ok'; method: string; ms: number; learnFailed: string | null }
     | { step: 'fail'; message: string }
     | { step: 'hostKey'; fingerprint: string; algorithm: string }
+    /** An FTPS certificate this machine could not verify (9.21). */
+    | { step: 'certificate'; cert: Unverified }
     | { step: 'secret'; kind: 'passphrase' | 'password'; path: string; error: string };
 
   /** What is known for this test: nothing is kept once the result is known. */
@@ -267,7 +375,7 @@
   // The clicked button is gone (a question), or was disabled during the test: once the result
   // shows, the keyboard comes back to "Test connection" rather than getting lost.
   $effect(() => {
-    if (test.step !== 'ok' && test.step !== 'fail') return;
+    if (test.step !== 'ok' && test.step !== 'fail' && test.step !== 'certificate' && test.step !== 'hostKey') return;
     const lost = !document.activeElement || document.activeElement === document.body || document.activeElement === element;
     if (lost) void tick().then(() => testButton?.focus());
   });
@@ -283,7 +391,9 @@
   // A field of the connection changes: the result no longer says anything about the form, it goes away.
   $effect(() => {
     if (!form) return;
-    void [form.hostname, form.port, form.user, form.auth, form.keyPath, form.proxyJump];
+    void [form.hostname, form.port, form.user, form.auth, form.keyPath, form.proxyJump, form.protocol, form.encryption];
+    // The test of an FTP host lists its default folder (9.21).
+    if (form.protocol === 'ftp') void form.defaultFolder;
     untrack(forget);
   });
 
@@ -292,13 +402,66 @@
     if (test.step === 'secret') secretEl?.focus();
   });
 
-  const testable = $derived(valid && !form?.proxyJump && test.step !== 'running');
+  /** A bastion is not supported yet; an FTP host has none (9.21). */
+  const bastion = $derived(!ftp && !!form?.proxyJump);
+  const testable = $derived(valid && !bastion && test.step !== 'running');
+
+  /** The test of an FTP host: it signs in, then lists the default folder (guidelines, 9.21). */
+  async function startFtpTest(host: Host) {
+    const mine = ++run;
+    test = { step: 'running' };
+    try {
+      const done = await invoke<{ authMethod: string; connectMs: number; learnFailed?: string | null; listFailed?: string | null }>('ftp_test', {
+        params: {
+          host: host.hostname.trim(),
+          port: host.port,
+          security: host.encryption,
+          user: host.user,
+          anonymous: host.auth === 'anonymous',
+          password: attempt.password ?? null,
+          acceptCertificate: attempt.accept ?? null,
+          rememberCertificate: attempt.remember ?? false,
+          rememberSecret: false,
+        },
+        folder: host.defaultFolder ?? '',
+      });
+      if (mine !== run) return;
+      // The line of a trusted certificate follows the fields, not the test: nothing above the
+      // result moves (9.21).
+      attempt = {};
+      if (done.listFailed) {
+        test = { step: 'fail', message: `Signed in, but the files could not be listed: ${done.listFailed}` };
+        return;
+      }
+      const how = `${host.encryption === 'none' ? 'plain FTP' : 'TLS'}, ${done.authMethod}`;
+      test = { step: 'ok', method: how, ms: done.connectMs, learnFailed: done.learnFailed ?? null };
+    } catch (e) {
+      if (mine !== run) return;
+      const problem: FtpError = e && typeof e === 'object' && 'kind' in e ? (e as FtpError) : { kind: 'other', message: String(e) };
+      if (problem.kind === 'certificate') {
+        const { kind: _, ...cert } = problem;
+        test = { step: 'certificate', cert };
+      } else if (problem.kind === 'needPassword') {
+        attempt = { ...attempt, password: undefined };
+        test = { step: 'secret', kind: 'password', path: '', error: problem.refused ? 'The server refused the remembered password. It has been forgotten.' : '' };
+        if (problem.refused) void readHeld();
+      } else if (problem.kind === 'auth' && host.auth === 'password') {
+        attempt = { ...attempt, password: undefined };
+        test = { step: 'secret', kind: 'password', path: '', error: problem.message };
+      } else {
+        attempt = {};
+        test = { step: 'fail', message: problem.message };
+      }
+    }
+  }
 
   async function startTest(next: Attempt = {}) {
     const host = current();
-    if (!host || !valid || host.proxyJump) return;
+    if (!host || !valid) return;
     attempt = { ...attempt, ...next };
     secret = '';
+    if (host.protocol === 'ftp') return startFtpTest(host);
+    if (host.proxyJump) return;
     const user = host.user || ssh.defaultUser;
     if (!user) {
       test = { step: 'fail', message: 'Enter a user: the account of this machine could not be read.' };
@@ -411,39 +574,78 @@
       <div class="content">
       <h2 id="host-title">{form.id ? `Edit ${editing?.alias ?? 'host'}` : 'New host'}</h2>
 
-      {#if form.proxyJump}
-        <p class="warning">
-          <Icon name="warning" />
-          <span>This host goes through a bastion (ProxyJump). It is in your hosts, but connecting through a bastion is not supported yet.</span>
-        </p>
-      {/if}
-
       <div class="grid">
         <label class="full">
           <span class="label">Name</span>
           <!-- svelte-ignore a11y_autofocus -->
           <input class="field" type="text" placeholder="vps-prod" spellcheck="false" autocomplete="off" autofocus bind:value={form.alias} />
         </label>
+        <!-- Above all it changes: it never moves when clicked (9.21). -->
+        <div class="full protocol">
+          <span class="label" id="host-protocol">Protocol</span>
+          <Choice name="host-protocol" layout="segments" labelledby="host-protocol" value={form.protocol} options={PROTOCOLS} onchange={setProtocol} />
+        </div>
+        <!-- Under the protocol, which it depends on: the segments never move when clicked (9.21). -->
+        {#if bastion}
+          <p class="warning full">
+            <Icon name="warning" />
+            <span>This host goes through a bastion (ProxyJump). It is in your hosts, but connecting through a bastion is not supported yet.</span>
+          </p>
+        {/if}
         <label class="most">
           <span class="label">Address</span>
           <input class="field mono" type="text" placeholder="server.example.net" spellcheck="false" autocomplete="off" bind:value={form.hostname} />
         </label>
         <label>
           <span class="label">Port</span>
-          <input class="field mono" type="number" min="1" max="65535" bind:value={form.port} />
+          <input class="field mono" type="number" min="1" max="65535" bind:value={form.port} oninput={() => (portTyped = true)} />
         </label>
-        <label class="full">
-          <span class="label">User</span>
-          <input class="field mono" type="text" placeholder={ssh.defaultUser || 'user'} spellcheck="false" autocomplete="off" bind:value={form.user} />
-        </label>
+        {#if ftp}
+          <div class="full encryption">
+            <label>
+              <span class="label">Encryption</span>
+              <Select bind:element={encryptionEl} value={form.encryption} onchange={(e) => setEncryption((e.currentTarget as HTMLSelectElement).value as Encryption)}>
+                <option value="explicit">TLS (FTPS, explicit)</option>
+                <option value="implicit">TLS from the start (FTPS, implicit)</option>
+                <option value="none">None (plain FTP)</option>
+              </Select>
+            </label>
+            {#if form.encryption === 'none'}
+              <p class="warning">
+                <Icon name="warning" />
+                <span>{CLEAR}</span>
+              </p>
+            {:else if certificate.trusted}
+              <div class="kept">
+                <small>A certificate of this server is trusted.</small>
+                <button class="btn ghost small" type="button" onclick={() => void forgetCertificate()}>Forget certificate</button>
+                {#if certificate.error}<small class="bad" role="alert">{certificate.error}</small>{/if}
+              </div>
+            {/if}
+          </div>
+        {/if}
+        {#if !ftp || form.auth !== 'anonymous'}
+          <label class="full">
+            <span class="label">User</span>
+            <!-- An FTP account has no example to take from this machine (9.21). -->
+            <input class="field mono" type="text" placeholder={ftp ? 'user' : ssh.defaultUser || 'user'} spellcheck="false" autocomplete="off" bind:value={form.user} />
+          </label>
+        {/if}
 
         <label class="full">
           <span class="label">Authentication</span>
-          <Select bind:element={authEl} bind:value={form.auth}>
-            <option value="auto">SSH agent, then the default keys of ~/.ssh</option>
-            <option value="keyFile">Key file</option>
-            <option value="password">Password</option>
-          </Select>
+          {#if ftp}
+            <Select bind:element={authEl} bind:value={form.auth}>
+              <option value="password">Password</option>
+              <option value="anonymous">Anonymous</option>
+            </Select>
+          {:else}
+            <Select bind:element={authEl} bind:value={form.auth}>
+              <option value="auto">SSH agent, then the default keys of ~/.ssh</option>
+              <option value="keyFile">Key file</option>
+              <option value="password">Password</option>
+            </Select>
+          {/if}
         </label>
         {#if form.auth === 'password'}
           <!-- What the keyring keeps for this account, and the way to forget it. -->
@@ -499,19 +701,22 @@
           </div>
         {/if}
 
+        {#if !ftp}
         <label class="full">
           <span class="label">Startup command</span>
           <input class="field mono" type="text" placeholder="cd /srv/docker" spellcheck="false" autocomplete="off" bind:value={form.startupCommand} />
           <small>Sent to the terminal as soon as the shell is ready.</small>
         </label>
+        {/if}
 
         <!-- The folder of the Files module: a pane that chooses the host opens there (9.21, 9.24). -->
         <label class="full">
           <span class="label">Default folder</span>
           <input class="field mono" type="text" placeholder="/var/www" spellcheck="false" autocomplete="off" bind:value={form.defaultFolder} />
-          <small>Where the Files module opens this host. Empty: its home folder. The terminal does not use it.</small>
+          <small>{ftp ? 'Where the Files module opens this host. Empty: the folder the server opens the session in.' : 'Where the Files module opens this host. Empty: its home folder. The terminal does not use it.'}</small>
         </label>
 
+        {#if !ftp}
         <!-- The log of every session: its folder is in the settings, a single place (9.18). -->
         <div class="full journal">
           <label class="check">
@@ -520,10 +725,12 @@
           </label>
           <small>One text file per session, in the log folder of the settings. It holds everything the terminal shows, sensitive data included.</small>
         </div>
+        {/if}
 
         <!-- The tunnels of the host, which start with each of its sessions: a list inside the dialog,
              and the form of a tunnel in place under it (guidelines, 9.6 and 9.21). -->
-        <div class="full tunnels" role="group" aria-labelledby="host-tunnels" bind:this={tunnelsEl}>
+        <!-- Hidden for FTP, not taken out: a tunnel being typed stays for the way back to SSH (9.21). -->
+        <div class="full tunnels" class:gone={ftp} role="group" aria-labelledby="host-tunnels" bind:this={tunnelsEl}>
           <span class="label" id="host-tunnels">Tunnels</span>
           {#if form.tunnels.length}
             <ul>
@@ -598,11 +805,13 @@
           class="btn"
           type="button"
           disabled={!testable}
-          title={form.proxyJump
+          title={bastion
             ? 'Connecting through a bastion is not supported yet'
-            : valid
-              ? 'Connect with these values, without saving anything or opening a terminal'
-              : MISSING}
+            : !valid
+              ? MISSING
+              : ftp
+                ? 'Sign in and list the default folder, without saving anything'
+                : 'Connect with these values, without saving anything or opening a terminal'}
           onclick={() => {
             attempt = {};
             void startTest();
@@ -611,7 +820,7 @@
           {#if test.step === 'running'}<span class="spinner" aria-hidden="true"></span> Testing…{:else}Test connection{/if}
         </button>
         <!-- While the form is not valid, what is missing, beside the first disabled button. -->
-        {#if !valid && !form.proxyJump}
+        {#if !valid && !bastion}
           <small class="why" class:tried role={tried ? 'alert' : undefined}>{#if tried}<Icon name="warning" size={14} />{/if}{MISSING}</small>
         {/if}
       </div>
@@ -630,7 +839,7 @@
           <!-- The server was accepted for this test, but not written in known_hosts (guidelines, 9.21). -->
           <p class="test warn">
             <Icon name="warning" size={14} />
-            <span><b>The fingerprint could not be remembered</b> <span class="how mono">{test.learnFailed}</span></span>
+            <span><b>{ftp ? 'The certificate could not be remembered' : 'The fingerprint could not be remembered'}</b> <span class="how mono">{test.learnFailed}</span></span>
           </p>
         {/if}
       {/if}
@@ -649,6 +858,29 @@
               Trust and remember
             </button>
             <button class="btn small" type="button" onclick={() => test.step === 'hostKey' && void startTest({ accept: test.fingerprint, remember: false })}>
+              Trust this time
+            </button>
+          </div>
+        </div>
+      {:else if test.step === 'certificate'}
+        <!-- An FTPS certificate this machine cannot verify, asked about as a fingerprint is (9.21). -->
+        <div class="test ask" role="group" aria-label="Certificate not verified">
+          <p>
+            <b>Certificate not verified.</b>
+            {certificateReason(test.cert, form.hostname.trim())}
+            {#if test.cert.previous}It is not the one you trusted.{/if}
+            Check its fingerprint before you trust it:
+          </p>
+          <!-- It breaks after a colon only, never inside a byte. -->
+          <p class="print mono">{#each test.cert.fingerprint.split(':') as byte, i (i)}{#if i}:<wbr />{/if}{byte}{/each}</p>
+          <div class="row">
+            <!-- A trusted certificate is replaced in the pane, where a dialog confirms it (9.21). -->
+            {#if !test.cert.previous}
+              <button class="btn small" type="button" onclick={() => test.step === 'certificate' && void startTest({ accept: test.cert.fingerprint, remember: true })}>
+                Trust and remember
+              </button>
+            {/if}
+            <button class="btn small" type="button" onclick={() => test.step === 'certificate' && void startTest({ accept: test.cert.fingerprint, remember: false })}>
               Trust this time
             </button>
           </div>
@@ -829,6 +1061,22 @@
   }
   .half {
     grid-column: span 3;
+  }
+  /* Above the display of `.tunnels`, which comes later. */
+  .tunnels.gone {
+    display: none;
+  }
+  .protocol {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .encryption {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
   }
   small {
     color: var(--muted);

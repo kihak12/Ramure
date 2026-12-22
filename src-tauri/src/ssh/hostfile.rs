@@ -35,6 +35,10 @@ struct Shared {
     hostname: String,
     port: u16,
     user: String,
+    /// `ssh`, or `ftp`; a file of an earlier version, without it, holds SSH hosts.
+    protocol: String,
+    /// For FTP: `explicit`, `implicit` or `none`.
+    encryption: String,
     auth: String,
     key_path: String,
     group: String,
@@ -64,6 +68,8 @@ impl From<&Host> for Shared {
             hostname: host.hostname.clone(),
             port: host.port,
             user: host.user.clone(),
+            protocol: if host.protocol == "ftp" { "ftp".into() } else { "ssh".into() },
+            encryption: if host.protocol == "ftp" { host.encryption.clone() } else { String::new() },
             auth: host.auth.clone(),
             key_path: portable_key(&host.key_path),
             group: host.group.clone(),
@@ -80,11 +86,15 @@ impl From<&Host> for Shared {
 
 impl From<Shared> for Host {
     fn from(shared: Shared) -> Self {
+        let ftp = shared.protocol == "ftp";
         Host {
             alias: shared.alias,
             hostname: shared.hostname,
-            port: if shared.port == 0 { 22 } else { shared.port },
+            // The usual port of the protocol, once the host is saved.
+            port: if shared.port == 0 && !ftp { 22 } else { shared.port },
             user: shared.user,
+            protocol: if ftp { "ftp".into() } else { "ssh".into() },
+            encryption: shared.encryption,
             auth: shared.auth,
             key_path: shared.key_path,
             group: shared.group,
@@ -210,22 +220,32 @@ pub struct Preview {
     pub keys: usize,
 }
 
-/// The server a host reaches: its user, its address and its port.
-fn server(host: &Host) -> (String, String, u16) {
-    let port = if host.port == 0 { 22 } else { host.port };
-    (host.user.trim().to_string(), host.hostname.trim().to_lowercase(), port)
+/// The server a host reaches: its protocol, its user, its address and its port.
+fn server(host: &Host) -> (bool, String, String, u16) {
+    let ftp = host.protocol == "ftp";
+    (ftp, host.user.trim().to_string(), host.hostname.trim().to_lowercase(), super::store::port_of(host))
 }
 
-/// `deploy@10.0.0.9`, `10.0.0.9:2222`.
+/// `deploy@10.0.0.9`, `10.0.0.9:2222`, `ftps://u123@ftp.example.com`.
 fn address(host: &Host) -> String {
-    let (user, hostname, port) = (host.user.trim(), host.hostname.trim(), if host.port == 0 { 22 } else { host.port });
-    let at = if user.is_empty() { hostname.to_string() } else { format!("{user}@{hostname}") };
-    if port == 22 { at } else { format!("{at}:{port}") }
+    super::store::shown_address(host)
 }
 
 /// What an added host is, on one line: `deploy@10.0.0.9 · port 2222 · key ~/.ssh/id_ed25519`.
 fn summary(found: &Found) -> String {
     let host = &found.host;
+    if host.protocol == "ftp" {
+        let mut parts = vec![address(host)];
+        parts.push(match host.auth.as_str() {
+            "anonymous" => "anonymous".into(),
+            _ if found.password.is_some() => "password found in the file".into(),
+            _ => "password asked when you connect".into(),
+        });
+        if host.encryption == "none" {
+            parts.push("not encrypted".into());
+        }
+        return parts.join(" · ");
+    }
     let mut parts = vec![if host.user.trim().is_empty() { host.hostname.trim().to_string() } else { format!("{}@{}", host.user.trim(), host.hostname.trim()) }];
     if host.port != 22 && host.port != 0 {
         parts.push(format!("port {}", host.port));
@@ -403,7 +423,21 @@ mod tests {
     use super::*;
 
     fn host(alias: &str, user: &str, hostname: &str, port: u16) -> Host {
-        Host { alias: alias.into(), user: user.into(), hostname: hostname.into(), port, auth: "auto".into(), ..Host::default() }
+        Host { alias: alias.into(), user: user.into(), hostname: hostname.into(), port, protocol: "ssh".into(), auth: "auto".into(), ..Host::default() }
+    }
+
+    #[test]
+    fn an_ftp_host_goes_through_a_file_with_its_protocol_and_its_encryption() {
+        let mut site = host("site", "u123", "ftp.example.com", 0);
+        site.protocol = "ftp".into();
+        site.encryption = "none".into();
+        site.auth = "password".into();
+        let found = read(&write(std::slice::from_ref(&site))).unwrap();
+        assert_eq!((found[0].host.protocol.as_str(), found[0].host.encryption.as_str(), found[0].host.port), ("ftp", "none", 0));
+        assert_eq!(summary(&found[0]), "ftp://u123@ftp.example.com · password asked when you connect · not encrypted");
+        // An earlier file, without a protocol, holds SSH hosts.
+        let old = r#"{"format": "ramure-hosts", "version": 1, "hosts": [{"alias": "web", "hostname": "10.0.0.9"}]}"#;
+        assert_eq!(read(old).unwrap()[0].host.protocol, "ssh");
     }
 
     fn found(host: Host) -> Found {

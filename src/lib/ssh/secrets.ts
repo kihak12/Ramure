@@ -7,6 +7,8 @@ import { invoke } from '@tauri-apps/api/core';
 /** A secret, named by what it belongs to: an account on a server, or a key. */
 export type SecretRef =
   | { kind: 'password'; user: string; host: string; port: number }
+  /** `tls`: FTPS; a password of plain FTP is kept apart (guidelines, 9.15). */
+  | { kind: 'ftpPassword'; user: string; host: string; port: number; tls: boolean }
   | { kind: 'passphrase'; path: string };
 
 /** Does the keyring respond? Without it, keeping a secret is not offered, and the interface says so. */

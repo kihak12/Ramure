@@ -12,8 +12,9 @@ use tauri::State;
 use super::config::{self, HostEntry};
 use super::secrets;
 
-/// Version of the schema, kept in `PRAGMA user_version`. 2: the tunnels of each host.
-const SCHEMA_VERSION: i32 = 2;
+/// Version of the schema, kept in `PRAGMA user_version`. 2: the tunnels of each host. 3: the
+/// protocol of each host, SSH or FTP, and the encryption of FTP.
+const SCHEMA_VERSION: i32 = 3;
 
 /// Every row carries a unique identifier, a modification date and a deletion marker: a future
 /// synchronization between machines will rely on them without changing the schema.
@@ -38,8 +39,17 @@ CREATE TABLE IF NOT EXISTS hosts (
     log_sessions    INTEGER NOT NULL DEFAULT 0,
     proxy_jump      INTEGER NOT NULL DEFAULT 0,
     tunnels         TEXT NOT NULL DEFAULT '[]',
+    protocol        TEXT NOT NULL DEFAULT 'ssh',
+    ftp_encryption  TEXT NOT NULL DEFAULT 'explicit',
     updated_at      INTEGER NOT NULL,
     deleted         INTEGER NOT NULL DEFAULT 0
+);
+-- The certificates of FTPS servers the user trusted for good, though this machine could not
+-- verify them (guidelines, 9.24), by `address:port`: the counterpart of `known_hosts`.
+CREATE TABLE IF NOT EXISTS certificates (
+    address         TEXT PRIMARY KEY,
+    fingerprint     TEXT NOT NULL,
+    updated_at      INTEGER NOT NULL
 );
 ";
 
@@ -104,7 +114,12 @@ pub struct Host {
     pub hostname: String,
     pub port: u16,
     pub user: String,
-    /// `auto` (agent, then default keys), `keyFile` or `password`.
+    /// `ssh`, or `ftp` for a host that has no SSH: no terminal, its files only (guidelines, 9.21).
+    pub protocol: String,
+    /// For FTP: `explicit` (TLS on port 21), `implicit` (TLS from the start, port 990) or `none`.
+    pub encryption: String,
+    /// SSH: `auto` (agent, then default keys), `keyFile` or `password`. FTP: `password` or
+    /// `anonymous`.
     pub auth: String,
     pub key_path: String,
     pub group: String,
@@ -124,6 +139,38 @@ pub struct Host {
     pub tunnels: Vec<Tunnel>,
     /// Last modification, in Unix milliseconds.
     pub updated_at: i64,
+}
+
+/// The port a host connects to: the one given, or the usual one of its protocol.
+pub(crate) fn port_of(host: &Host) -> u16 {
+    match (host.port, host.protocol.as_str(), host.encryption.as_str()) {
+        (0, "ftp", "implicit") => 990,
+        (0, "ftp", _) => 21,
+        (0, _, _) => 22,
+        (port, _, _) => port,
+    }
+}
+
+/// The address of a host as the interface shows it (guidelines, 9.21): `deploy@10.0.0.9:2222`;
+/// for FTP, its protocol first, `ftps://u123@ftp.example.com`, `ftp://…` in clear, and the port
+/// only when it is not the usual one.
+pub(crate) fn shown_address(host: &Host) -> String {
+    let (user, hostname, port) = (host.user.trim(), host.hostname.trim(), port_of(host));
+    let ftp = host.protocol == "ftp";
+    let usual = if !ftp { 22 } else if host.encryption == "implicit" { 990 } else { 21 };
+    let user = if ftp && host.auth == "anonymous" { "" } else { user };
+    let scheme = match (ftp, host.encryption.as_str()) {
+        (false, _) => "",
+        (true, "none") => "ftp://",
+        (true, _) => "ftps://",
+    };
+    let at = if user.is_empty() { hostname.to_string() } else { format!("{user}@{hostname}") };
+    if port == usual { format!("{scheme}{at}") } else { format!("{scheme}{at}:{port}") }
+}
+
+/// The key of a trusted certificate: the address of the server, as typed, and its port.
+fn certificate_address(host: &str, port: u16) -> String {
+    format!("{}:{port}", host.trim().to_lowercase())
 }
 
 fn now() -> i64 {
@@ -150,14 +197,24 @@ fn migrate(conn: &Connection) -> Result<(), String> {
     if version >= SCHEMA_VERSION {
         return Ok(());
     }
-    // 1 to 2: the tunnels of each host. A book created just now already has the column.
-    let has_tunnels: bool = conn
-        .query_row("SELECT count(*) > 0 FROM pragma_table_info('hosts') WHERE name = 'tunnels'", [], |row| {
-            row.get(0)
-        })
-        .map_err(db)?;
-    let add_tunnels = if has_tunnels { "" } else { "ALTER TABLE hosts ADD COLUMN tunnels TEXT NOT NULL DEFAULT '[]';" };
-    conn.execute_batch(&format!("BEGIN; {add_tunnels} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"))
+    // A book created just now already has the columns.
+    let has = |column: &str| -> Result<bool, String> {
+        conn.query_row("SELECT count(*) > 0 FROM pragma_table_info('hosts') WHERE name = ?1", [column], |row| row.get(0))
+            .map_err(db)
+    };
+    let mut steps = String::new();
+    // 1 to 2: the tunnels of each host.
+    if !has("tunnels")? {
+        steps.push_str("ALTER TABLE hosts ADD COLUMN tunnels TEXT NOT NULL DEFAULT '[]';");
+    }
+    // 2 to 3: the protocol, and the encryption of FTP.
+    if !has("protocol")? {
+        steps.push_str("ALTER TABLE hosts ADD COLUMN protocol TEXT NOT NULL DEFAULT 'ssh';");
+    }
+    if !has("ftp_encryption")? {
+        steps.push_str("ALTER TABLE hosts ADD COLUMN ftp_encryption TEXT NOT NULL DEFAULT 'explicit';");
+    }
+    conn.execute_batch(&format!("BEGIN; {steps} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"))
         .map_err(db)
 }
 
@@ -189,7 +246,8 @@ impl Store {
         let mut statement = conn
             .prepare(
                 "SELECT id, alias, hostname, port, user, auth, key_path, grp, tags, color,
-                        startup_command, proxy_jump, updated_at, log_sessions, tunnels, sftp_remote_dir
+                        startup_command, proxy_jump, updated_at, log_sessions, tunnels, sftp_remote_dir,
+                        protocol, ftp_encryption
                  FROM hosts WHERE deleted = 0
                  ORDER BY grp COLLATE NOCASE, alias COLLATE NOCASE",
             )
@@ -215,6 +273,8 @@ impl Store {
                     log_sessions: row.get(13)?,
                     tunnels: read_tunnels(&tunnels),
                     default_folder: row.get(15)?,
+                    protocol: row.get(16)?,
+                    encryption: row.get(17)?,
                 })
             })
             .map_err(db)?;
@@ -235,11 +295,31 @@ impl Store {
         if host.hostname.is_empty() {
             return Err("Enter an address for the host.".into());
         }
-        if host.port == 0 {
-            host.port = 22;
-        }
-        if !["auto", "keyFile", "password"].contains(&host.auth.as_str()) {
-            host.auth = "auto".into();
+        if host.protocol == "ftp" {
+            if !["explicit", "implicit", "none"].contains(&host.encryption.as_str()) {
+                host.encryption = "explicit".into();
+            }
+            if host.port == 0 {
+                host.port = if host.encryption == "implicit" { 990 } else { 21 };
+            }
+            if !["password", "anonymous"].contains(&host.auth.as_str()) {
+                host.auth = "password".into();
+            }
+            // What only SSH does: a terminal, keys, tunnels, a bastion.
+            host.key_path.clear();
+            host.startup_command.clear();
+            host.log_sessions = false;
+            host.proxy_jump = false;
+            host.tunnels.clear();
+        } else {
+            host.protocol = "ssh".into();
+            host.encryption = "explicit".into();
+            if host.port == 0 {
+                host.port = 22;
+            }
+            if !["auto", "keyFile", "password"].contains(&host.auth.as_str()) {
+                host.auth = "auto".into();
+            }
         }
         for tunnel in &mut host.tunnels {
             tunnel.name = tunnel.name.trim().to_string();
@@ -253,12 +333,14 @@ impl Store {
         self.conn()?
             .execute(
                 "INSERT INTO hosts (id, alias, hostname, port, user, auth, key_path, grp, tags, color,
-                                    startup_command, proxy_jump, updated_at, log_sessions, tunnels, sftp_remote_dir, deleted)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, 0)
+                                    startup_command, proxy_jump, updated_at, log_sessions, tunnels, sftp_remote_dir,
+                                    protocol, ftp_encryption, deleted)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 0)
                  ON CONFLICT(id) DO UPDATE SET
                     alias = ?2, hostname = ?3, port = ?4, user = ?5, auth = ?6, key_path = ?7, grp = ?8,
                     tags = ?9, color = ?10, startup_command = ?11, proxy_jump = ?12, updated_at = ?13,
-                    log_sessions = ?14, tunnels = ?15, sftp_remote_dir = ?16, deleted = 0",
+                    log_sessions = ?14, tunnels = ?15, sftp_remote_dir = ?16, protocol = ?17,
+                    ftp_encryption = ?18, deleted = 0",
                 params![
                     host.id,
                     host.alias,
@@ -276,10 +358,39 @@ impl Store {
                     host.log_sessions,
                     tunnels,
                     host.default_folder,
+                    host.protocol,
+                    host.encryption,
                 ],
             )
             .map_err(db)?;
         Ok(host)
+    }
+
+    /// The certificate trusted for good for the FTPS server `host:port`, if any.
+    pub fn certificate(&self, host: &str, port: u16) -> Option<String> {
+        self.conn()
+            .ok()?
+            .query_row("SELECT fingerprint FROM certificates WHERE address = ?1", [certificate_address(host, port)], |row| row.get(0))
+            .ok()
+    }
+
+    /// Trusts for good the certificate `fingerprint` for `host:port`, in place of the one before.
+    pub fn trust_certificate(&self, host: &str, port: u16, fingerprint: &str) -> Result<(), String> {
+        self.conn()?
+            .execute(
+                "INSERT INTO certificates (address, fingerprint, updated_at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(address) DO UPDATE SET fingerprint = ?2, updated_at = ?3",
+                params![certificate_address(host, port), fingerprint, now()],
+            )
+            .map(drop)
+            .map_err(db)
+    }
+
+    pub fn forget_certificate(&self, host: &str, port: u16) -> Result<(), String> {
+        self.conn()?
+            .execute("DELETE FROM certificates WHERE address = ?1", [certificate_address(host, port)])
+            .map(drop)
+            .map_err(db)
     }
 
     /// Marks the host as deleted: the row stays, so that a synchronization knows it.
@@ -332,8 +443,24 @@ pub fn hosts_list(store: State<'_, Store>) -> Result<Vec<Host>, String> {
 /// The name under which the keyring keeps the password of a host: that of its account on its
 /// server, as a connection forms it.
 pub(crate) fn password_account(host: &Host) -> String {
+    if host.protocol == "ftp" {
+        return secrets::ftp_password_account(&host.user, &host.hostname, port_of(host), host.encryption != "none");
+    }
     let user = if host.user.is_empty() { super::current_user() } else { host.user.clone() };
     secrets::password_account(&user, &host.hostname, if host.port == 0 { 22 } else { host.port })
+}
+
+/// True if a certificate is trusted for good for the FTPS server `host:port` (the host form says
+/// so, guidelines 9.21).
+#[tauri::command]
+pub fn certificate_trusted(store: State<'_, Store>, host: String, port: u16) -> bool {
+    store.certificate(&host, port).is_some()
+}
+
+/// Forgets the certificate trusted for `host:port`: the next connection asks again.
+#[tauri::command]
+pub fn certificate_forget(store: State<'_, Store>, host: String, port: u16) -> Result<(), String> {
+    store.forget_certificate(&host, port)
 }
 
 /// True if no host of `hosts` connects to the account `account` any more.
@@ -540,7 +667,7 @@ mod tests {
         }
 
         let store = Store::open(&file).unwrap();
-        assert_eq!(version(&store), 2);
+        assert_eq!(version(&store), SCHEMA_VERSION);
         let hosts = store.list().unwrap();
         assert_eq!(hosts.len(), 1);
         let vps = &hosts[0];
@@ -552,10 +679,50 @@ mod tests {
         store.save(Host { tunnels: tunnels(), ..vps.clone() }).unwrap();
         drop(store);
         let store = Store::open(&file).unwrap();
-        assert_eq!(version(&store), 2);
+        assert_eq!(version(&store), SCHEMA_VERSION);
         assert_eq!(store.list().unwrap()[0].tunnels.len(), 3);
+        assert_eq!(store.list().unwrap()[0].protocol, "ssh");
         drop(store);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_ftp_host_keeps_only_what_ftp_does() {
+        let store = Store::in_memory().unwrap();
+        let site = store
+            .save(Host {
+                protocol: "ftp".into(),
+                encryption: "implicit".into(),
+                auth: "keyFile".into(),
+                key_path: "~/.ssh/id_ed25519".into(),
+                startup_command: "cd /srv".into(),
+                tunnels: tunnels(),
+                port: 0,
+                ..host("site", "Hosting")
+            })
+            .unwrap();
+        assert_eq!((site.port, site.auth.as_str(), site.key_path.as_str(), site.startup_command.as_str()), (990, "password", "", ""));
+        assert!(site.tunnels.is_empty());
+        assert_eq!(store.list().unwrap()[0].encryption, "implicit");
+        assert_eq!(shown_address(&Host { user: "u123".into(), ..site.clone() }), "ftps://u123@site.example.net");
+        assert_eq!(shown_address(&Host { encryption: "none".into(), port: 2121, user: "u123".into(), ..site.clone() }), "ftp://u123@site.example.net:2121");
+        assert_eq!(shown_address(&Host { auth: "anonymous".into(), user: "anonymous".into(), ..site.clone() }), "ftps://site.example.net");
+        // A protocol it does not know is SSH.
+        let odd = store.save(Host { protocol: "gopher".into(), ..host("odd", "") }).unwrap();
+        assert_eq!((odd.protocol.as_str(), odd.port), ("ssh", 22));
+    }
+
+    #[test]
+    fn a_trusted_certificate_is_kept_by_address_and_forgotten() {
+        let store = Store::in_memory().unwrap();
+        assert_eq!(store.certificate("ftp.example.com", 21), None);
+        store.trust_certificate("FTP.example.com ", 21, "AB:CD").unwrap();
+        assert_eq!(store.certificate("ftp.example.com", 21).as_deref(), Some("AB:CD"));
+        assert_eq!(store.certificate("ftp.example.com", 990), None);
+        store.trust_certificate("ftp.example.com", 21, "EF:01").unwrap();
+        assert_eq!(store.certificate("ftp.example.com", 21).as_deref(), Some("EF:01"));
+        store.forget_certificate("ftp.example.com", 21).unwrap();
+        assert_eq!(store.certificate("ftp.example.com", 21), None);
     }
 
     #[test]

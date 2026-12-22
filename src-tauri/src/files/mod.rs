@@ -1,11 +1,12 @@
 //! The file explorer (module Files): the folders of this machine, and those of the hosts of the
-//! book over SFTP.
+//! book over SFTP, or over FTP for the hosts that have no SSH (`ftp`).
 //!
-//! A pane of the interface shows one place: this machine, or an SFTP connection opened for it.
+//! A pane of the interface shows one place: this machine, or a connection opened for it.
 //! Every command takes the place it acts on, so that one code path lists, renames or copies
 //! files wherever they are. Transfers between two places are in `transfer`.
 
 pub mod dropped;
+pub mod ftp;
 pub mod paths;
 pub mod transfer;
 
@@ -24,7 +25,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::ssh::{self, Auth, ClientHandler, Opened, SshError};
 
-/// A place files live in: this machine, or an SFTP connection opened by `sftp_connect`.
+/// A place files live in: this machine, or a connection opened by `sftp_connect` or `ftp_connect`.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Place {
@@ -40,7 +41,8 @@ pub struct Remote {
 
 #[derive(Default)]
 pub struct FilesState {
-    remotes: Mutex<HashMap<u32, Arc<Remote>>>,
+    /// The connections of the panes, SFTP or FTP, by the id the interface names them with.
+    remotes: Mutex<HashMap<u32, Fs>>,
     next_id: AtomicU32,
     /// The transfers under way, by the id the interface gave them: setting the flag cancels one.
     transfers: Mutex<HashMap<u32, Arc<AtomicBool>>>,
@@ -51,6 +53,7 @@ pub struct FilesState {
 pub enum Fs {
     Local,
     Remote(Arc<Remote>),
+    Ftp(Arc<ftp::Ftp>),
 }
 
 impl FilesState {
@@ -59,7 +62,7 @@ impl FilesState {
             Place::Local => Ok(Fs::Local),
             Place::Remote { id } => {
                 let remotes = self.remotes.lock().map_err(|_| FsError::other("The state of the connections is unavailable. Restart Ramure."))?;
-                remotes.get(&id).cloned().map(Fs::Remote).ok_or(FsError::Lost)
+                remotes.get(&id).cloned().ok_or(FsError::Lost)
             }
         }
     }
@@ -245,6 +248,7 @@ impl Fs {
                 .map(|home| home.to_string_lossy().to_string())
                 .ok_or_else(|| FsError::other("Your home folder could not be found.")),
             Fs::Remote(remote) => remote.sftp.canonicalize(".").await.map_err(|e| remote.error(&e, "your home folder")),
+            Fs::Ftp(ftp) => Ok(ftp.home()),
         }
     }
 
@@ -266,11 +270,15 @@ impl Fs {
                 let wanted = paths::remote_tilde(path);
                 remote.sftp.canonicalize(wanted.as_str()).await.map_err(|e| remote.error(&e, path))
             }
+            Fs::Ftp(ftp) => ftp.resolve(path).await,
         }
     }
 
     /// The content of the folder `path`, in the order of the system.
     pub async fn list(&self, path: &str) -> Result<Listing, FsError> {
+        if let Fs::Ftp(ftp) = self {
+            return ftp.list(path).await;
+        }
         let path = self.resolve(path).await?;
         match self {
             Fs::Local => {
@@ -305,6 +313,7 @@ impl Fs {
                 let parent = paths::remote_parent(&path);
                 Ok(Listing { path, parent, entries })
             }
+            Fs::Ftp(_) => unreachable!("listed above"),
         }
     }
 
@@ -312,7 +321,7 @@ impl Fs {
     pub fn join(&self, dir: &str, name: &str) -> String {
         match self {
             Fs::Local => paths::local_join(dir, name),
-            Fs::Remote(_) => paths::remote_join(dir, name),
+            Fs::Remote(_) | Fs::Ftp(_) => paths::remote_join(dir, name),
         }
     }
 
@@ -320,7 +329,7 @@ impl Fs {
     pub fn name_of(&self, path: &str) -> String {
         match self {
             Fs::Local => paths::local_name(path),
-            Fs::Remote(_) => paths::remote_name(path),
+            Fs::Remote(_) | Fs::Ftp(_) => paths::remote_name(path),
         }
     }
 
@@ -328,7 +337,7 @@ impl Fs {
     pub fn parent_of(&self, path: &str) -> Option<String> {
         match self {
             Fs::Local => paths::local_parent(path),
-            Fs::Remote(_) => paths::remote_parent(path),
+            Fs::Remote(_) | Fs::Ftp(_) => paths::remote_parent(path),
         }
     }
 
@@ -345,6 +354,7 @@ impl Fs {
                 Err(SftpError::Status(status)) if status.status_code == StatusCode::NoSuchFile => Ok(None),
                 Err(e) => Err(remote.error(&e, path)),
             },
+            Fs::Ftp(ftp) => ftp.lstat(path).await,
         }
     }
 
@@ -353,6 +363,7 @@ impl Fs {
         match self {
             Fs::Local => tokio::fs::metadata(path).await.map(|meta| Meta::local(&meta)).map_err(|e| local_error(&e, path)),
             Fs::Remote(remote) => remote.sftp.metadata(path).await.map(|a| Meta::remote(&a)).map_err(|e| remote.error(&e, path)),
+            Fs::Ftp(ftp) => ftp.stat(path).await,
         }
     }
 
@@ -375,6 +386,7 @@ impl Fs {
                     .map(|item| (item.file_name(), Meta::remote(&item.metadata())))
                     .collect())
             }
+            Fs::Ftp(ftp) => ftp.children(path).await,
         }
     }
 
@@ -382,6 +394,7 @@ impl Fs {
         match self {
             Fs::Local => tokio::fs::create_dir(path).await.map_err(|e| local_error(&e, path)),
             Fs::Remote(remote) => remote.sftp.create_dir(path).await.map_err(|e| remote.error(&e, path)),
+            Fs::Ftp(ftp) => ftp.mkdir(path).await,
         }
     }
 
@@ -402,6 +415,7 @@ impl Fs {
                 .await
                 .map(drop)
                 .map_err(|e| remote.error(&e, path)),
+            Fs::Ftp(ftp) => ftp.create_file(path).await,
         }
     }
 
@@ -415,6 +429,7 @@ impl Fs {
                 }
             }),
             Fs::Remote(remote) => remote.sftp.rename(from, to).await.map_err(|e| remote.error(&e, from)),
+            Fs::Ftp(ftp) => ftp.rename(from, to).await,
         }
     }
 
@@ -422,6 +437,7 @@ impl Fs {
         match self {
             Fs::Local => tokio::fs::remove_file(path).await.map_err(|e| local_error(&e, path)),
             Fs::Remote(remote) => remote.sftp.remove_file(path).await.map_err(|e| remote.error(&e, path)),
+            Fs::Ftp(ftp) => ftp.remove_file(path).await,
         }
     }
 
@@ -429,6 +445,7 @@ impl Fs {
         match self {
             Fs::Local => tokio::fs::remove_dir(path).await.map_err(|e| local_error(&e, path)),
             Fs::Remote(remote) => remote.sftp.remove_dir(path).await.map_err(|e| remote.error(&e, path)),
+            Fs::Ftp(ftp) => ftp.remove_dir(path).await,
         }
     }
 
@@ -463,6 +480,7 @@ impl Fs {
         match self {
             Fs::Local => Ok(Box::new(tokio::fs::File::open(path).await.map_err(|e| local_error(&e, path))?)),
             Fs::Remote(remote) => Ok(Box::new(remote.sftp.open(path).await.map_err(|e| remote.error(&e, path))?)),
+            Fs::Ftp(ftp) => ftp.reader(path).await,
         }
     }
 
@@ -471,6 +489,7 @@ impl Fs {
         match self {
             Fs::Local => Ok(Box::new(tokio::fs::File::create(path).await.map_err(|e| local_error(&e, path))?)),
             Fs::Remote(remote) => Ok(Box::new(remote.sftp.create(path).await.map_err(|e| remote.error(&e, path))?)),
+            Fs::Ftp(ftp) => ftp.writer(path).await,
         }
     }
 
@@ -492,11 +511,16 @@ impl Fs {
                 let attrs = FileAttributes { permissions: Some(mode), ..FileAttributes::empty() };
                 let _ = remote.sftp.set_metadata(path, attrs).await;
             }
+            Fs::Ftp(ftp) => ftp.set_mode(path, mode).await,
         }
     }
 
     pub fn is_lost(&self) -> bool {
-        matches!(self, Fs::Remote(remote) if remote.handle.is_closed())
+        match self {
+            Fs::Local => false,
+            Fs::Remote(remote) => remote.handle.is_closed(),
+            Fs::Ftp(ftp) => ftp.is_lost(),
+        }
     }
 }
 
@@ -633,7 +657,7 @@ pub async fn sftp_connect(app: AppHandle, state: State<'_, FilesState>, params: 
         .remotes
         .lock()
         .map_err(|_| ssh::other("The state of the connections is unavailable. Restart Ramure."))?
-        .insert(id, remote.clone());
+        .insert(id, Fs::Remote(remote.clone()));
 
     // A connection that drops while nobody uses it is said at once: the pane offers to connect
     // again rather than waiting for the next click to fail.
@@ -664,15 +688,155 @@ pub async fn sftp_connect(app: AppHandle, state: State<'_, FilesState>, params: 
     })
 }
 
-/// Closes an SFTP connection. A transfer that still uses it fails, as it would on a lost connection.
+/// Closes the connection of a pane, SFTP or FTP. A transfer that still uses it fails, as it would
+/// on a lost connection.
 #[tauri::command]
 pub async fn sftp_close(state: State<'_, FilesState>, id: u32) -> Result<(), String> {
     let remote = state.remotes.lock().map_err(|_| "The state of the connections is unavailable.".to_string())?.remove(&id);
-    if let Some(remote) = remote {
-        let _ = remote.sftp.close().await;
-        let _ = remote.handle.disconnect(Disconnect::ByApplication, "", "en").await;
+    match remote {
+        Some(Fs::Remote(remote)) => {
+            let _ = remote.sftp.close().await;
+            let _ = remote.handle.disconnect(Disconnect::ByApplication, "", "en").await;
+        }
+        Some(Fs::Ftp(ftp)) => ftp.close().await,
+        _ => {}
     }
     Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FtpParams {
+    host: String,
+    port: u16,
+    security: ftp::Security,
+    user: String,
+    #[serde(default)]
+    anonymous: bool,
+    /// Typed by the user; none to use the one kept in the keyring.
+    password: Option<String>,
+    /// The fingerprint of a certificate the user trusted, on the panel that asked.
+    accept_certificate: Option<String>,
+    /// Trust it for good: it is kept with the host book.
+    #[serde(default)]
+    remember_certificate: bool,
+    #[serde(default)]
+    remember_secret: bool,
+}
+
+/// What signing in to an FTP host gives: the connection, and what could not be kept.
+struct FtpSignedIn {
+    ftp: ftp::Ftp,
+    learn_failed: Option<String>,
+    keep_failed: Option<String>,
+}
+
+/// Signs in to an FTP host: the password typed, or kept in the keyring, and the certificate of
+/// the server checked as `ftp` says. A kept password the server refuses is forgotten.
+async fn ftp_sign_in(store: &ssh::store::Store, params: &FtpParams, keep: bool) -> Result<FtpSignedIn, ftp::ConnectError> {
+    use ftp::ConnectError;
+    let tls = params.security.tls();
+    let host = params.host.trim().to_string();
+    let user = if params.anonymous { "anonymous".to_string() } else { params.user.trim().to_string() };
+    let account = ssh::secrets::ftp_password_account(&user, &host, params.port, tls);
+    let remembered = if tls { store.certificate(&host, params.port) } else { None };
+    let target = |password: String| ftp::Target { host: host.clone(), port: params.port, security: params.security, user: user.clone(), password };
+    let (password, typed) = match (params.anonymous, params.password.clone()) {
+        // The address the custom gives to anonymous servers.
+        (true, _) => ("anonymous@".to_string(), false),
+        (false, Some(typed)) => (typed, true),
+        (false, None) => match ssh::secrets::held(account.clone()).await {
+            Some(kept) => (kept, false),
+            None => {
+                // The certificate is asked about before the password: the user trusts the server
+                // before typing anything for it.
+                ftp::Ftp::check_certificate(&target(String::new()), params.accept_certificate.clone(), remembered).await?;
+                return Err(ConnectError::NeedPassword { refused: false });
+            }
+        },
+    };
+    let target = target(password.clone());
+    let opened = match ftp::Ftp::connect(target, params.accept_certificate.clone(), remembered).await {
+        Ok(opened) => opened,
+        // The kept password no longer opens the account: it goes, and the pane asks for one.
+        Err(ConnectError::Auth { .. }) if !typed && !params.anonymous => {
+            let _ = ssh::secrets::forget(account).await;
+            return Err(ConnectError::NeedPassword { refused: true });
+        }
+        Err(e) => return Err(e),
+    };
+    let mut learn_failed = None;
+    if params.remember_certificate
+        && let Some(print) = params.accept_certificate.as_deref()
+    {
+        learn_failed = store.trust_certificate(&host, params.port, print).err();
+    }
+    let mut keep_failed = None;
+    if keep && params.remember_secret && typed {
+        keep_failed = ssh::secrets::keep(account, password).await.err();
+    }
+    Ok(FtpSignedIn { ftp: opened, learn_failed, keep_failed })
+}
+
+/// Opens the connection of a pane to an FTP host (guidelines, 9.24).
+#[tauri::command]
+pub async fn ftp_connect(
+    state: State<'_, FilesState>,
+    store: State<'_, ssh::store::Store>,
+    params: FtpParams,
+) -> Result<SftpOpened, ftp::ConnectError> {
+    let started = Instant::now();
+    let signed = ftp_sign_in(&store, &params, true).await?;
+    let home = signed.ftp.home();
+    let id = state.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+    state
+        .remotes
+        .lock()
+        .map_err(|_| ftp::ConnectError::Other { message: "The state of the connections is unavailable. Restart Ramure.".into() })?
+        .insert(id, Fs::Ftp(Arc::new(signed.ftp)));
+    Ok(SftpOpened {
+        id,
+        home,
+        known_host: true,
+        learn_failed: signed.learn_failed,
+        auth_method: if params.anonymous { "anonymous".into() } else { "password".into() },
+        connect_ms: started.elapsed().as_secs_f64() * 1000.0,
+        keep_failed: signed.keep_failed,
+    })
+}
+
+/// What "Test connection" learned of an FTP host (guidelines, 9.21).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FtpTested {
+    auth_method: String,
+    connect_ms: f64,
+    learn_failed: Option<String>,
+    /// Signed in, but the folder could not be listed: why. A passive connection blocked by a
+    /// firewall is the failure FTP is known for, and signing in alone would not show it.
+    list_failed: Option<String>,
+}
+
+/// "Test connection" for an FTP host: signs in, lists `folder` (or the folder the session opens
+/// in), then closes. It keeps no secret.
+#[tauri::command]
+pub async fn ftp_test(store: State<'_, ssh::store::Store>, params: FtpParams, folder: Option<String>) -> Result<FtpTested, ftp::ConnectError> {
+    let started = Instant::now();
+    let signed = ftp_sign_in(&store, &params, false).await?;
+    let connect_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let folder = folder.map(|f| f.trim().to_string()).filter(|f| !f.is_empty()).unwrap_or_else(|| signed.ftp.home());
+    let list_failed = match signed.ftp.list(&folder).await {
+        Ok(_) => None,
+        Err(FsError::Other { message }) => Some(message),
+        Err(_) => Some("The server closed the connection.".into()),
+    };
+    signed.ftp.close().await;
+    Ok(FtpTested {
+        auth_method: if params.anonymous { "anonymous".into() } else { "password".into() },
+        connect_ms,
+        learn_failed: signed.learn_failed,
+        list_failed,
+    })
 }
 
 // --- Browsing -----------------------------------------------------------------------------------
@@ -769,6 +933,7 @@ pub async fn files_stamp(state: State<'_, FilesState>, place: Place, path: Strin
             Err(SftpError::Status(status)) if status.status_code == StatusCode::NoSuchFile => None,
             Err(e) => return Err(remote.error(&e, &path)),
         },
+        Fs::Ftp(ftp) => ftp.stamp(&path).await?,
     };
     Ok(stamp)
 }

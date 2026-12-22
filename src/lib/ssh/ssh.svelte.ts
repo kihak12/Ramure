@@ -6,8 +6,8 @@ import { tick } from 'svelte';
 import { dialogs } from '../ui/dialogs.svelte';
 import { toasts } from '../ui/toasts.svelte';
 import type { Carrying } from './guard';
-import { secretsHeld } from './secrets';
-import { addressOf, count, listenOf, type Host, type KeyInfo, type Tunnel, type TunnelState } from './types';
+import { secretsHeld, type SecretRef } from './secrets';
+import { addressOf, count, listenOf, usualPort, type Host, type KeyInfo, type Tunnel, type TunnelState } from './types';
 import { focusWithRing } from '../ui/focus';
 import { open as openFile } from '@tauri-apps/plugin-dialog';
 import { homeDir } from '@tauri-apps/api/path';
@@ -118,6 +118,8 @@ const LOCAL_HOST: Host = {
   hostname: '',
   port: 0,
   user: '',
+  protocol: 'ssh',
+  encryption: 'explicit',
   auth: 'auto',
   keyPath: '',
   group: '',
@@ -168,6 +170,9 @@ class Ssh {
 
   /** Host being edited; the form opens when there is one. */
   editing = $state.raw<Host | null>(null);
+  /** The pane of the Files module whose "Add host…" opened the form: "Save and connect" opens the
+   *  host there (guidelines, 9.24). Null: the form was opened from the book. */
+  editingFor = $state<number | null>(null);
   showKeys = $state(false);
   /** The dialog that exports to ~/.ssh/config: for the whole book, for one host (its id), or closed. */
   exporting = $state<'all' | string | null>(null);
@@ -230,9 +235,19 @@ class Ssh {
     }
   }
 
+  /** The password a host may have in the keyring: it belongs to the account on the server, that
+   *  of FTPS apart from that of plain FTP and from that of SSH (guidelines, 9.15). */
+  #passwordOf(host: Host): SecretRef {
+    if (host.protocol === 'ftp') {
+      const port = host.port || usualPort('ftp', host.encryption);
+      return { kind: 'ftpPassword', user: host.user, host: host.hostname, port, tls: host.encryption !== 'none' };
+    }
+    return { kind: 'password', user: host.user || this.defaultUser, host: host.hostname, port: host.port || 22 };
+  }
+
   /** The account of a host on its server: a kept password belongs to it. */
   #account(host: Host) {
-    return `${host.user || this.defaultUser}@${host.hostname}:${host.port || 22}`;
+    return JSON.stringify(this.#passwordOf(host));
   }
 
   /**
@@ -243,16 +258,14 @@ class Ssh {
     // The password kept for this account goes with its last host: the confirmation says so.
     const last = !this.hosts.some((other) => other.id !== host.id && this.#account(other) === this.#account(host));
     const [kept] =
-      host.auth === 'password' && last
-        ? await secretsHeld([{ kind: 'password', user: host.user || this.defaultUser, host: host.hostname, port: host.port || 22 }])
-        : [false];
+      host.auth === 'password' && last ? await secretsHeld([this.#passwordOf(host)]) : [false];
     const confirmed = await dialogs.confirm({
       title: `Delete ${host.alias}?`,
       body: `${
         kept
           ? 'The host is deleted, and the password the system keyring keeps for this account is forgotten: neither can be recovered.'
           : 'The host is deleted and cannot be recovered.'
-      } The server, its keys and ~/.ssh/config are left untouched.`,
+      } ${host.protocol === 'ftp' ? 'The server and its files are left untouched.' : 'The server, its keys and ~/.ssh/config are left untouched.'}`,
       confirmLabel: 'Delete',
       danger: true,
     });
@@ -307,6 +320,8 @@ class Ssh {
 
   /** Opens a terminal on `host` in a new tab; in the folder `cwd` of the host, if it is given. */
   open(host: Host, cwd = '') {
+    // An FTP host has no terminal (guidelines, 9.21).
+    if (host.protocol === 'ftp') return;
     const user = host.user || this.defaultUser;
     const session: Session = {
       key: nextKey++,

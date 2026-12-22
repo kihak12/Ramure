@@ -1,6 +1,6 @@
 // Mirror of the structures of the Files module (src-tauri/src/files).
 
-import { dateTime, fullDateTime } from '../ui/dates';
+import { date, dateTime, fullDateTime } from '../ui/dates';
 // The sizes, in their own module so that `npm test` reads them (scripts/speed.test.mjs).
 export { size, sizeOf } from './sizes.ts';
 
@@ -35,6 +35,45 @@ export interface Listing {
 }
 
 export type FsError = { kind: 'lost' } | { kind: 'canceled' } | { kind: 'other'; message: string };
+
+/** A certificate of an FTPS server that this machine could not verify (src-tauri/src/files/ftp.rs). */
+export interface Unverified {
+  fingerprint: string;
+  reason: 'selfSigned' | 'otherName' | 'expired' | 'notYetValid' | 'unknownIssuer' | 'other';
+  names: string[];
+  detail: string;
+  issuedBy: string;
+  /** Seconds since the epoch. */
+  validFrom: number | null;
+  validUntil: number | null;
+  /** The certificate trusted for good before, when this one is another: it changed. */
+  previous: string | null;
+}
+
+/** Why an FTP connection could not open (`ftp_connect`). */
+export type FtpError =
+  | { kind: 'needPassword'; refused: boolean }
+  | { kind: 'auth'; message: string }
+  | ({ kind: 'certificate' } & Unverified)
+  | { kind: 'other'; message: string };
+
+/** Why a certificate could not be verified, in one sentence (guidelines, 9.24). */
+export function certificateReason(c: Unverified, host: string): string {
+  switch (c.reason) {
+    case 'selfSigned':
+      return 'It is self-signed.';
+    case 'otherName':
+      return `It is issued for ${c.names.length ? c.names.join(', ') : 'another name'}, not for ${host}.`;
+    case 'expired':
+      return c.validUntil ? `It expired on ${date(c.validUntil * 1000)}.` : 'It has expired.';
+    case 'notYetValid':
+      return c.validFrom ? `It is valid only from ${date(c.validFrom * 1000)}.` : 'It is not valid yet.';
+    case 'unknownIssuer':
+      return c.issuedBy ? `It is issued by ${c.issuedBy}, an authority this machine does not trust.` : 'It is issued by an authority this machine does not trust.';
+    default:
+      return `It could not be verified: ${c.detail}`;
+  }
+}
 
 export interface SftpOpened {
   id: number;

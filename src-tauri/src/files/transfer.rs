@@ -143,15 +143,25 @@ pub struct Job<'a> {
     pub taken: Taken,
 }
 
+/// Why an item is left out when its name, on this machine, would lead out of its folder.
+const NOT_A_NAME: &str = "Its name cannot be that of a file on this machine.";
+
 /// Lists everything to copy, folders before what they hold.
 async fn count(job: &Job<'_>, cancel: &AtomicBool, summary: &mut Summary) -> Result<Vec<Item>, FsError> {
     let Job { from, to, same, sources, dest, taken } = *job;
     let mut items = Vec::new();
+    // The names of a server are not trusted: one may be a path that leads out of the folder.
+    let to_local = matches!(to, Fs::Local) && !matches!(from, Fs::Local);
+    let refused = |name: &str| to_local && !paths::stays_in_folder(name, cfg!(windows));
     // The names this copy brings, and the free names it chose: none is given twice.
     let mut claimed: std::collections::HashSet<String> = sources.iter().map(|source| from.name_of(source)).collect();
     for source in sources {
         stop_if_canceled(cancel)?;
         let name = from.name_of(source);
+        if refused(&name) {
+            summary.failed.push(Failure { path: name, reason: NOT_A_NAME.into() });
+            continue;
+        }
         let mut target = to.join(dest, &name);
         let mut rel = name.clone();
         if same && target == *source {
@@ -222,6 +232,10 @@ async fn count(job: &Job<'_>, cancel: &AtomicBool, summary: &mut Summary) -> Res
                         }
                     };
                     for (child, meta) in children {
+                        if refused(&child) {
+                            summary.failed.push(Failure { path: format!("{rel}/{child}"), reason: NOT_A_NAME.into() });
+                            continue;
+                        }
                         let (src, dst, rel) = (from.join(&src, &child), to.join(&dst, &child), format!("{rel}/{child}"));
                         match follow(from, &src, meta).await? {
                             Followed::Folder if meta.kind == Kind::Link => summary.links.push(rel),
@@ -331,7 +345,7 @@ async fn put_in_place(to: &Fs, part: &str, dst: &str) -> Result<(), FsError> {
     match to {
         // The system replaces the file in one step, on Windows as on Linux.
         Fs::Local => to.rename(part, dst).await,
-        Fs::Remote(_) => {
+        Fs::Remote(_) | Fs::Ftp(_) => {
             if to.lstat(dst).await?.is_some() {
                 to.remove_file(dst).await?;
             }

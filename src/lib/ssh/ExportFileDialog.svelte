@@ -7,7 +7,7 @@
   import { veil } from '../ui/veil';
   import { toasts } from '../ui/toasts.svelte';
   import { ssh } from './ssh.svelte';
-  import { addressOf, hostTexts, type Host } from './types';
+  import { hostAddress, hostTexts, type Host } from './types';
   import { matches, needleOf } from '../ui/match';
   // Writing hosts of the book into a file of Ramure, to hand to someone: never a secret
   // (guidelines, 9.15, "Importing and exporting hosts").
@@ -173,7 +173,7 @@
                   <input type="checkbox" bind:checked={checked[host.id]} />
                   <span class="text">
                     <b>{host.alias}</b>
-                    <small class="mono">{addressOf(host.user || ssh.defaultUser, host.hostname, host.port)}</small>
+                    <small class="mono">{hostAddress(host, ssh.defaultUser)}</small>
                   </span>
                 </label>
               </li>

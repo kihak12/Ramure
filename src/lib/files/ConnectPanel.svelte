@@ -7,6 +7,8 @@
   import { keyringAvailable, NO_KEYRING } from '../ssh/secrets';
   import { files, type Pane } from './files.svelte';
   import { announcer } from '../ui/announce.svelte';
+  import { date } from '../ui/dates';
+  import { certificateReason } from './types';
 
   let { pane }: { pane: Pane } = $props();
 
@@ -52,8 +54,11 @@
   }
 </script>
 
+<!-- A SHA-256 fingerprint breaks after a colon only, never inside a byte. -->
+{#snippet print(fingerprint: string)}{#each fingerprint.split(':') as byte, i (i)}{#if i}:<wbr />{/if}{byte}{/each}{/snippet}
+
 <div class="veil">
-  <div class="card" class:bad={phase.step === 'hostKeyChanged'} bind:this={card}>
+  <div class="card" class:bad={phase.step === 'hostKeyChanged' || (phase.step === 'certificate' && phase.changed)} bind:this={card}>
     {#if phase.step === 'connecting'}
       <span class="spinner wait" aria-hidden="true"></span>
       <p class="lead">Connecting to <b class="mono">{target}</b>…</p>
@@ -91,6 +96,40 @@
       <div class="row">
         <button class="btn" type="button" onclick={() => void files.connect(pane)}>Try again</button>
         <button class="btn ghost" type="button" onclick={() => files.unchoose(pane)}>Choose another location</button>
+      </div>
+    {:else if phase.step === 'certificate'}
+      {@const cert = phase.cert}
+      <!-- An FTPS certificate this machine cannot verify: why, by whom, until when, its print
+           (guidelines, 9.24). -->
+      <h3 class:bad={phase.changed}><Icon name="warning" /> {phase.changed ? 'Server certificate changed' : 'Certificate not verified'}</h3>
+      <p>
+        {#if phase.changed}The certificate of <b class="mono">{host?.hostname}</b> is not the one you trusted, and this machine cannot verify the new one.{/if}
+        {certificateReason(cert, host?.hostname ?? '')}
+      </p>
+      <dl>
+        {#if cert.issuedBy}<dt>Issued by</dt><dd>{cert.issuedBy}</dd>{/if}
+        {#if cert.validUntil}<dt>Valid until</dt><dd>{date(cert.validUntil * 1000)}</dd>{/if}
+      </dl>
+      {#if phase.changed && cert.previous}
+        <p class="muted small">Trusted</p>
+        <p class="print mono">{@render print(cert.previous)}</p>
+        <p class="muted small">New</p>
+      {/if}
+      <p class="print mono">{@render print(cert.fingerprint)}</p>
+      {#if host?.auth !== 'anonymous'}<p class="muted">Your password has not been sent.</p>{/if}
+      <div class="row">
+        {#if phase.changed}
+          <button class="btn primary" type="button" onclick={() => files.unchoose(pane)}>Choose another location</button>
+          <button class="btn ghost bad" type="button" onclick={() => void files.trustChanged(pane)}>Trust the new certificate…</button>
+        {:else}
+          <button class="btn primary" type="button" onclick={() => phase.step === 'certificate' && void files.connect(pane, { accept: phase.cert.fingerprint, remember: true })}>
+            Trust and remember
+          </button>
+          <button class="btn" type="button" onclick={() => phase.step === 'certificate' && void files.connect(pane, { accept: phase.cert.fingerprint, remember: false })}>
+            Trust this time
+          </button>
+          <button class="btn ghost" type="button" onclick={() => files.unchoose(pane)}>Cancel</button>
+        {/if}
       </div>
     {:else if phase.step === 'passphrase' || phase.step === 'password'}
       <form onsubmit={submit}>
@@ -169,6 +208,13 @@
     border-color: var(--bad);
     background: var(--bad-soft);
   }
+  h3.bad {
+    color: var(--bad);
+  }
+  /* A ghost danger button on a card already in --bad-soft: its hover has to show (9.1). */
+  .card.bad :global(.btn.ghost.bad:hover:not(:disabled)) {
+    background: var(--hover);
+  }
   form {
     display: grid;
     gap: 10px;
@@ -201,8 +247,25 @@
     color: var(--bad);
     white-space: pre-wrap;
   }
-  .err.small {
+  .err.small,
+  .muted.small {
     font-size: var(--fs-small);
+  }
+  .muted.small {
+    margin-bottom: -6px;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 2px 12px;
+    margin: 0;
+  }
+  dt {
+    color: var(--muted);
+  }
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
   .secret {
     display: grid;
