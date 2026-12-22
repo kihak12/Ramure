@@ -81,6 +81,13 @@ pub fn check_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// True if a name a server gave is one name on this machine, and not a path. A server, or whoever
+/// stands on the way of plain FTP, may answer `..\\..\\x.exe` or `C:x.exe`: joined to a folder of
+/// Windows, such a name would write outside of it.
+pub fn stays_in_folder(name: &str, windows: bool) -> bool {
+    !matches!(name, "" | "." | "..") && !name.contains(['/', '\0']) && !(windows && name.contains(['\\', ':']))
+}
+
 /// True if `dest` is `source` or lies inside it: a folder cannot go into itself.
 pub fn inside(source: &str, dest: &str, local: bool) -> bool {
     if local {
@@ -135,6 +142,11 @@ mod tests {
         assert!(check_name("..").is_err());
         assert_eq!(check_name("a/b"), Err("A name cannot contain “/”.".into()));
         assert!(check_name("a\\b").is_err());
+        assert!(["report.txt", ".config", "a..b", "..."].iter().all(|name| stays_in_folder(name, true)));
+        assert!(["", ".", "..", "a/b", "../x", "/etc/x"].iter().all(|name| !stays_in_folder(name, false)));
+        assert!(["..\\x.exe", "C:x.exe", "\\\\server\\x"].iter().all(|name| !stays_in_folder(name, true)));
+        // On Linux these are ordinary letters of a name.
+        assert!(stays_in_folder("12:30.log", false) && stays_in_folder("a\\b", false));
     }
 
     #[test]

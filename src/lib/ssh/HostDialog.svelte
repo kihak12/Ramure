@@ -78,6 +78,8 @@
     form.protocol = protocol;
     form.auth = protocol === 'ftp' ? (auth === 'anonymous' ? 'anonymous' : 'password') : auth === 'anonymous' ? 'auto' : auth;
     if (!portTyped) form.port = usualPort(protocol, form.encryption);
+    // Back to FTP with "None" chosen: its warning box comes again, and is said again.
+    if (protocol === 'ftp' && form.encryption === 'none') announcer.say(CLEAR);
   }
 
   /** The warning box of plain FTP (guidelines, 9.21). */

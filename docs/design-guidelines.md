@@ -2645,7 +2645,8 @@ need the room.
     fingerprint is: why, its fingerprint, "Trust and remember" and "Trust this time"; before the
     password, as in the pane. One that replaced a certificate trusted for good says "It is not the
     one you trusted." and offers "Trust this time" only: replacing a trusted certificate is done in
-    the pane, where a dialog confirms it (9.24).
+    the pane, where a dialog confirms it (9.24). One that could not be remembered says so under the
+    success, as a fingerprint does: "The certificate could not be remembered", then why.
   - "Save and connect" opens an FTP host in the Files module (9.24), which is where it is used.
 
 - **The default folder.** Under "Startup command", "Default folder", a field in the code font,
@@ -3383,7 +3384,9 @@ differs:
   server42.hosting.example, not for ftp.mysite.com.", "It expired on 03-02-2026.", "It is valid
   only from 03-02-2026.", "It is issued by Example CA, an authority this machine does not
   trust." ("by an authority this machine does not trust." when it names none), or "It could not
-  be verified:" and the reason TLS gives; then "Issued by" and "Valid until", and its SHA-256
+  be verified:" and the reason TLS gives. A certificate that gives no date or no name says less:
+  "It has expired.", "It is not valid yet.", "It is issued for another name, not for
+  ftp.mysite.com.". Come next "Issued by" and "Valid until", and its SHA-256
   fingerprint in the code font, broken after a colon only; then "Your password has not been
   sent.", for a host with a password. The buttons are those of an unknown server: "Trust and
   remember", "Trust this time", "Cancel". Pinning every certificate would raise an alarm at each
