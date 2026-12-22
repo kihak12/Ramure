@@ -1907,10 +1907,18 @@ keys…" follows them. A button that opens a menu ends with a 14 px chevron turn
   reaches the same user, address and port under another name, "Already in the book as
   “staging”.". "Not imported", the warning icon in `--warn` in place of the checkbox, with why in
   `--muted`. The hosts already in the book under the same name and at the same address are not
-  listed: a line in `--muted` under the list counts them, "3 hosts are already in the book."
-- **From FileZilla**, an SFTP site becomes a host, in the group "Imported from FileZilla", its
-  "Default remote directory" as its default folder (9.21); an FTP
-  or FTPS site is "Not imported", "FTP is not supported: Ramure opens SSH and SFTP.". A key file
+  listed: a line in `--muted` under the list counts them, "3 hosts are already in the book." The
+  encryption of an FTP host does not count: it is a setting of the host, not another server, and
+  an import never changes a host of the book.
+- **From FileZilla**, an SFTP or FTP site becomes a host, in the group "Imported from FileZilla",
+  its "Default remote directory" as its default folder (9.21) when it is a Unix path: one of
+  another kind of server, DOS or VMS, does not come. An FTP site keeps its encryption,
+  explicit, implicit or none; one where FileZilla uses TLS "if available" comes with explicit TLS,
+  never in clear without a word: a server that has none says so when connecting, and what to
+  change (9.21). Its line reads as in the book, "ftps://u123@ftp.mysite.com · password asked when
+  you connect", "anonymous" in place of the password for a site without an account, with "not
+  encrypted" last for plain FTP. A site of another kind, S3 or WebDAV, is "Not
+  imported", "This protocol is not supported: Ramure opens SSH, SFTP and FTP.". A key file
   of PuTTY (`.ppk`) without a passphrase is converted into `~/.ssh` as its host is added, as
   "Import key…" does (Keys, below), its line saying so, "key id_prod.ppk, converted to
   ~/.ssh/id_prod", and a line under the list counting those of the rows checked, "2 keys are
