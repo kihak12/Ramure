@@ -1,14 +1,18 @@
 //! Core of Ramure: everything that touches the disk and the network goes through here.
 //! The interface only calls the commands declared in `invoke_handler`.
 
+#[path = "secondary/system/app_icon.rs"]
 mod appicon;
 mod compose;
 #[cfg(test)]
 mod frozen;
+#[path = "secondary/system/ides.rs"]
 mod ide;
 mod primary;
 mod secondary;
+#[path = "secondary/system/programs.rs"]
 mod system;
+#[path = "secondary/updater.rs"]
 mod update;
 
 use std::path::PathBuf;
