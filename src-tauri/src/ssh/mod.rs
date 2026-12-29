@@ -6,10 +6,12 @@
 
 pub mod config;
 pub mod export;
+#[path = "../domain/hosts/model/filezilla.rs"]
 pub mod filezilla;
 pub mod hostfile;
 pub mod keyfiles;
 pub mod known_hosts;
+#[path = "../domain/hosts/model/putty.rs"]
 pub mod putty;
 pub mod secrets;
 pub mod socks;
