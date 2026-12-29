@@ -1,5 +1,4 @@
-//! References and history: branches, tags, stashes, merge, rebase, cherry-pick, reset,
-//! operations stopped by a conflict, and interactive rebase.
+//! Rewriting the history: interactive rebase, and rewording a commit.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,271 +7,28 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use super::{
-    BranchRef, CommandLog, ENGLISH, Opts, Reply, Status, apart, blocking, check_name, check_sha, default_remote, exists, git_dir, operation,
-    remotes, report, run, split_remote, status, step, step_with, text,
-};
+use ramure_domain::git::model::operations::{Outcome, backup_name};
 
-/// The remote that a push names.
-pub fn push_remote(journal: &mut Vec<CommandLog>, repo: &Path) -> Result<String, String> {
-    let remotes = remotes(journal, repo)?;
-    default_remote(&remotes).map(str::to_string).ok_or_else(|| "This repository has no remote. Add one with git remote add.".to_string())
-}
-
-// --- Branches, tags and stashes -----------------------------------------------------------
-
-#[derive(Deserialize)]
-#[cfg_attr(test, derive(serde::Serialize))]
-#[serde(tag = "op", rename_all = "kebab-case", rename_all_fields = "camelCase")]
-pub enum RefOp {
-    Switch { name: String },
-    /// Switches to the local branch that tracks `name` (`origin/x`), creating it if needed.
-    SwitchRemote { name: String },
-    Detach { sha: String },
-    BranchCreate { name: String, start: String, switch: bool },
-    BranchRename { name: String, new_name: String },
-    BranchDelete { name: String, force: bool },
-    RemoteBranchDelete { name: String },
-    TagCreate { name: String, sha: String, message: String },
-    TagDelete { name: String },
-    TagPush { name: String },
-    TagDeleteRemote { name: String },
-    StashPush { message: String },
-    StashPop { index: u32 },
-    StashApply { index: u32 },
-    StashDrop { index: u32 },
-}
-
-pub fn ref_op(journal: &mut Vec<CommandLog>, repo: &Path, op: &RefOp) -> Result<String, String> {
-    let git = |journal: &mut Vec<CommandLog>, args: &[&str]| -> Result<String, String> {
-        step_with(journal, repo, args, Opts::default()).map(|out| report(&out))
-    };
-    match op {
-        RefOp::Switch { name } => {
-            check_name(name)?;
-            git(journal, &["switch", name])
-        }
-        RefOp::SwitchRemote { name } => {
-            check_name(name)?;
-            let (_, local) = split_remote(name)?;
-            let here = BranchRef::Local(local.into());
-            if !exists(repo, &here) {
-                return git(journal, &["switch", "--track", name]);
-            }
-            let switched = git(journal, &["switch", local])?;
-            // The local branch is behind the remote branch, with no commit of its own: move it
-            // forward. If it has diverged, leave it alone: that is for the user to decide.
-            let there = BranchRef::Remote(name.clone());
-            let (ahead, behind) = apart(journal, repo, &here, &there)?;
-            if ahead == 0 && behind > 0 {
-                return git(journal, &["merge", "--ff-only", &there.full()]);
-            }
-            Ok(switched)
-        }
-        RefOp::Detach { sha } => {
-            check_sha(sha)?;
-            git(journal, &["switch", "--detach", sha])
-        }
-        RefOp::BranchCreate { name, start, switch } => {
-            check_name(name)?;
-            check_name(start)?;
-            step(journal, repo, &["check-ref-format", "--branch", name])
-                .map_err(|_| format!("“{name}” is not a valid branch name."))?;
-            if *switch {
-                git(journal, &["switch", "-c", name, start])
-            } else {
-                git(journal, &["branch", name, start])
-            }
-        }
-        RefOp::BranchRename { name, new_name } => {
-            check_name(name)?;
-            check_name(new_name)?;
-            git(journal, &["branch", "-m", name, new_name])
-        }
-        RefOp::BranchDelete { name, force } => {
-            check_name(name)?;
-            git(journal, &["branch", if *force { "-D" } else { "-d" }, name])
-        }
-        RefOp::RemoteBranchDelete { name } => {
-            check_name(name)?;
-            let (remote, branch) = split_remote(name)?;
-            git(journal, &["push", remote, "--delete", branch])
-        }
-        RefOp::TagCreate { name, sha, message } => {
-            check_name(name)?;
-            check_sha(sha)?;
-            step(journal, repo, &["check-ref-format", &format!("refs/tags/{name}")])
-                .map_err(|_| format!("“{name}” is not a valid tag name."))?;
-            let message = message.trim();
-            if message.is_empty() {
-                git(journal, &["tag", name, sha])
-            } else {
-                // Annotated tag: the message goes through the standard input.
-                let opts = Opts { input: Some(message.as_bytes()), ..Opts::default() };
-                step_with(journal, repo, &["tag", "-a", name, sha, "-F", "-"], opts).map(|out| report(&out))
-            }
-        }
-        RefOp::TagDelete { name } => {
-            check_name(name)?;
-            git(journal, &["tag", "-d", name])
-        }
-        RefOp::TagPush { name } => {
-            check_name(name)?;
-            let remote = push_remote(journal, repo)?;
-            git(journal, &["push", &remote, &format!("refs/tags/{name}")])
-        }
-        RefOp::TagDeleteRemote { name } => {
-            check_name(name)?;
-            let remote = push_remote(journal, repo)?;
-            git(journal, &["push", &remote, "--delete", &format!("refs/tags/{name}")])
-        }
-        RefOp::StashPush { message } => {
-            let message = message.trim();
-            if message.is_empty() {
-                git(journal, &["stash", "push", "-u"])
-            } else {
-                git(journal, &["stash", "push", "-u", "-m", message])
-            }
-        }
-        RefOp::StashPop { index } => git(journal, &["stash", "pop", &format!("stash@{{{index}}}")]),
-        RefOp::StashApply { index } => git(journal, &["stash", "apply", &format!("stash@{{{index}}}")]),
-        RefOp::StashDrop { index } => git(journal, &["stash", "drop", &format!("stash@{{{index}}}")]),
-    }
-}
-
-// --- History operations -------------------------------------------------------------------
-
-/// Result of an operation that can stop on a conflict.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Outcome {
-    /// What git wrote.
-    pub output: String,
-    /// Operation left stopped (`merge`, `rebase`, `cherry-pick`, `revert`): the conflicts must
-    /// be resolved, then it continues, or it is aborted.
-    pub stopped: Option<&'static str>,
-}
+use super::undo::current_branch;
+use super::{CommandLog, Opts, Reply, backup_ref, blocking, check_sha, git_dir, operation, report, step, step_with, text};
 
 /// A failure that leaves an operation stopped is not an error: it is a conflict.
-pub fn guarded(repo: &Path, result: Result<Output, String>) -> Result<Outcome, String> {
+fn guarded(repo: &Path, result: Result<Output, String>) -> Result<Outcome, String> {
+    let stopped = operation(repo);
     match result {
-        Ok(out) => Ok(Outcome { output: report(&out), stopped: operation(repo) }),
-        Err(message) => match operation(repo) {
-            Some(op) => Ok(Outcome { output: message, stopped: Some(op) }),
-            None => Err(message),
-        },
+        Ok(out) => Ok(Outcome { output: report(&out), stopped }),
+        Err(message) if stopped.is_none() => Err(message),
+        Err(output) => Ok(Outcome { output, stopped }),
     }
 }
 
-/// `YYYYMMDD-HHMMSS` in universal time, for an instant given in Unix seconds.
-fn stamp_at(secs: i64) -> String {
-    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
-    // Days → civil date conversion (Howard Hinnant's algorithm).
-    let z = days + 719_468;
-    let (era, doe) = (z.div_euclid(146_097), z.rem_euclid(146_097));
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    format!("{year:04}{month:02}{day:02}-{:02}{:02}{:02}", rem / 3_600, rem % 3_600 / 60, rem % 60)
-}
-
-/// Before rewriting the history, keeps the position of the branch in
-/// `refs/ramure/backup/<branch>-<date>`: `git reset --hard <that reference>` goes back to it.
+/// Before rewriting the history, keeps the position of the branch among the backups of Ramure.
 fn backup(journal: &mut Vec<CommandLog>, repo: &Path) -> Result<(), String> {
-    let Ok(branch) = run(repo, &["symbolic-ref", "--short", "--quiet", "HEAD"]) else {
+    let Some(branch) = current_branch(repo) else {
         return Ok(()); // detached HEAD: no branch moves
     };
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-    let name = format!("refs/ramure/backup/{}-{}", text(&branch), stamp_at(now));
-    step(journal, repo, &["update-ref", &name, "HEAD"]).map(drop)
-}
-
-#[derive(Deserialize)]
-#[cfg_attr(test, derive(serde::Serialize))]
-#[serde(tag = "op", rename_all = "kebab-case", rename_all_fields = "camelCase")]
-pub enum HistoryOp {
-    /// Merges `target` into the current branch.
-    Merge { target: String },
-    /// Replays the current branch onto `onto`.
-    Rebase { onto: String },
-    /// `mainline`: the commit is a merge, its changes are taken relative to the first parent.
-    CherryPick { sha: String, mainline: bool },
-    Revert { sha: String, mainline: bool },
-    /// `mode`: `soft`, `mixed` or `hard`.
-    Reset { sha: String, mode: String },
-}
-
-pub fn history(journal: &mut Vec<CommandLog>, repo: &Path, op: &HistoryOp) -> Result<Outcome, String> {
-    let args: Vec<&str> = match op {
-        HistoryOp::Merge { target } => {
-            check_name(target)?;
-            vec!["merge", target]
-        }
-        HistoryOp::Rebase { onto } => {
-            check_name(onto)?;
-            backup(journal, repo)?;
-            vec!["rebase", onto]
-        }
-        HistoryOp::CherryPick { sha, mainline } => {
-            check_sha(sha)?;
-            if *mainline { vec!["cherry-pick", "-m", "1", sha] } else { vec!["cherry-pick", sha] }
-        }
-        HistoryOp::Revert { sha, mainline } => {
-            check_sha(sha)?;
-            if *mainline { vec!["revert", "--no-edit", "-m", "1", sha] } else { vec!["revert", "--no-edit", sha] }
-        }
-        HistoryOp::Reset { sha, mode } => {
-            check_sha(sha)?;
-            let flag = match mode.as_str() {
-                "soft" => "--soft",
-                "mixed" => "--mixed",
-                "hard" => "--hard",
-                other => return Err(format!("Unknown reset mode: “{other}”. Use soft, mixed or hard.")),
-            };
-            backup(journal, repo)?;
-            vec!["reset", flag, sha]
-        }
-    };
-    let result = step_with(journal, repo, &args, Opts::default());
-    guarded(repo, result)
-}
-
-/// Continues, skips or aborts the operation in progress. `action`: `continue`, `skip` or `abort`.
-pub fn operate(journal: &mut Vec<CommandLog>, repo: &Path, action: &str) -> Result<Outcome, String> {
-    let op = operation(repo).ok_or("No operation is in progress in this repository.")?;
-    let flag = match action {
-        "continue" => "--continue",
-        "skip" => "--skip",
-        "abort" => "--abort",
-        other => return Err(format!("Unknown action: “{other}”.")),
-    };
-    let args: Vec<&str> = match (op, action) {
-        // `git merge --continue` only exists since git 2.12; `git commit` does the same thing.
-        ("merge", "continue") => vec!["commit", "--no-edit"],
-        ("merge", "skip") => return Err("A merge cannot be skipped. Continue it or abort it.".into()),
-        (op, _) => vec![op, flag],
-    };
-    let result = step_with(journal, repo, &args, Opts::default());
-    guarded(repo, result)
-}
-
-/// Resolves a file in conflict by keeping a single side. `side`: `ours` or `theirs`.
-pub fn resolve(journal: &mut Vec<CommandLog>, repo: &Path, file: &str, side: &str) -> Result<(), String> {
-    let flag = match side {
-        "ours" => "--ours",
-        "theirs" => "--theirs",
-        other => return Err(format!("Unknown side: “{other}”. Use ours or theirs.")),
-    };
-    let opts = Opts { envs: &ENGLISH, ..Opts::default() };
-    match step_with(journal, repo, &["checkout", flag, "--", file], opts) {
-        Ok(_) => step(journal, repo, &["add", "--", file]).map(drop),
-        // This side deleted the file: keeping it means deleting the file.
-        Err(message) if message.contains("does not have") => step(journal, repo, &["rm", "-q", "--", file]).map(drop),
-        Err(message) => Err(message),
-    }
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+    step(journal, repo, &["update-ref", &backup_ref(&backup_name(&branch, now)), "HEAD"]).map(drop)
 }
 
 // --- Interactive rebase -------------------------------------------------------------------
@@ -440,7 +196,7 @@ pub fn reword(journal: &mut Vec<CommandLog>, repo: &Path, sha: &str, message: &s
         return Err("Write a commit message.".into());
     }
     if let Some(op) = operation(repo) {
-        return Err(format!("A {op} is in progress. Continue or abort it before rewording."));
+        return Err(format!("A {} is in progress. Continue or abort it before rewording.", op.name()));
     }
     let target = text(&step(journal, repo, &["rev-parse", "--verify", &format!("{sha}^{{commit}}")])?);
     step(journal, repo, &["merge-base", "--is-ancestor", &target, "HEAD"])
@@ -491,31 +247,6 @@ pub fn reword(journal: &mut Vec<CommandLog>, repo: &Path, sha: &str, message: &s
 // --- Commands exposed to the interface ----------------------------------------------------
 
 #[tauri::command]
-pub async fn git_ref_op(repo: String, op: RefOp) -> Reply<String> {
-    blocking(move |j| ref_op(j, Path::new(&repo), &op)).await
-}
-
-#[tauri::command]
-pub async fn git_history(repo: String, op: HistoryOp) -> Reply<Outcome> {
-    blocking(move |j| history(j, Path::new(&repo), &op)).await
-}
-
-#[tauri::command]
-pub async fn git_operate(repo: String, action: String) -> Reply<Outcome> {
-    blocking(move |j| operate(j, Path::new(&repo), &action)).await
-}
-
-#[tauri::command]
-pub async fn git_resolve(repo: String, path: String, side: String) -> Reply<Status> {
-    blocking(move |j| {
-        let repo = Path::new(&repo);
-        resolve(j, repo, &path, &side)?;
-        status(j, repo)
-    })
-    .await
-}
-
-#[tauri::command]
 pub async fn git_reword(repo: String, sha: String, message: String) -> Reply<Reworded> {
     blocking(move |j| reword(j, Path::new(&repo), &sha, &message, None)).await
 }
@@ -534,225 +265,7 @@ pub async fn git_rebase_interactive(repo: String, base: Option<String>, todo: Ve
 mod tests {
     use super::*;
     use crate::frozen;
-    use crate::secondary::git_cli::scratch::{Scratch, reading};
-    use ramure_domain::git::model::refs::Relation;
-    use ramure_domain::git::ports::primary::ReadRepository;
-    use crate::git::work::{commit, stage};
-
-    #[test]
-    fn stamps_are_utc_dates() {
-        assert_eq!(stamp_at(0), "19700101-000000");
-        assert_eq!(stamp_at(1_700_000_000), "20231114-221320");
-        assert_eq!(stamp_at(951_782_400), "20000229-000000");
-    }
-
-    /// Repository with three commits on `main`: a.txt = "1\n", then "1\n2\n", then "1\n2\n3\n".
-    fn three_commits(label: &str) -> Scratch {
-        let repo = Scratch::new(label);
-        let mut j = Vec::new();
-        for (content, message) in [("1\n", "one"), ("1\n2\n", "two"), ("1\n2\n3\n", "three")] {
-            repo.write("a.txt", content);
-            stage(&mut j, &repo.0, &["a.txt".into()]).unwrap();
-            commit(&mut j, &repo.0, message, false).unwrap();
-        }
-        repo
-    }
-
-    #[test]
-    fn local_changes_that_block_a_switch_are_listed() {
-        let repo = three_commits("blockers");
-        let dir = repo.0.as_path();
-        let mut j = Vec::new();
-        repo.git(&["branch", "before", "HEAD~1"]);
-        repo.git(&["branch", "here"]);
-        repo.write("b.txt", "other\n");
-        stage(&mut j, dir, &["b.txt".into()]).unwrap();
-        commit(&mut j, dir, "four", false).unwrap();
-
-        let blockers = |name: &str| reading().switch_blockers(&repo.at(), name, false).unwrap().data;
-        // Nothing changed: nothing prevents a switch.
-        assert!(blockers("before").is_empty());
-
-        // “b.txt” is changed, and it differs between HEAD and both branches: it blocks.
-        repo.write("b.txt", "in progress\n");
-        assert_eq!(blockers("here"), vec!["b.txt".to_string()]);
-        assert!(ref_op(&mut j, dir, &RefOp::Switch { name: "here".into() }).is_err());
-
-        // “a.txt” is changed, but the same between HEAD and “here”: git carries it along.
-        repo.git(&["checkout", "--", "b.txt"]);
-        repo.write("a.txt", "1\n2\n3\nin progress\n");
-        assert!(blockers("here").is_empty());
-        assert_eq!(blockers("before"), vec!["a.txt".to_string()]);
-        assert!(ref_op(&mut j, dir, &RefOp::Switch { name: "here".into() }).is_ok());
-    }
-
-    #[test]
-    fn switching_to_a_remote_branch_updates_the_local_one() {
-        let repo = three_commits("tracking");
-        let dir = repo.0.as_path();
-        let mut j = Vec::new();
-        let third = repo.git(&["rev-parse", "HEAD"]);
-        let second = repo.git(&["rev-parse", "HEAD~1"]);
-        let origin = |sha: &str| repo.git(&["update-ref", "refs/remotes/origin/main", sha]);
-        let switch = RefOp::SwitchRemote { name: "origin/main".into() };
-        let relation = |remote: &str| reading().relation(&repo.at(), remote).unwrap().data;
-
-        // No local branch of that name: nothing to compare.
-        repo.git(&["update-ref", "refs/remotes/origin/other", &third]);
-        assert_eq!(relation("origin/other"), Relation { local: None, ahead: 0, behind: 0 });
-
-        // Local branch one commit behind: the switch moves it forward to the remote branch.
-        origin(&third);
-        repo.git(&["reset", "-q", "--hard", &second]);
-        repo.git(&["switch", "-q", "-c", "elsewhere"]);
-        let late = Relation { local: Some("main".into()), ahead: 0, behind: 1 };
-        assert_eq!(relation("origin/main"), late);
-        ref_op(&mut j, dir, &switch).unwrap();
-        assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "main");
-        assert_eq!(repo.git(&["rev-parse", "HEAD"]), third);
-
-        // Local branch ahead: the switch leaves it alone.
-        origin(&second);
-        assert_eq!(relation("origin/main"), Relation { local: Some("main".into()), ahead: 1, behind: 0 });
-        ref_op(&mut j, dir, &switch).unwrap();
-        assert_eq!(repo.git(&["rev-parse", "HEAD"]), third);
-
-        // Diverged branches: the switch happens, but the user chooses how to bring them together.
-        repo.git(&["switch", "-q", "--detach", &second]);
-        repo.write("b.txt", "remote\n");
-        stage(&mut j, dir, &["b.txt".into()]).unwrap();
-        commit(&mut j, dir, "remote", false).unwrap();
-        origin(&repo.git(&["rev-parse", "HEAD"]));
-        assert_eq!(relation("origin/main"), Relation { local: Some("main".into()), ahead: 1, behind: 1 });
-        ref_op(&mut j, dir, &switch).unwrap();
-        assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "main");
-        assert_eq!(repo.git(&["rev-parse", "HEAD"]), third);
-    }
-
-    #[test]
-    fn branches_tags_and_stashes() {
-        let repo = three_commits("refs");
-        let dir = repo.0.as_path();
-        let mut j = Vec::new();
-        let head = repo.git(&["rev-parse", "HEAD"]);
-        let git = reading();
-
-        let create = RefOp::BranchCreate { name: "topic".into(), start: head.clone(), switch: true };
-        ref_op(&mut j, dir, &create).unwrap();
-        ref_op(&mut j, dir, &RefOp::BranchRename { name: "topic".into(), new_name: "topic/2".into() }).unwrap();
-        let bad = RefOp::BranchCreate { name: "a..b".into(), start: head.clone(), switch: false };
-        assert!(ref_op(&mut j, dir, &bad).is_err());
-        assert!(ref_op(&mut j, dir, &RefOp::Switch { name: "--orphan".into() }).is_err());
-
-        ref_op(&mut j, dir, &RefOp::TagCreate { name: "v1".into(), sha: head.clone(), message: String::new() }).unwrap();
-        let annotated = RefOp::TagCreate { name: "v2".into(), sha: head.clone(), message: "version 2".into() };
-        ref_op(&mut j, dir, &annotated).unwrap();
-
-        repo.write("a.txt", "changed\n");
-        repo.write("new.txt", "x\n");
-        ref_op(&mut j, dir, &RefOp::StashPush { message: "in progress".into() }).unwrap();
-        assert!(status(&mut j, dir).unwrap().unstaged.is_empty());
-
-        let all = git.refs(&repo.at()).unwrap().data;
-        let names: Vec<_> = all.branches.iter().map(|b| (b.name.as_str(), b.current)).collect();
-        assert_eq!(names, vec![("main", false), ("topic/2", true)]);
-        assert_eq!(all.tags.len(), 2);
-        assert!(all.tags.iter().all(|t| t.sha == head));
-        assert_eq!(all.stashes.len(), 1);
-        assert!(all.stashes[0].message.ends_with("in progress"));
-        assert!(git.stash_diff(&repo.at(), 0).unwrap().data.text.contains("+changed"));
-
-        ref_op(&mut j, dir, &RefOp::StashPop { index: 0 }).unwrap();
-        assert_eq!(status(&mut j, dir).unwrap().unstaged.len(), 2);
-        ref_op(&mut j, dir, &RefOp::StashPush { message: String::new() }).unwrap();
-        ref_op(&mut j, dir, &RefOp::StashDrop { index: 0 }).unwrap();
-
-        ref_op(&mut j, dir, &RefOp::Switch { name: "main".into() }).unwrap();
-        ref_op(&mut j, dir, &RefOp::BranchDelete { name: "topic/2".into(), force: false }).unwrap();
-        ref_op(&mut j, dir, &RefOp::TagDelete { name: "v1".into() }).unwrap();
-        let all = git.refs(&repo.at()).unwrap().data;
-        assert_eq!(all.branches.len(), 1);
-        assert_eq!(all.tags.len(), 1);
-        assert!(all.stashes.is_empty());
-    }
-
-    #[test]
-    fn conflicting_merge_is_resolved_or_aborted() {
-        let repo = three_commits("merge");
-        let dir = repo.0.as_path();
-        let mut j = Vec::new();
-        let base = repo.git(&["rev-parse", "HEAD~1"]);
-
-        // `topic` starts from “two” and changes the same line as “three”.
-        ref_op(&mut j, dir, &RefOp::BranchCreate { name: "topic".into(), start: base, switch: true }).unwrap();
-        repo.write("a.txt", "1\n2\nTHREE\n");
-        stage(&mut j, dir, &["a.txt".into()]).unwrap();
-        commit(&mut j, dir, "three, differently", false).unwrap();
-        ref_op(&mut j, dir, &RefOp::Switch { name: "main".into() }).unwrap();
-
-        let merge = HistoryOp::Merge { target: "topic".into() };
-        let outcome = history(&mut j, dir, &merge).unwrap();
-        assert_eq!(outcome.stopped, Some("merge"));
-        let s = status(&mut j, dir).unwrap();
-        assert_eq!(s.operation, Some("merge"));
-        assert_eq!(s.unstaged[0].kind, "conflict");
-
-        // Continuing without resolving: git refuses, the operation stays stopped.
-        assert_eq!(operate(&mut j, dir, "continue").unwrap().stopped, Some("merge"));
-        assert!(operate(&mut j, dir, "skip").is_err());
-        assert_eq!(operate(&mut j, dir, "abort").unwrap().stopped, None);
-        assert_eq!(status(&mut j, dir).unwrap().operation, None);
-
-        // Second try: keep the version of `topic`, then finish.
-        history(&mut j, dir, &merge).unwrap();
-        resolve(&mut j, dir, "a.txt", "theirs").unwrap();
-        assert_eq!(operate(&mut j, dir, "continue").unwrap().stopped, None);
-        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "1\n2\nTHREE\n");
-        assert_eq!(repo.git(&["rev-list", "--parents", "-n", "1", "HEAD"]).split(' ').count(), 3);
-        assert!(operate(&mut j, dir, "continue").is_err());
-    }
-
-    #[test]
-    fn rebase_cherry_pick_revert_and_reset() {
-        let repo = three_commits("history");
-        let dir = repo.0.as_path();
-        let mut j = Vec::new();
-        let first = repo.git(&["rev-parse", "HEAD~2"]);
-        let third = repo.git(&["rev-parse", "HEAD"]);
-
-        // Branch started from the first commit, with a file of its own.
-        ref_op(&mut j, dir, &RefOp::BranchCreate { name: "topic".into(), start: first.clone(), switch: true }).unwrap();
-        repo.write("b.txt", "b\n");
-        stage(&mut j, dir, &["b.txt".into()]).unwrap();
-        commit(&mut j, dir, "add b", false).unwrap();
-        let on_topic = repo.git(&["rev-parse", "HEAD"]);
-
-        // Rebase without conflict: the branch starts again from `main`, and a backup exists.
-        assert_eq!(history(&mut j, dir, &HistoryOp::Rebase { onto: "main".into() }).unwrap().stopped, None);
-        assert_eq!(repo.git(&["rev-parse", "HEAD~1"]), third);
-        let backups = repo.git(&["for-each-ref", "--format=%(refname) %(objectname)", "refs/ramure/backup"]);
-        assert!(backups.starts_with("refs/ramure/backup/topic-") && backups.ends_with(&on_topic));
-
-        // Cherry-pick onto main, then revert.
-        ref_op(&mut j, dir, &RefOp::Switch { name: "main".into() }).unwrap();
-        let pick = HistoryOp::CherryPick { sha: on_topic.clone(), mainline: false };
-        assert_eq!(history(&mut j, dir, &pick).unwrap().stopped, None);
-        assert!(dir.join("b.txt").exists());
-        let picked = repo.git(&["rev-parse", "HEAD"]);
-        assert_eq!(history(&mut j, dir, &HistoryOp::Revert { sha: picked, mainline: false }).unwrap().stopped, None);
-        assert!(!dir.join("b.txt").exists());
-
-        // Reset: soft keeps the changes staged, hard throws them away.
-        history(&mut j, dir, &HistoryOp::Reset { sha: third.clone(), mode: "soft".into() }).unwrap();
-        assert_eq!(repo.git(&["rev-parse", "HEAD"]), third);
-        history(&mut j, dir, &HistoryOp::Reset { sha: first.clone(), mode: "hard".into() }).unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "1\n");
-        assert!(history(&mut j, dir, &HistoryOp::Reset { sha: first, mode: "harder".into() }).is_err());
-
-        // The backups must not clutter the graph.
-        let log = reading().history(&repo.at(), None).unwrap();
-        assert!(log.commits.iter().all(|c| c.subject != "revert" && !c.refs.iter().any(|r| r.name.contains("ramure"))));
-    }
+    use crate::secondary::git_cli::scratch::three_commits;
 
     #[test]
     fn rewording_head_leaves_the_staged_changes_staged() {
@@ -761,7 +274,7 @@ mod tests {
         let mut j = Vec::new();
         let tree = repo.git(&["rev-parse", "HEAD^{tree}"]);
         repo.write("b.txt", "staged\n");
-        stage(&mut j, dir, &["b.txt".into()]).unwrap();
+        repo.git(&["add", "b.txt"]);
         let done = reword(&mut j, dir, &repo.git(&["rev-parse", "HEAD"]), "Three, said better\n\n# kept, not a comment", None).unwrap();
         assert_eq!((done.replayed, done.pushed), (0, false));
         assert_eq!(done.sha, repo.git(&["rev-parse", "HEAD"]));
@@ -808,9 +321,7 @@ mod tests {
 
         // A commit of another branch.
         repo.git(&["switch", "-q", "-c", "side", "HEAD~2"]);
-        repo.write("s.txt", "s\n");
-        stage(&mut j, dir, &["s.txt".into()]).unwrap();
-        commit(&mut j, dir, "side", false).unwrap();
+        repo.commit("s.txt", "s\n", "side");
         let side = repo.git(&["rev-parse", "HEAD"]);
         repo.git(&["switch", "-q", "-"]);
         let err = reword(&mut j, dir, &side, "SIDE", Some("cp")).unwrap_err();
@@ -830,9 +341,7 @@ mod tests {
         let repo = three_commits("interactive");
         let dir = repo.0.as_path();
         let mut j = Vec::new();
-        repo.write("c.txt", "c\n");
-        stage(&mut j, dir, &["c.txt".into()]).unwrap();
-        commit(&mut j, dir, "four", false).unwrap();
+        repo.commit("c.txt", "c\n", "four");
 
         let second = repo.git(&["rev-parse", "HEAD~2"]);
         let plan = rebase_plan(&mut j, dir, &second).unwrap();
@@ -864,7 +373,6 @@ mod tests {
     #[test]
     fn the_json_of_what_is_answered_is_frozen() {
         let some = |text: &str| Some(text.to_string());
-        frozen::sent("git", "Outcome", &[Outcome { output: "CONFLICT".into(), stopped: Some("merge") }, Outcome { output: "Already up to date.".into(), stopped: None }]);
         let planned = || PlanCommit { sha: "1de100d".into(), subject: "Add a page".into(), message: "Add a page\n\nWith its style.".into() };
         frozen::sent("git", "PlanCommit", &[planned()]);
         frozen::sent("git", "RebasePlan", &[
@@ -876,34 +384,9 @@ mod tests {
 
     #[test]
     fn the_json_of_what_is_asked_is_frozen() {
-        let (name, sha) = (|| "topic".to_string(), || "1de100d".to_string());
-        frozen::received("git", "RefOp", &[
-            RefOp::Switch { name: name() },
-            RefOp::SwitchRemote { name: "origin/topic".into() },
-            RefOp::Detach { sha: sha() },
-            RefOp::BranchCreate { name: name(), start: "main".into(), switch: true },
-            RefOp::BranchRename { name: name(), new_name: "feature".into() },
-            RefOp::BranchDelete { name: name(), force: true },
-            RefOp::RemoteBranchDelete { name: "origin/topic".into() },
-            RefOp::TagCreate { name: "v1".into(), sha: sha(), message: "First".into() },
-            RefOp::TagDelete { name: "v1".into() },
-            RefOp::TagPush { name: "v1".into() },
-            RefOp::TagDeleteRemote { name: "v1".into() },
-            RefOp::StashPush { message: "wip".into() },
-            RefOp::StashPop { index: 0 },
-            RefOp::StashApply { index: 1 },
-            RefOp::StashDrop { index: 2 },
-        ]);
-        frozen::received("git", "HistoryOp", &[
-            HistoryOp::Merge { target: name() },
-            HistoryOp::Rebase { onto: "main".into() },
-            HistoryOp::CherryPick { sha: sha(), mainline: true },
-            HistoryOp::Revert { sha: sha(), mainline: false },
-            HistoryOp::Reset { sha: sha(), mode: "soft".into() },
-        ]);
         frozen::received("git", "TodoItem", &[
-            TodoItem { action: "reword".into(), sha: sha(), message: Some("Add a page".into()) },
-            TodoItem { action: "pick".into(), sha: sha(), message: None },
+            TodoItem { action: "reword".into(), sha: "1de100d".into(), message: Some("Add a page".into()) },
+            TodoItem { action: "pick".into(), sha: "1de100d".into(), message: None },
         ]);
     }
 }

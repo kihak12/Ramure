@@ -4,15 +4,32 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ramure_domain::git::use_cases::change_repository::Changing;
+use ramure_domain::git::use_cases::clone_repository::Creating;
 use ramure_domain::git::use_cases::read_repository::Reading;
 
 use super::GitCli;
+use super::cloning::Clones;
 use super::run::{run, text};
 use crate::secondary::system::System;
 
 /// Reading a repository, with the git of this machine.
 pub fn reading() -> Reading {
     Reading { git: Arc::new(GitCli), clock: Arc::new(System) }
+}
+
+/// Changing a repository, with the git of this machine.
+pub fn changing() -> Changing {
+    Changing { git: Arc::new(GitCli), clock: Arc::new(System) }
+}
+
+/// Making a repository, with the git of this machine.
+pub fn creating() -> Creating {
+    Creating { cloning: Arc::new(Clones::default()), git: Arc::new(GitCli), clock: Arc::new(System) }
+}
+
+pub fn strings(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| name.to_string()).collect()
 }
 
 /// Throwaway repository in the temporary folder, deleted at the end of the test.
@@ -42,10 +59,26 @@ impl Scratch {
     pub fn write(&self, name: &str, content: &str) {
         fs::write(self.0.join(name), content).unwrap();
     }
+    /// Writes a file and commits it. Returns the commit.
+    pub fn commit(&self, name: &str, content: &str, message: &str) -> String {
+        self.write(name, content);
+        self.git(&["add", "-A"]);
+        self.git(&["commit", "-q", "-m", message]);
+        self.git(&["rev-parse", "HEAD"])
+    }
 }
 
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+/// Repository with three commits on `main`: a.txt = "1\n", then "1\n2\n", then "1\n2\n3\n".
+pub fn three_commits(label: &str) -> Scratch {
+    let repo = Scratch::new(label);
+    for (content, message) in [("1\n", "one"), ("1\n2\n", "two"), ("1\n2\n3\n", "three")] {
+        repo.commit("a.txt", content, message);
+    }
+    repo
 }

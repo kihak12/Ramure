@@ -105,6 +105,9 @@ What was settled there holds for the next contexts:
   `Repository`; the use case asks it questions about Git (`merged_into(main)`), never a command line,
   and takes the command log from it at the end. What is read side by side opens the repository again,
   once per thread, and joins the logs in order.
+- **A value the interface sends is read by the use case.** `"ff-only"` or `"hard"` arrive as
+  text, since the contract with the interface is that text. The use case makes a `PullMode` or a
+  `ResetMode` of it, or refuses it with a sentence: an adapter only receives what exists.
 
 **The tests.** A use case is tested on the ports in memory of `secondary/memory/`, without a
 database, a keyring, a disk or a server: `MemoryFs` even cuts its connection in the middle of a

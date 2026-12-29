@@ -2,15 +2,13 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::path::Path;
 use std::time::UNIX_EPOCH;
 
 use ramure_domain::git::model::changes::Diff;
-use ramure_domain::git::model::command_log::CommandLog;
 use ramure_domain::git::model::refs::{Branch, BranchRef, LastFetch, NamedRef, Refs, Stash};
 use ramure_domain::git::ports::secondary::{References, Tip, Worktrees};
 
-use super::run::{ENGLISH, Opts, quiet, run, step, text};
+use super::run::{ENGLISH, Opts, quiet, run, text};
 use super::{Repo, git_dir};
 
 /// `[ahead 2, behind 1]`, `[ahead 2]`, `[gone]` or empty → (ahead, behind, gone).
@@ -109,14 +107,6 @@ fn parse_worktrees(raw: &str) -> Vec<(String, String)> {
     found
 }
 
-pub fn exists(repo: &Path, branch: &BranchRef) -> bool {
-    run(repo, &["show-ref", "--verify", "--quiet", &branch.full()]).is_ok()
-}
-
-pub fn remotes(journal: &mut Vec<CommandLog>, repo: &Path) -> Result<Vec<String>, String> {
-    Ok(text(&step(journal, repo, &["remote"])?).lines().map(str::to_string).collect())
-}
-
 impl References for Repo {
     fn refs(&self) -> Result<Refs, String> {
         let mut refs = Refs::default();
@@ -131,6 +121,10 @@ impl References for Repo {
         Ok(refs)
     }
 
+    fn current_branch(&self) -> Option<String> {
+        quiet(&self.dir, &["symbolic-ref", "--short", "--quiet", "HEAD"])
+    }
+
     fn branches(&self) -> Result<(Vec<Branch>, HashSet<String>), String> {
         let format = "--format=%(refname)%1f%(objectname)%1f%(upstream:short)%1f%(upstream:track)%1f%(HEAD)";
         // git translates `upstream:track`: English is forced to read it.
@@ -140,7 +134,7 @@ impl References for Repo {
     }
 
     fn remotes(&self) -> Result<Vec<String>, String> {
-        remotes(&mut self.log.borrow_mut(), &self.dir)
+        Ok(text(&self.step(&["remote"])?).lines().map(str::to_string).collect())
     }
 
     /// It is what `origin/HEAD` points to.
@@ -150,7 +144,7 @@ impl References for Repo {
     }
 
     fn exists(&self, branch: &BranchRef) -> bool {
-        exists(&self.dir, branch)
+        run(&self.dir, &["show-ref", "--verify", "--quiet", &branch.full()]).is_ok()
     }
 
     fn tip(&self, branch: &BranchRef) -> Option<Tip> {

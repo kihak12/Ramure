@@ -1,13 +1,10 @@
 //! The working tree and the index: their status, and the diffs of their files.
 
-use std::path::Path;
-
 use ramure_domain::git::model::changes::{Diff, FileChange, Status};
-use ramure_domain::git::model::command_log::CommandLog;
 use ramure_domain::git::model::refs::BranchRef;
 use ramure_domain::git::ports::secondary::WorkingTree;
 
-use super::run::{Opts, step, utf8};
+use super::run::{Opts, utf8};
 use super::{Repo, operation};
 
 pub fn kind_of(code: u8) -> &'static str {
@@ -121,16 +118,12 @@ fn parse_paths(raw: &[u8]) -> Vec<String> {
     raw.split(|b| *b == 0).filter(|path| !path.is_empty()).map(utf8).collect()
 }
 
-pub fn status(journal: &mut Vec<CommandLog>, repo: &Path) -> Result<Status, String> {
-    let raw = step(journal, repo, &["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"])?;
-    let mut status = parse_status(&raw);
-    status.operation = operation(repo);
-    Ok(status)
-}
-
 impl WorkingTree for Repo {
     fn status(&self) -> Result<Status, String> {
-        status(&mut self.log.borrow_mut(), &self.dir)
+        let raw = self.step(&["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"])?;
+        let mut status = parse_status(&raw);
+        status.operation = operation(&self.dir);
+        Ok(status)
     }
 
     fn count_changes(&self) -> Result<usize, String> {

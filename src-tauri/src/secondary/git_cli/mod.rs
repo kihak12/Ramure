@@ -1,13 +1,19 @@
 //! Git, as the program installed on the machine: its arguments, its output and its messages. What is
 //! read of a repository, and what it means, is in the domain.
 
-pub mod history;
-pub mod refs;
+mod branching;
+pub mod cloning;
+mod conflicts;
+mod history;
+mod operations;
+mod refs;
+mod remotes;
 pub mod run;
 #[cfg(test)]
 pub mod scratch;
 pub mod shell;
-pub mod working_tree;
+mod staging;
+mod working_tree;
 
 use std::cell::{OnceCell, RefCell};
 use std::path::{Path, PathBuf};
@@ -15,9 +21,11 @@ use std::process::Output;
 
 use ramure_domain::git::model::changes::Diff;
 use ramure_domain::git::model::command_log::CommandLog;
+use ramure_domain::git::model::operations::Operation;
 use ramure_domain::git::ports::secondary::{Git, Repository};
 
-use run::{Opts, quiet, run as unlogged, step, step_capped, step_with, text, utf8};
+pub use operations::backup_ref;
+use run::{Opts, quiet, report, run as unlogged, step, step_capped, step_with, text, utf8};
 
 /// Beyond this, the diff is cut: the interface would not show more anyway.
 const MAX_DIFF_BYTES: usize = 1_000_000;
@@ -42,6 +50,10 @@ impl Repository for Repo {
     fn commands(&self) -> Vec<CommandLog> {
         self.log.borrow().clone()
     }
+
+    fn init(&self) -> Result<(), String> {
+        self.step(&["init"]).map(drop)
+    }
 }
 
 impl Repo {
@@ -51,6 +63,16 @@ impl Repo {
 
     fn step_with(&self, args: &[&str], opts: Opts) -> Result<Output, String> {
         step_with(&mut self.log.borrow_mut(), &self.dir, args, opts)
+    }
+
+    /// Runs a git command, and returns what it wrote.
+    fn say(&self, args: &[&str]) -> Result<String, String> {
+        self.step_with(args, Opts::default()).map(|out| report(&out))
+    }
+
+    /// Runs a git command that reads `input`, a message or a patch: no length limit, no escaping.
+    fn feed(&self, args: &[&str], input: &str) -> Result<String, String> {
+        self.step_with(args, Opts { input: Some(input.as_bytes()), ..Opts::default() }).map(|out| report(&out))
     }
 
     /// Runs a git command that writes a diff, and reads it up to `MAX_DIFF_BYTES`: git is stopped
@@ -70,17 +92,17 @@ pub fn git_dir(repo: &Path) -> Option<PathBuf> {
 }
 
 /// Operation in progress in the repository, from the files that git leaves in `.git`.
-pub fn operation(repo: &Path) -> Option<&'static str> {
+pub fn operation(repo: &Path) -> Option<Operation> {
     let dir = git_dir(repo)?;
     // A rebase stopped on a commit also leaves CHERRY_PICK_HEAD: it is tested first.
     if dir.join("rebase-merge").is_dir() || dir.join("rebase-apply").is_dir() {
-        Some("rebase")
+        Some(Operation::Rebase)
     } else if dir.join("CHERRY_PICK_HEAD").exists() {
-        Some("cherry-pick")
+        Some(Operation::CherryPick)
     } else if dir.join("REVERT_HEAD").exists() {
-        Some("revert")
+        Some(Operation::Revert)
     } else if dir.join("MERGE_HEAD").exists() {
-        Some("merge")
+        Some(Operation::Merge)
     } else {
         None
     }

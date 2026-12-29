@@ -1,4 +1,4 @@
-// Mirror of the structures returned by the `git_log` command (src-tauri/src/git/log.rs).
+// Mirror of the structures returned by the `git_log` command (src-tauri/src/domain/git/model/history.rs).
 
 export type RefKind = 'head' | 'local' | 'remote' | 'tag' | 'detached';
 
@@ -47,7 +47,7 @@ export interface LogResult {
   commands: CommandLog[];
 }
 
-// --- Working directory and index (src-tauri/src/git/work.rs) -----------------------------
+// --- Working directory and index (src-tauri/src/domain/git/model/changes.rs) -------------
 
 export type ChangeKind =
   | 'added'
@@ -244,7 +244,7 @@ export interface TodoItem {
   message?: string;
 }
 
-/** Versions of a conflicted file (src-tauri/src/git/conflict.rs). */
+/** Versions of a conflicted file (src-tauri/src/domain/git/model/conflict.rs). */
 export interface ConflictFile {
   base: string | null;
   ours: string | null;
