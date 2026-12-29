@@ -1,23 +1,20 @@
 <script lang="ts">
-  import { invoke } from '@tauri-apps/api/core';
+  import { ports } from '../app/ports';
   import { tick } from 'svelte';
   import Icon from '../ui/Icon.svelte';
   import { closeDialog, focusWithRing } from '../ui/focus';
   import { veil } from '../ui/veil';
   import { toasts } from '../ui/toasts.svelte';
   import { ssh } from '../sessions/ssh.svelte';
+  import type { ExportRow, Exported } from '../../domain/hosts/model/types';
 
   // Writing hosts of the book into ~/.ssh/config, after showing what changes (guidelines, 9.15,
   // "Exporting to ~/.ssh/config").
 
-  type Status = 'added' | 'modified' | 'current' | 'blocked';
-  type Row = { id: string; alias: string; status: Status; detail: string };
-  type Exported = { count: number; backup: string | null; written: string };
-
-  const STATE: Record<Status, string> = { added: 'Added', modified: 'Changed', current: 'Up to date', blocked: 'Not exported' };
+  const STATE: Record<ExportRow['status'], string> = { added: 'Added', modified: 'Changed', current: 'Up to date', blocked: 'Not exported' };
 
   let element = $state<HTMLDialogElement>();
-  let rows = $state<Row[]>([]);
+  let rows = $state<ExportRow[]>([]);
   let checked = $state<Record<string, boolean>>({});
   let loaded = $state(false);
   let busy = $state(false);
@@ -49,14 +46,16 @@
   });
 
   async function load() {
+    const asked = ssh.exporting;
+    if (asked === null) return;
     rows = [];
     checked = {};
     loaded = false;
     failure = '';
     tried = false;
-    const ids = ssh.exporting === 'all' ? null : [ssh.exporting];
+    const ids = asked === 'all' ? null : [asked];
     try {
-      rows = await invoke<Row[]>('ssh_config_preview', { ids });
+      rows = await ports.hosts.previewExport(ids);
       // The hosts to add are checked; a host to change only when that very host was asked for.
       checked = Object.fromEntries(rows.map((row) => [row.id, row.status === 'added' || (single && row.status === 'modified')]));
     } catch (e) {
@@ -100,7 +99,7 @@
     const keyboard = byKeyboard;
     byKeyboard = false;
     try {
-      const done = await invoke<Exported>('ssh_config_export', { ids });
+      const done = await ports.hosts.exportConfig(ids);
       close();
       // The dialog is closed: the notification is no longer under its veil, and offers to undo.
       toasts.ok(
@@ -117,7 +116,7 @@
 
   async function undo(done: Exported) {
     try {
-      await invoke('ssh_config_undo', { written: done.written, hadBackup: done.backup !== null });
+      await ports.hosts.undoExport(done);
       toasts.ok(done.backup ? '~/.ssh/config is back as it was before the export' : '~/.ssh/config was removed');
     } catch (err) {
       toasts.err('The export could not be undone', typeof err === 'string' ? err : String(err));

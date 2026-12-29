@@ -1,10 +1,8 @@
 // State of the Files module: the panes, their connections, and the transfers between them
 // (guidelines, 9.24).
 
-import { Channel, invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
-import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window';
 import { tick } from 'svelte';
+import { ports } from '../app/ports';
 import { prefs, savePrefs } from '../settings/prefs.svelte';
 import { dialogs, type Version } from '../ui/dialogs.svelte';
 import { exceptionFor, matchFor, normalMatch } from '../../domain/files/model/opening';
@@ -18,7 +16,7 @@ import { explain } from '../../domain/sessions/model/reasons';
 import { ssh } from '../sessions/ssh.svelte';
 import { modules } from '../app/modules.svelte';
 import { count, emptyHost, hostAddress, isFtp, usualPort, type Host } from '../../domain/hosts/model/types';
-import type { SshError } from '../../domain/sessions/model/types';
+import type { Auth, SshError } from '../../domain/sessions/model/types';
 import {
   fsMessage,
   isLost,
@@ -29,7 +27,6 @@ import {
   size,
   type Entry,
   type Existing,
-  type Listing,
   type FtpError,
   type Place,
   type Progress,
@@ -40,7 +37,6 @@ import {
 } from '../../domain/files/model/types';
 import { shortDate } from './dates';
 
-const STORAGE_KEY = 'ramure.files';
 /** Four panes at the most (guidelines, 9.24). */
 export const MAX_PANES = 4;
 
@@ -262,12 +258,7 @@ class Files {
   start() {
     if (this.#started) return;
     this.#started = true;
-    let saved: Saved[] = [];
-    try {
-      saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
-    } catch {
-      saved = [];
-    }
+    const saved = ports.storage.read('files') as Saved[] | null;
     const panes = Array.isArray(saved) && saved.length
       ? saved.slice(0, MAX_PANES).map((s) => blank(s.location ?? null, s.path ?? '', !!s.hidden, s.sort ?? { by: 'name', desc: false }))
       : [blank({ kind: 'local' }), blank(null)];
@@ -276,8 +267,8 @@ class Files {
     this.panes = panes;
     this.focused = panes[0].key;
     for (const pane of this.panes) if (pane.location?.kind === 'local') void this.list(pane, pane.path);
-    void listen<{ id: number }>('sftp-closed', (event) => {
-      const pane = this.panes.find((p) => p.remoteId === event.payload.id);
+    void ports.files.onClosed((id) => {
+      const pane = this.panes.find((p) => p.remoteId === id);
       if (!pane) return;
       pane.remoteId = null;
       if (pane.phase.step === 'ready') pane.phase = { step: 'lost' };
@@ -288,11 +279,7 @@ class Files {
   /** Kept for the next launch: where each pane is, never a connection. */
   save() {
     const saved: Saved[] = this.panes.map((p) => ({ location: p.location, path: p.path, hidden: p.hidden, sort: p.sort }));
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
-    } catch {
-      /* not kept: the module opens as the first time */
-    }
+    ports.storage.write('files', saved);
   }
 
   pane(key: number) {
@@ -393,7 +380,7 @@ class Files {
   }
 
   #disconnect(pane: Pane) {
-    if (pane.remoteId !== null) void invoke('sftp_close', { id: pane.remoteId }).catch(() => {});
+    if (pane.remoteId !== null) void ports.files.disconnect(pane.remoteId).catch(() => {});
     pane.remoteId = null;
   }
 
@@ -495,7 +482,7 @@ class Files {
     pane.phase = { step: 'connecting' };
     this.#disconnect(pane);
     const keyPath = attempt.keyPath ?? (host.auth === 'keyFile' ? host.keyPath : '');
-    const auth =
+    const auth: Auth =
       host.auth === 'password'
         ? { kind: 'password', password: attempt.password ?? null }
         : keyPath
@@ -503,16 +490,14 @@ class Files {
           : { kind: 'auto' };
     const asked = pane.seq;
     try {
-      const opened = await invoke<SftpOpened>('sftp_connect', {
-        params: {
-          host: host.hostname,
-          port: host.port || 22,
-          user,
-          auth,
-          acceptFingerprint: attempt.accept ?? null,
-          rememberHost: attempt.remember ?? false,
-          rememberSecret: attempt.keep ?? false,
-        },
+      const opened = await ports.files.connectSftp({
+        host: host.hostname,
+        port: host.port || 22,
+        user,
+        auth,
+        acceptFingerprint: attempt.accept ?? null,
+        rememberHost: attempt.remember ?? false,
+        rememberSecret: attempt.keep ?? false,
       });
       await this.#opened(pane, host, opened, asked);
     } catch (e) {
@@ -550,7 +535,7 @@ class Files {
   async #opened(pane: Pane, host: Host, opened: SftpOpened, asked: number) {
     // The pane was given another location meanwhile: this connection has no place.
     if (pane.seq !== asked || pane.location?.kind !== 'host') {
-      void invoke('sftp_close', { id: opened.id }).catch(() => {});
+      void ports.files.disconnect(opened.id).catch(() => {});
       return;
     }
     pane.remoteId = opened.id;
@@ -585,18 +570,16 @@ class Files {
     this.#disconnect(pane);
     const asked = pane.seq;
     try {
-      const opened = await invoke<SftpOpened>('ftp_connect', {
-        params: {
-          host: host.hostname,
-          port: host.port || usualPort('ftp', host.encryption),
-          security: host.encryption,
-          user: host.user,
-          anonymous,
-          password: attempt.password ?? null,
-          acceptCertificate: attempt.accept ?? null,
-          rememberCertificate: attempt.remember ?? false,
-          rememberSecret: attempt.keep ?? false,
-        },
+      const opened = await ports.files.connectFtp({
+        host: host.hostname,
+        port: host.port || usualPort('ftp', host.encryption),
+        security: host.encryption,
+        user: host.user,
+        anonymous,
+        password: attempt.password ?? null,
+        acceptCertificate: attempt.accept ?? null,
+        rememberCertificate: attempt.remember ?? false,
+        rememberSecret: attempt.keep ?? false,
       });
       await this.#opened(pane, host, opened, asked);
     } catch (e) {
@@ -654,7 +637,7 @@ class Files {
     const asked = ++pane.seq;
     pane.loading = true;
     try {
-      const listing = await invoke<Listing>('files_list', { place, path });
+      const listing = await ports.files.list(place, path);
       if (pane.seq !== asked) return null;
       const changed = listing.path !== pane.path;
       pane.path = listing.path;
@@ -762,8 +745,8 @@ class Files {
       busyLabel: 'Creating…',
       check: async (a) => {
         try {
-          const command = what === 'folder' ? 'files_mkdir' : 'files_create';
-          made = nameOf(await invoke<string>(command, { place, dir: pane.path, name: String(a.name) }));
+          const name = String(a.name);
+          made = nameOf(await (what === 'folder' ? ports.files.createFolder(place, pane.path, name) : ports.files.createFile(place, pane.path, name)));
           return null;
         } catch (e) {
           return fsMessage(e);
@@ -787,7 +770,7 @@ class Files {
       busyLabel: 'Renaming…',
       check: async (a) => {
         try {
-          renamed = nameOf(await invoke<string>('files_rename', { place, path: joinPath(pane.path, entry.name), name: String(a.name) }));
+          renamed = nameOf(await ports.files.rename(place, joinPath(pane.path, entry.name), String(a.name)));
           return null;
         } catch (e) {
           return fsMessage(e);
@@ -815,14 +798,11 @@ class Files {
     if (this.opening.includes(key)) return;
     this.opening.push(key);
     try {
-      const dir = known ? (parentPath(known.copy) ?? known.copy) : await invoke<string>('open_copy_dir');
+      const dir = known ? (parentPath(known.copy) ?? known.copy) : await ports.desktop.newCopyFolder();
       this.#made.add(dir);
-      await invoke('transfer_start', {
-        params: { id: nextTransfer++, from: place, to: { kind: 'local' }, sources: [remote], dest: dir, taken: 'replace' },
-        onProgress: new Channel<Progress>(),
-      });
+      await ports.files.transfer({ id: nextTransfer++, from: place, to: { kind: 'local' }, sources: [remote], dest: dir, taken: 'replace' });
       const copy = known?.copy ?? joinPath(dir, entry.name);
-      const stamp = (await invoke<string | null>('file_stamp', { path: copy })) ?? '';
+      const stamp = (await ports.desktop.fileStamp(copy)) ?? '';
       const remoteStamp = await this.#remoteStamp(place, remote);
       if (known) Object.assign(known, { stamp, seen: stamp, asked: stamp, changedAt: 0, remoteStamp });
       else
@@ -853,7 +833,7 @@ class Files {
 
   async #launch(path: string, name: string, program: string | null) {
     try {
-      await invoke('open_file', { path, program, editor: prefs.textEditor.trim() || null });
+      await ports.desktop.openFile(path, program, prefs.textEditor.trim() || null);
     } catch (e) {
       toasts.err(`Could not open ${name}`, String(e));
     }
@@ -879,7 +859,7 @@ class Files {
     for (const w of this.watches) {
       // While its changes are being sent, a copy is not asked about.
       if (this.transfers.some((t) => t.watch === w.id && (t.state === 'counting' || t.state === 'copying'))) continue;
-      const now = await invoke<string | null>('file_stamp', { path: w.copy }).catch(() => null);
+      const now = await ports.desktop.fileStamp(w.copy).catch(() => null);
       // Missing: between the two steps of a save that writes a new file and renames it.
       if (now === null) continue;
       if (now !== w.seen) {
@@ -922,7 +902,7 @@ class Files {
       },
     });
     // Behind the other program, Ramure asks for attention in the taskbar, without taking the focus.
-    if (!document.hasFocus()) void getCurrentWindow().requestUserAttention(UserAttentionType.Informational).catch(() => {});
+    if (!document.hasFocus()) ports.window.askAttention();
   }
 
   /** "Send changes": the copy replaces the file on the server, through the card (guidelines, 9.24). */
@@ -995,7 +975,7 @@ class Files {
   /** The file `path` of a server, as "size:seconds"; null when it is not there, `UNREAD` when it
    *  cannot be read. */
   #remoteStamp(place: Place, path: string): Promise<string | null> {
-    return invoke<string | null>('files_stamp', { place, path }).catch(() => UNREAD);
+    return ports.files.stamp(place, path).catch(() => UNREAD);
   }
 
   /** "Stop watching": asked first while changes are not sent; the copy stays (guidelines, 9.24). */
@@ -1053,7 +1033,7 @@ class Files {
   async cleanCopies() {
     for (const w of this.watches) if (w.pending) this.#keep(w);
     const dirs = [...this.#made].filter((dir) => !this.#kept.has(dir));
-    await invoke('open_copies_clean', { dirs }).catch(() => {});
+    await ports.desktop.cleanCopies(dirs).catch(() => {});
   }
 
   /** The copy of `w` holds a change not sent, and stays. */
@@ -1084,13 +1064,13 @@ class Files {
     const answers = await dialogs.ask({
       title: `Open ${entry.name} with…`,
       fields: [
-        { name: 'program', label: 'Program', type: 'text', mono: true, required: true, value: exceptionFor(entry.name, prefs.openWith) ?? '', hint: 'A program name, such as code, or its path.', browse: 'Choose a program' },
+        { name: 'program', label: 'Program', type: 'text', mono: true, required: true, value: exceptionFor(entry.name, prefs.openWith) ?? '', hint: 'A program name, such as code, or its path.', browse: () => ports.picker.file({ title: 'Choose a program' }) },
         { name: 'always', label: always.label, type: 'checkbox', value: false },
       ],
       confirmLabel: 'Open',
       check: async (values) => {
         const program = String(values.program).trim();
-        return (await invoke<boolean>('program_found', { program })) ? null : `No program named ${program} was found.`;
+        return (await ports.desktop.programFound(program)) ? null : `No program named ${program} was found.`;
       },
     });
     if (!answers) return;
@@ -1129,7 +1109,7 @@ class Files {
       confirmFirst: true,
       check: async () => {
         try {
-          await invoke('files_remove', { place, paths: names.map((n) => joinPath(pane.path, n)) });
+          await ports.files.remove(place, names.map((n) => joinPath(pane.path, n)));
           return null;
         } catch (e) {
           await this.refresh(pane);
@@ -1204,11 +1184,7 @@ class Files {
   /** On one place, a drop moves: a rename. What the folder has already stays where it is. */
   async #move(source: Pane, target: Pane, place: Place, names: string[], dest: string) {
     try {
-      const moved = await invoke<{ moved: number; taken: string[] }>('files_move', {
-        place,
-        sources: names.map((n) => joinPath(source.path, n)),
-        dest,
-      });
+      const moved = await ports.files.move(place, names.map((n) => joinPath(source.path, n)), dest);
       if (moved.taken.length) {
         toasts.warn(
           `${count(moved.taken.length, 'item')} ${moved.taken.length === 1 ? 'was' : 'were'} not moved`,
@@ -1237,7 +1213,7 @@ class Files {
   /** Files dropped from the system onto the pane of a host: copied there (guidelines, 9.24). */
   async upload(paths: Promise<string[]>, target: Pane, dest: string) {
     // The window comes to the front, over the program the files came from.
-    void getCurrentWindow().setFocus().catch(() => {});
+    void ports.window.focus().catch(() => {});
     const sources = await paths;
     if (!sources.length) {
       toasts.err('Nothing was copied', 'Ramure could not read where the dropped files are. Drop them again, or copy them from a pane of this machine.');
@@ -1263,7 +1239,7 @@ class Files {
     const entries = (
       await Promise.all(
         folders.map((dir) =>
-          invoke<Existing[]>('files_existing', { place: { kind: 'local' }, dir, names: sources.filter((s) => folderOf(s) === dir).map(nameOf) }).catch(() => []),
+          ports.files.existing({ kind: 'local' }, dir, sources.filter((s) => folderOf(s) === dir).map(nameOf)).catch(() => []),
         ),
       )
     ).flat();
@@ -1277,7 +1253,7 @@ class Files {
     const names = sources.map(nameOf);
     let mode: Taken = 'skip';
     try {
-      const taken = await invoke<Existing[]>('files_existing', { place: to, dir: dest, names });
+      const taken = await ports.files.existing(to, dest, names);
       if (taken.length) {
         // What the buttons answered; set from their callbacks, which TypeScript does not follow.
         const chosen: { answer: Taken | null } = { answer: null };
@@ -1301,7 +1277,7 @@ class Files {
           // The copied file as it is now, not as the pane listed it: it may have changed since.
           const path = sources[names.indexOf(first.name)];
           const folder = parentPath(path) ?? path;
-          const now = await invoke<Existing[]>('files_existing', { place: from, dir: folder, names: [first.name] }).catch(() => []);
+          const now = await ports.files.existing(from, folder, [first.name]).catch(() => []);
           const mine: Pick<Existing, 'dir' | 'size' | 'modified'> | undefined = now[0] ?? copied(first.name);
           const when = (seconds: number | null | undefined) => (seconds ? shortDate(seconds) : '—');
           const mark =
@@ -1390,8 +1366,7 @@ class Files {
     const meter = new Meter();
     t.pace = undefined;
     t.average = undefined;
-    const progress = new Channel<Progress>();
-    progress.onmessage = (p) => {
+    const progress = (p: Progress) => {
       t.progress = p;
       if (t.state === 'counting' && !p.counting) t.state = 'copying';
       if (!p.counting) meter.add(performance.now(), p.bytesDone, p.filesDone);
@@ -1404,10 +1379,7 @@ class Files {
       if (t.pace.stalled && !was) announcer.say(`${t.title} stalled`);
     }, 1000);
     try {
-      const summary = await invoke<Summary>('transfer_start', {
-        params: { id: t.id, from: t.from.place, to: t.to.place, sources: t.sources, dest: t.dest, taken },
-        onProgress: progress,
-      });
+      const summary = await ports.files.transfer({ id: t.id, from: t.from.place, to: t.to.place, sources: t.sources, dest: t.dest, taken }, progress);
       t.summary = summary;
       t.state = summary.failed.length ? 'incomplete' : 'done';
       const ms = meter.elapsed(performance.now());
@@ -1451,7 +1423,7 @@ class Files {
       });
       return;
     }
-    void invoke('transfer_cancel', { id: t.id });
+    void ports.files.cancelTransfer(t.id);
   }
 
   /** "Retry": the same copy, from the panes as they are now; what is already there is asked about. */

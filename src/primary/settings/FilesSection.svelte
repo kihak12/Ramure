@@ -1,9 +1,8 @@
 <script lang="ts">
   // The section "Files" of the settings (guidelines, 9.18): the programs that open the files of
   // the Files module (9.24, "Opening a file").
-  import { invoke } from '@tauri-apps/api/core';
   import { tick } from 'svelte';
-  import { open as pick } from '@tauri-apps/plugin-dialog';
+  import { ports } from '../app/ports';
   import { DEFAULTS, prefs, savePrefs, type OpenWith } from './prefs.svelte';
   import { normalMatch } from '../../domain/files/model/opening';
   import Icon from '../ui/Icon.svelte';
@@ -13,13 +12,12 @@
 
   const changed = $derived(prefs.textEditor !== DEFAULTS.textEditor || prefs.openWith.length > 0);
 
-  const found = (program: string) => invoke<boolean>('program_found', { program });
+  const found = (program: string) => ports.desktop.programFound(program);
   const missing = (program: string) => `No program named ${program} was found.`;
   /** The picker of the system; its failure is said under the control (guidelines, 9.18). */
   async function choose(fail: (why: string) => void): Promise<string | null> {
     try {
-      const chosen = await pick({ title: 'Choose a program', multiple: false, directory: false });
-      return typeof chosen === 'string' ? chosen : null;
+      return await ports.picker.file({ title: 'Choose a program' });
     } catch (e) {
       fail(`The file picker could not open. Type the name or the path of the program instead. (${e instanceof Error ? e.message : String(e)})`);
       return null;

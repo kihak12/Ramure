@@ -1,7 +1,6 @@
 <script lang="ts">
   import { theme as appTheme } from '../settings/theme.svelte';
-  import { Channel, invoke } from '@tauri-apps/api/core';
-  import { listen } from '@tauri-apps/api/event';
+  import { ports } from '../app/ports';
   import { FitAddon } from '@xterm/addon-fit';
   import { SearchAddon, type ISearchOptions } from '@xterm/addon-search';
   import { tick, untrack } from 'svelte';
@@ -16,9 +15,9 @@
   import { toasts } from '../ui/toasts.svelte';
   import { keyringAvailable, NO_KEYRING } from '../hosts/secrets';
   import { explain } from '../../domain/sessions/model/reasons';
-  import { newJournal, resumed, shown, type JournalOpen } from './journal';
+  import { newJournal, resumed, shown } from './journal';
   import { addressOf, tunnelLabel } from '../../domain/hosts/model/types';
-  import type { Closed, Connected, SshError } from '../../domain/sessions/model/types';
+  import type { Auth, Connected, JournalOpen, SshError } from '../../domain/sessions/model/types';
   import { firstCommands } from '../../domain/sessions/model/cd';
   import { mayEndSession } from './guard';
   import { announcer } from '../ui/announce.svelte';
@@ -326,9 +325,7 @@
   const local = session.kind === 'local';
   // The terminal of a repository says the state of its shell in a strip, not on a veil.
   const strip = $derived(bare && local);
-  const API = local
-    ? { write: 'local_write', resize: 'local_resize', close: 'local_close', closed: 'local-closed' }
-    : { write: 'ssh_write', resize: 'ssh_resize', close: 'ssh_close', closed: 'ssh-closed' };
+  const terminals = local ? ports.sessions.local : ports.sessions.remote;
   /** What the core says of an open local terminal: its shell and its starting folder. */
   let opened = $state<{ shell: string; cwd: string } | null>(null);
 
@@ -403,7 +400,7 @@
   async function toggleJournal() {
     if (sessionId === null) return;
     if (session.journal?.live) {
-      const path = await invoke<string | null>('journal_stop', { key: journalKey() }).catch(() => null);
+      const path = await ports.sessions.stopJournal(journalKey()).catch(() => null);
       session.journal.live = false;
       session.journalStopped = true;
       toasts.ok('Log saved', path ?? session.journal.path);
@@ -411,7 +408,7 @@
     }
     try {
       const fresh = await newJournal(stem(), title());
-      const path = await invoke<string>('journal_start', { key: journalKey(), open: { ...fresh, backlog: term ? shown(term) : null } });
+      const path = await ports.sessions.startJournal(journalKey(), { ...fresh, backlog: term ? shown(term) : null });
       session.journal = { ...fresh, path, live: true, opened: true, resumable: true };
       session.journalStopped = false;
     } catch (e) {
@@ -443,20 +440,13 @@
     phase = { step: 'connecting' };
     session.status = 'connecting';
     fit.fit();
-    const onData = new Channel<ArrayBuffer | number[]>();
-    onData.onmessage = (chunk) => {
-      term?.write(new Uint8Array(chunk));
+    const onData = (chunk: Uint8Array) => {
+      term?.write(chunk);
       onoutput?.();
     };
     try {
       const journal = await journalToOpen();
-      const result = await invoke<{ id: number; shell: string; cwd: string; journalFailed?: string | null }>('local_open', {
-        cols: term.cols,
-        rows: term.rows,
-        cwd: session.cwd || null,
-        journal,
-        onData,
-      });
+      const result = await ports.sessions.openLocal({ cols: term.cols, rows: term.rows, cwd: session.cwd || null, journal }, onData);
       journalOpened(journal, result.journalFailed);
       sessionId = result.id;
       opened = { shell: result.shell, cwd: result.cwd };
@@ -495,7 +485,7 @@
     if (sessionId === null) return;
     if (!(await mayEndSession(session, ssh.openConnections(session), 'disconnect')) || sessionId === null) return;
     disconnecting = true;
-    invoke(API.close, { id: sessionId }).catch(() => (disconnecting = false));
+    terminals.close(sessionId).catch(() => (disconnecting = false));
   }
 
   /** Opens the session. `auto`: number of the automatic reconnection attempt, 0 otherwise. */
@@ -525,19 +515,18 @@
     echoes = [];
     echo = null;
 
-    const onData = new Channel<ArrayBuffer | number[]>();
-    onData.onmessage = (chunk) => {
+    const onData = (chunk: Uint8Array) => {
       if (lastKey) {
         echoes.push(performance.now() - lastKey);
         lastKey = 0;
         if (echoes.length > 40) echoes.shift();
         echo = median(echoes);
       }
-      term?.write(new Uint8Array(chunk));
+      term?.write(chunk);
     };
 
     const keyPath = attempt.keyPath ?? (host.auth === 'keyFile' ? host.keyPath : '');
-    const auth =
+    const auth: Auth =
       host.auth === 'password'
         ? // Without a typed password, the core takes the one the keyring keeps, or asks for it.
           { kind: 'password', password: attempt.password ?? null }
@@ -547,8 +536,8 @@
 
     const journal = await journalToOpen();
     try {
-      const connected = await invoke<Connected>('ssh_connect', {
-        params: {
+      const connected = await ports.sessions.connect(
+        {
           host: host.hostname,
           port: host.port || 22,
           user: host.user,
@@ -565,7 +554,7 @@
           group: session.tunnels?.group ?? '',
         },
         onData,
-      });
+      );
       journalOpened(journal, connected.journalFailed);
       info = connected;
       sessionId = connected.id;
@@ -683,7 +672,7 @@
       if (sessionId === null) return;
       if (!lastKey) lastKey = performance.now();
       typed = true;
-      void invoke(API.write, { id: sessionId, data }).catch(() => {});
+      void terminals.write(sessionId, data).catch(() => {});
     });
     // The pseudo-terminal follows only once the gesture is over: while a handle is dragged, the
     // shell would redraw its prompt on every frame.
@@ -691,7 +680,7 @@
     terminal.onResize(({ cols, rows }) => {
       window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(() => {
-        if (sessionId !== null) void invoke(API.resize, { id: sessionId, cols, rows }).catch(() => {});
+        if (sessionId !== null) void terminals.resize(sessionId, cols, rows).catch(() => {});
       }, 120);
     });
 
@@ -710,11 +699,11 @@
       });
     });
 
-    const unlisten = listen<Closed>(API.closed, (event) => {
-      if (event.payload.id !== sessionId) return;
+    const unlisten = terminals.onClosed((closed) => {
+      if (closed.id !== sessionId) return;
       sessionId = null;
       info = null;
-      const { exitStatus, reason, ending, signal } = event.payload;
+      const { exitStatus, reason, ending, signal } = closed;
       // Local terminal: a shell that is left (`exit`, Ctrl + D) closes its tab, whatever its exit
       // code, which is only that of the last command. The tab stays, with "Restart", when the shell is
       // stopped by a signal, or stops on an error before anything was typed in it.
@@ -770,7 +759,7 @@
       stopTheme();
       void unlisten.then((stop) => stop());
       window.clearTimeout(retryTimer);
-      if (sessionId !== null) void invoke(API.close, { id: sessionId }).catch(() => {});
+      if (sessionId !== null) void terminals.close(sessionId).catch(() => {});
       if (!local) ssh.tunnelsClose(session);
       terminal.dispose();
     };

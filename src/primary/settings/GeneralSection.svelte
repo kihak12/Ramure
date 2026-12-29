@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { open as pick } from '@tauri-apps/plugin-dialog';
+  import { ports } from '../app/ports';
   import ramureIcon from '../../../docs/logo/ramure-icon-small.svg?url';
   import { focusBack } from '../ui/focus';
-  import { chooseIcon, clearIcon, EXTENSIONS, restoreIcon, type InUse } from './appIcon';
+  import { chooseIcon, clearIcon, EXTENSIONS, restoreIcon } from './appIcon';
+  import type { InUse } from '../../domain/desktop/model/types';
   import { appIcon, readAppIcon } from './appIconState.svelte';
   import { DEFAULTS, prefs, savePrefs, START_MODULES, type Clock, type DateFormat, type FileIcons, type Palette, type StartModule, type ThemeChoice } from './prefs.svelte';
   import Choice from '../ui/Choice.svelte';
@@ -79,8 +80,7 @@
     iconError = '';
     let path: string | null;
     try {
-      const picked = await pick({ title: 'Choose an image', multiple: false, directory: false, filters: [{ name: 'Images', extensions: EXTENSIONS }] });
-      path = typeof picked === 'string' ? picked : null;
+      path = await ports.picker.file({ title: 'Choose an image', kind: { name: 'Images', extensions: EXTENSIONS } });
     } catch (e) {
       iconError = `The file picker could not open. Try again. (${e instanceof Error ? e.message : String(e)})`;
       return;

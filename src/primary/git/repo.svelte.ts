@@ -1,7 +1,6 @@
 // State of an open repository and every operation that can be applied to it.
-// The components read this state and call these methods; none of them invokes the Rust core itself.
+// The components read this state and call these methods; none of them asks git itself.
 
-import { invoke } from '@tauri-apps/api/core';
 import { tick } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import type { EditorSnapshot } from './conflictWindow';
@@ -10,14 +9,15 @@ import { focusBack, focusSoon, usable as visibleOne } from '../ui/focus';
 import { besideList, placeOf, rowAt } from './fileLists';
 import { focusWithRing } from '../ui/focus';
 import { toasts } from '../ui/toasts.svelte';
+import { ports } from '../app/ports';
 import { announcer } from '../ui/announce.svelte';
 import { revealDetail } from './layout.svelte';
 import { prefs, type Settings } from '../settings/prefs.svelte';
 import { RepoTerminals } from './terminals.svelte';
-import { UndoHistory, short, subject, target, targetName, type Entry, type FileSnap, type Mark, type Undone } from './undo.svelte';
+import { UndoHistory, short, subject, target, targetName, type Entry } from './undo.svelte';
+import type { Repository } from '../../domain/git/ports/secondary';
 import type {
   Audit,
-  Cleaned,
   CommandLog,
   CommitDetail,
   CommitRow,
@@ -26,8 +26,10 @@ import type {
   DeletedBranch,
   Done,
   FileChange,
+  FileSnap,
   HistoryOp,
   LogResult,
+  Mark,
   Operation,
   Outcome,
   RebasePlan,
@@ -36,7 +38,9 @@ import type {
   Refs,
   Reworded,
   Status,
+  SyncAction,
   TodoItem,
+  Undone,
 } from '../../domain/git/model/types';
 
 const JOURNAL_MAX = 300; // commands kept in the command log
@@ -49,8 +53,6 @@ export interface OpenFile {
   /** Selectable lines, to stage or unstage part of the file. */
   selectable: 'stage' | 'unstage' | null;
 }
-
-export type SyncAction = 'fetch' | 'pull' | 'push' | 'push-force';
 
 const SYNC: Record<SyncAction, { done: string; failed: string }> = {
   fetch: { done: 'Fetch complete', failed: 'Fetch failed' },
@@ -223,7 +225,7 @@ export class Repo {
   #diffToken = 0;
   #detailTimer = 0;
 
-  // --- Calls to the Rust core -------------------------------------------------------------
+  // --- Calls to git -----------------------------------------------------------------------
 
   record(commands: CommandLog[], unnamed = false) {
     if (unnamed) commands = commands.map((c) => ({ ...c, unnamed }));
@@ -231,18 +233,20 @@ export class Repo {
   }
 
   /**
-   * Calls a git command of the Rust core and adds its commands to the log, success or not.
+   * Asks something of the repository that is open, and adds the commands git ran to the log,
+   * success or not.
    * `unnamed`: the status bar does not name it, a read or the automatic fetch: a second later, it
    * would hide the command the user started that did something (guidelines, 9.13).
    */
-  async git<T>(command: string, args: Record<string, unknown> = {}, unnamed = false): Promise<T> {
-    return (await this.#call<T>(command, args, unnamed)).data;
+  async git<T>(ask: (git: Repository) => Promise<Done<T>>, unnamed = false): Promise<T> {
+    return (await this.#call(ask, unnamed)).data;
   }
 
   /** `git`, with the commands it ran: their time is that of git. */
-  async #call<T>(command: string, args: Record<string, unknown> = {}, unnamed = false): Promise<Done<T>> {
+  async #call<T>(ask: (git: Repository) => Promise<Done<T>>, unnamed = false): Promise<Done<T>> {
     try {
-      const reply = await invoke<Done<T>>(command, { repo: this.result?.repo, ...args });
+      if (!this.result) throw new Error('No repository is open.');
+      const reply = await ask(ports.git.at(this.result.repo));
       this.record(reply.commands, unnamed);
       return reply;
     } catch (e) {
@@ -276,7 +280,7 @@ export class Repo {
     const limit = this.settings.limit > 0 ? this.settings.limit : null;
     const t0 = performance.now();
     try {
-      const data = await invoke<LogResult>('git_log', { repo: path, limit });
+      const data = await ports.git.at(path).log(limit);
       const t1 = performance.now();
       if (data.repo !== this.result?.repo) {
         this.status = null;
@@ -349,7 +353,7 @@ export class Repo {
     const repo = this.result?.repo;
     if (!repo) return;
     try {
-      const next = await this.git<Status>('git_status', {}, true);
+      const next = await this.git((git) => git.status(), true);
       if (repo === this.result?.repo) this.applyStatus(next, fromLoad);
     } catch (e) {
       if (!fromLoad) toasts.err('Could not read repository status', errorText(e));
@@ -360,7 +364,7 @@ export class Repo {
     const repo = this.result?.repo;
     if (!repo) return;
     try {
-      const next = await this.git<Refs>('git_refs', {}, true);
+      const next = await this.git((git) => git.refs(), true);
       if (repo === this.result?.repo) this.refs = next;
     } catch {
       /* the sidebar keeps its last list; the error is in the command log */
@@ -393,12 +397,12 @@ export class Repo {
 
   // --- Index and commit -------------------------------------------------------------------
 
-  /** Runs a command that changes the index and returns the new status. */
-  async #mutate(command: string, args: Record<string, unknown>): Promise<boolean> {
+  /** Asks for a change of the index, which returns the new status. */
+  async #mutate(ask: (git: Repository) => Promise<Done<Status>>): Promise<boolean> {
     if (!this.result || this.busy) return false;
     this.busy = 'index';
     try {
-      this.applyStatus(await this.git<Status>(command, args));
+      this.applyStatus(await this.git(ask));
       this.#syncOpenDiff();
       return true;
     } catch (e) {
@@ -411,12 +415,12 @@ export class Repo {
   }
 
   stage(files: FileChange[]) {
-    return this.#mutate('git_stage', { paths: files.map((f) => f.path) });
+    return this.#mutate((git) => git.stage(files.map((f) => f.path)));
   }
 
   /** Unstaging a rename concerns both its paths. */
   unstage(files: FileChange[]) {
-    return this.#mutate('git_unstage', { paths: files.flatMap((f) => (f.oldPath ? [f.oldPath, f.path] : [f.path])) });
+    return this.#mutate((git) => git.unstage(files.flatMap((f) => (f.oldPath ? [f.oldPath, f.path] : [f.path]))));
   }
 
   /** Discards the changes of `files`; a copy of them is kept first, which an undo writes back (9.28). */
@@ -427,12 +431,12 @@ export class Repo {
     // No discard without its copy: the dialog said that Undo brings the changes back (9.28).
     let snaps: FileSnap[];
     try {
-      snaps = await this.git<FileSnap[]>('git_undo_files', { tracked, untracked }, true);
+      snaps = await this.git((git) => git.snapshot(tracked, untracked), true);
     } catch (e) {
       toasts.err('Nothing was discarded', `The changes could not be copied first, so that Undo could bring them back. Try again. ${errorText(e)}`);
       return;
     }
-    if (!(await this.#mutate('git_discard', { tracked, untracked }))) return;
+    if (!(await this.#mutate((git) => git.discard(tracked, untracked)))) return;
     const what = files.length === 1 ? `“${files[0].path}”` : plural(files.length, 'file');
     this.steps.add({
       label: `discard changes to ${what}`,
@@ -451,16 +455,14 @@ export class Repo {
   /** Stages or unstages the lines picked in the open diff. */
   applyLines(lines: number[]) {
     if (!this.diff || !this.openFile?.selectable) return Promise.resolve();
-    return this.#mutate('git_apply_lines', {
-      diff: this.diff.text,
-      lines,
-      staged: this.openFile.selectable === 'unstage',
-    });
+    const { text } = this.diff;
+    const staged = this.openFile.selectable === 'unstage';
+    return this.#mutate((git) => git.applyLines(text, lines, staged));
   }
 
   /** Resolves a conflict by keeping one side. */
   resolve(file: FileChange, side: 'ours' | 'theirs') {
-    return this.#mutate('git_resolve', { path: file.path, side });
+    return this.#mutate((git) => git.resolve(file.path, side));
   }
 
   /**
@@ -485,8 +487,8 @@ export class Repo {
   }
 
   /** Versions of a conflicted file: base, both sides, and the file with its markers. */
-  readConflict(file: FileChange) {
-    return this.git<ConflictFile>('git_conflict_read', { path: file.path }, true);
+  readConflict(file: FileChange): Promise<ConflictFile> {
+    return this.git((git) => git.conflict(file.path), true);
   }
 
   /** Writes the result of the resolution and marks the file as resolved. */
@@ -494,7 +496,7 @@ export class Repo {
     if (!this.result || this.busy) return false;
     this.busy = 'index';
     try {
-      this.applyStatus(await this.git<Status>('git_conflict_write', { path: file.path, content }));
+      this.applyStatus(await this.git((git) => git.writeConflict(file.path, content)));
       this.conflictFile = null;
       toasts.ok('Conflict resolved', file.path);
       return true;
@@ -510,7 +512,7 @@ export class Repo {
     this.amend = on;
     if (!on || this.message.trim() || !this.result) return;
     try {
-      this.message = await this.git<string>('git_head_message', {}, true);
+      this.message = await this.git((git) => git.headMessage(), true);
     } catch {
       /* the field stays empty: the user types their message */
     }
@@ -523,7 +525,7 @@ export class Repo {
     const amend = this.amend;
     this.busy = 'commit';
     try {
-      await this.git<null>('git_commit', { message: this.message, amend: this.amend });
+      await this.git((git) => git.commit(this.message, this.amend));
       await this.#moved(before, amend ? 'amend' : 'commit', message);
       toasts.ok(this.amend ? 'Last commit amended' : 'Commit created');
       this.message = '';
@@ -592,7 +594,7 @@ export class Repo {
       };
       const ok = await this.#task(action, SYNC[action].failed, async () => {
         try {
-          const outcome = await this.git<Outcome>('git_sync', { action, pullMode: this.settings.pullMode });
+          const outcome = await this.git((git) => git.sync(action, this.settings.pullMode));
           if (action === 'fetch') this.lastFetch = { at: Date.now(), ok: true };
           return outcome;
         } catch (e) {
@@ -607,7 +609,7 @@ export class Repo {
     this.busy = action;
     let changed = false;
     try {
-      const outcome = await this.git<Outcome>('git_sync', { action }, true);
+      const outcome = await this.git((git) => git.sync(action), true);
       this.lastFetch = { at: Date.now(), ok: true };
       changed = outcome.output !== '';
     } catch {
@@ -633,7 +635,7 @@ export class Repo {
         op.op,
         failed,
         async () => {
-          const out = await this.git<string>('git_ref_op', { op });
+          const out = await this.git((git) => git.refOp(op));
           if (before) await this.#refDone(op, before, hadLocal);
           return out;
         },
@@ -647,8 +649,8 @@ export class Repo {
   // --- Cleaning up branches (guidelines, 9.30) ----------------------------------------------
 
   /** Reads the local branches against main: those that could go, or the branch `only`. */
-  auditBranches(only: string | null = null) {
-    return this.git<Audit>('git_branches_audit', { only }, true);
+  auditBranches(only: string | null = null): Promise<Audit> {
+    return this.git((git) => git.auditBranches(only), true);
   }
 
   /** Deletes the branches checked in the clean-up, as one action of the history; a branch that
@@ -658,7 +660,7 @@ export class Repo {
     this.busy = 'branches-delete';
     let ok = false;
     try {
-      const { deleted, kept } = await this.git<Cleaned>('git_branches_delete', { branches });
+      const { deleted, kept } = await this.git((git) => git.deleteBranches(branches));
       const names = deleted.map((b) => b.name).join(', ');
       const count = (n: number) => `${n} branch${n === 1 ? '' : 'es'}`;
       if (deleted.length === 1) {
@@ -690,14 +692,14 @@ export class Repo {
   }
 
   async history(op: HistoryOp, done: string, failed = 'Operation failed') {
-    if (op.op !== 'reset') return this.#moveOn(await this.#task(op.op, failed, () => this.git<Outcome>('git_history', { op }), done));
+    if (op.op !== 'reset') return this.#moveOn(await this.#task(op.op, failed, () => this.git((git) => git.history(op)), done));
     return this.#task(
       op.op,
       failed,
       async () => {
         // A mixed reset keeps the index as it was, a hard one the changes too: an undo gives them back (9.28).
         const before = await this.#mark({ index: op.mode === 'mixed', snapshot: op.mode === 'hard' });
-        const out = await this.git<Outcome>('git_history', { op });
+        const out = await this.git((git) => git.history(op));
         await this.#resetDone(op.mode, before);
         return out;
       },
@@ -708,9 +710,12 @@ export class Repo {
   // --- Undo and redo (guidelines, 9.28) ---------------------------------------------------
 
   /** The state of the repository, as an undo needs it; quiet, out of the command log. */
-  #mark(opts: { index?: boolean; snapshot?: boolean; name?: string } = {}): Promise<Mark> {
+  async #mark(opts: { index?: boolean; snapshot?: boolean; name?: string } = {}): Promise<Mark> {
     const empty: Mark = { head: null, branch: null, index: null, snapshot: null, named: null, upstream: null };
-    return invoke<{ data: Mark }>('git_undo_mark', { repo: this.result?.repo, index: !!opts.index, snapshot: !!opts.snapshot, name: opts.name ?? null })
+    if (!this.result) return empty;
+    return ports.git
+      .at(this.result.repo)
+      .mark({ index: !!opts.index, snapshot: !!opts.snapshot, name: opts.name ?? null })
       .then((reply) => reply.data)
       .catch(() => empty);
   }
@@ -819,7 +824,7 @@ export class Repo {
     this.busy = redo ? 'redo' : 'undo';
     let outcome: Undone | null = null;
     try {
-      outcome = await this.git<Undone>('git_undo', { step: entry.step, redo });
+      outcome = await this.git((git) => git.undo(entry.step, redo));
     } catch (e) {
       toasts.err(redo ? 'Could not redo' : 'Could not undo', errorText(e));
     } finally {
@@ -862,14 +867,14 @@ export class Repo {
   async operate(action: 'continue' | 'skip' | 'abort') {
     const name = this.status?.operation ? OPERATION[this.status.operation] : 'Operation';
     const done = action === 'abort' ? `${name} aborted` : `${name} complete`;
-    return this.#moveOn(await this.#task(action, 'The operation could not proceed', () => this.git<Outcome>('git_operate', { action }), done));
+    return this.#moveOn(await this.#task(action, 'The operation could not proceed', () => this.git((git) => git.operate(action)), done));
   }
 
   /** Prepares an interactive rebase from `sha` up to HEAD; the dialog takes over. */
   async planRebase(sha: string) {
     if (!this.result || this.busy) return;
     try {
-      this.rebasePlan = await this.git<RebasePlan>('git_rebase_plan', { sha }, true);
+      this.rebasePlan = await this.git((git) => git.rebasePlan(sha), true);
     } catch (e) {
       toasts.err('Could not start interactive rebase', errorText(e));
     }
@@ -877,7 +882,7 @@ export class Repo {
 
   async rebaseInteractive(base: string | null, todo: TodoItem[]) {
     return this.#moveOn(
-      await this.#task('rebase', 'Interactive rebase failed', () => this.git<Outcome>('git_rebase_interactive', { base, todo }), 'History rewritten'),
+      await this.#task('rebase', 'Interactive rebase failed', () => this.git((git) => git.rebaseInteractive(base, todo)), 'History rewritten'),
     );
   }
 
@@ -971,8 +976,9 @@ export class Repo {
     this.busy = 'reword';
     let done: Reworded | null = null;
     try {
-      done = await this.git<Reworded>('git_reword', { sha: draft.sha, message: draft.text });
-      await this.#moved(before, 'reword', draft.text);
+      const { sha, text } = draft;
+      done = await this.git((git) => git.reword(sha, text));
+      await this.#moved(before, 'reword', text);
     } catch (e) {
       toasts.err('The commit could not be reworded', errorText(e));
     } finally {
@@ -1023,9 +1029,9 @@ export class Repo {
   /** Fetches if the last fetch is old, or if there was none. Before, git is read again: the time
    *  of `.git/FETCH_HEAD`, which a fetch made outside Ramure writes too. */
   async #fetchIfStale() {
-    if (!this.#due()) return;
     const repo = this.result?.repo;
-    const last = await invoke<{ at: number; ok: boolean } | null>('git_last_fetch', { repo }).catch(() => null);
+    if (!repo || !this.#due()) return;
+    const last = await ports.git.at(repo).lastFetch().catch(() => null);
     if (this.result?.repo !== repo) return;
     // The status bar says it, failed or not, and the next check counts from it.
     if (last && (!this.lastFetch || last.at > this.lastFetch.at)) this.lastFetch = last;
@@ -1125,12 +1131,7 @@ export class Repo {
         subtitle: `${staged ? 'Staged' : 'Unstaged'}${file.oldPath ? ` · renamed from ${file.oldPath}` : ''}`,
         selectable: partial ? (staged ? 'unstage' : 'stage') : null,
       },
-      () =>
-        this.git<Diff>(
-          'git_diff_file',
-          { path: file.path, oldPath: file.oldPath, staged, untracked: file.kind === 'untracked' },
-          true,
-        ),
+      () => this.git((git) => git.fileDiff(file, staged), true),
     );
   }
 
@@ -1144,19 +1145,14 @@ export class Repo {
         subtitle: `${commit.sha.slice(0, 7)} · ${commit.subject}${file.oldPath ? ` · renamed from ${file.oldPath}` : ''}`,
         selectable: null,
       },
-      () =>
-        this.git<Diff>(
-          'git_diff_commit',
-          { sha: commit.sha, parent: commit.parents[0] ?? null, path: file.path, oldPath: file.oldPath },
-          true,
-        ),
+      () => this.git((git) => git.commitDiff(commit.sha, commit.parents[0] ?? null, file), true),
     );
   }
 
   openStashDiff(index: number, message: string) {
     void this.#showDiff(
       { key: `stash:${index}`, title: `Stash ${index}`, subtitle: message, selectable: null },
-      () => this.git<Diff>('git_stash_show', { index }, true),
+      () => this.git((git) => git.stashDiff(index), true),
     );
   }
 
@@ -1190,11 +1186,7 @@ export class Repo {
     this.#detailTimer = window.setTimeout(async () => {
       try {
         const start = performance.now();
-        const reply = await this.#call<CommitDetail>(
-          'git_commit_detail',
-          { sha: commit.sha, parent: commit.parents[0] ?? null },
-          true,
-        );
+        const reply = await this.#call((git) => git.commitDetail(commit.sha, commit.parents[0] ?? null), true);
         // Another commit was selected meanwhile: its files are the ones to show.
         if (key !== this.currentKey) return;
         this.detail = reply.data;

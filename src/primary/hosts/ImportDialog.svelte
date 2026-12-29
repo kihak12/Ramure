@@ -1,24 +1,19 @@
 <script lang="ts">
-  import { invoke } from '@tauri-apps/api/core';
+  import { ports } from '../app/ports';
   import { tick } from 'svelte';
   import Icon from '../ui/Icon.svelte';
   import { closeDialog, focusWithRing } from '../ui/focus';
   import { veil } from '../ui/veil';
   import { toasts } from '../ui/toasts.svelte';
-  import { ssh, type ImportSource } from '../sessions/ssh.svelte';
-  import type { Host } from '../../domain/hosts/model/types';
+  import { ssh } from '../sessions/ssh.svelte';
+  import type { ImportPreview, ImportRow, ImportSource } from '../../domain/hosts/model/types';
   // The preview of an import of hosts: what will be added, renamed, is already there or cannot come
   // over, chosen before anything is written (guidelines, 9.15, "Importing and exporting hosts").
-
-  type Status = 'added' | 'renamed' | 'same' | 'refused';
-  type Row = { index: number; status: Status; alias: string; detail: string; checked: boolean; converts: boolean };
-  type Preview = { rows: Row[]; upToDate: number; passwords: number; keys: number };
-  type Imported = { added: number; passwordsRefused: number; keysConverted: number; keysFailed: string[] };
 
   const TITLE: Record<ImportSource, string> = { ramure: 'Import from a Ramure file', filezilla: 'Import from FileZilla', putty: 'Import from PuTTY' };
 
   let element = $state<HTMLDialogElement>();
-  let preview = $state<Preview | null>(null);
+  let preview = $state<ImportPreview | null>(null);
   let checked = $state<Record<number, boolean>>({});
   let remember = $state(false);
   let loaded = $state(false);
@@ -37,7 +32,7 @@
   const all = $derived(choosable.length > 0 && count === choosable.length);
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const WHY = 'Check at least one host.';
-  const STATE = (row: Row) =>
+  const STATE = (row: ImportRow) =>
     row.status === 'added' ? 'Added' : row.status === 'renamed' ? `Added as ${row.alias}` : row.status === 'same' ? 'Same server' : 'Not imported';
 
   $effect(() => {
@@ -61,7 +56,7 @@
     const what = ssh.importing;
     if (!what) return;
     try {
-      preview = await invoke<Preview>('hosts_import_preview', { source: what.source, path: what.path });
+      preview = await ports.hosts.previewImport(what.source, what.path);
       checked = Object.fromEntries(preview.rows.map((row) => [row.index, row.checked]));
     } catch (e) {
       failure = typeof e === 'string' ? e : String(e);
@@ -101,8 +96,8 @@
     failure = '';
     const chosen = choosable.filter((row) => checked[row.index]).map((row) => row.index);
     try {
-      const done = await invoke<Imported>('hosts_import_apply', { chosen, rememberPasswords: remember });
-      ssh.hosts = await invoke<Host[]>('hosts_list');
+      const done = await ports.hosts.applyImport(chosen, remember);
+      ssh.hosts = await ports.hosts.list();
       close();
       toasts.ok(`${plural(done.added, 'host')} imported`, done.keysConverted ? `${plural(done.keysConverted, 'key')} converted into ~/.ssh.` : '');
       // A password the keyring refused: the secret is not kept, said as for any secret (9.15, "Secrets").

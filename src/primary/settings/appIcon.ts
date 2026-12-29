@@ -1,7 +1,8 @@
 // The icon of the application chosen in the settings (guidelines, 13.7 and 9.18): an image of the
 // user's, read by the WebView, which knows every format it can show, and fitted in a square at
 // every size that the core keeps (`src-tauri/src/domain/desktop/model/app_icon.rs`).
-import { invoke } from '@tauri-apps/api/core';
+import type { Drawn, InUse } from '../../domain/desktop/model/types';
+import { ports } from '../app/ports.ts';
 
 /** The sizes the core keeps, in pixels, from the largest. */
 export const SIZES = [512, 256, 128, 64, 48, 32, 16] as const;
@@ -21,14 +22,6 @@ const TYPES: Record<string, string> = {
 export const EXTENSIONS = Object.keys(TYPES);
 
 export const UNREADABLE = 'This file could not be read as an image. Choose a PNG, JPEG, SVG or WebP file.';
-
-/** The icon in use: the name of the image, its preview and the icon of the start page, as PNG data
- *  URLs; `null` for the Ramure icon. */
-export interface InUse {
-  name: string;
-  preview: string;
-  mark: string;
-}
 
 /**
  * Where an image of `width` × `height` goes in a square of `side`: as large as it fits, centered,
@@ -59,7 +52,7 @@ async function base64(canvas: HTMLCanvasElement): Promise<string> {
  * Draws the image of `bytes` at every size. Each size is drawn from the smallest one already
  * drawn, so that a small icon keeps its lines; the largest from the image itself.
  */
-export async function draw(bytes: ArrayBuffer, name: string): Promise<{ size: number; png: string }[]> {
+export async function draw(bytes: ArrayBuffer, name: string): Promise<Drawn[]> {
   const extension = name.split('.').pop()?.toLowerCase() ?? '';
   const url = URL.createObjectURL(new Blob([bytes], { type: TYPES[extension] ?? '' }));
   try {
@@ -70,7 +63,7 @@ export async function draw(bytes: ArrayBuffer, name: string): Promise<{ size: nu
     } catch {
       throw new Error(UNREADABLE);
     }
-    const drawn: { size: number; png: string }[] = [];
+    const drawn: Drawn[] = [];
     let previous: HTMLCanvasElement | null = null;
     for (const side of SIZES) {
       const canvas = document.createElement('canvas');
@@ -101,7 +94,7 @@ export async function draw(bytes: ArrayBuffer, name: string): Promise<{ size: nu
 /** What went wrong, in words: the core answers with a sentence, the drawing with an error. */
 const reason = (e: unknown) => (typeof e === 'string' ? e : e instanceof Error ? e.message : String(e));
 
-export const iconInUse = () => invoke<InUse | null>('app_icon_get');
+export const iconInUse = () => ports.desktop.icon();
 
 /**
  * Makes the image at `path` the icon of the application. `launcher`: why the dock keeps the
@@ -109,10 +102,10 @@ export const iconInUse = () => invoke<InUse | null>('app_icon_get');
  */
 export async function chooseIcon(path: string): Promise<{ inUse: InUse | null; launcher: string | null }> {
   try {
-    const bytes = await invoke<ArrayBuffer>('app_icon_read', { path });
+    const bytes = await ports.desktop.readImage(path);
     const name = fileName(path);
     const images = await draw(bytes, name);
-    const applied = await invoke<{ launcher: string | null }>('app_icon_set', { name, images });
+    const applied = await ports.desktop.setIcon(name, images);
     return { inUse: await iconInUse(), launcher: applied.launcher };
   } catch (e) {
     throw new Error(reason(e));
@@ -122,7 +115,7 @@ export async function chooseIcon(path: string): Promise<{ inUse: InUse | null; l
 /** Brings back the Ramure icon. `keep`: the image is kept aside for the "Undo" of "Reset all". */
 export async function clearIcon(keep = false): Promise<void> {
   try {
-    await invoke('app_icon_clear', { keep });
+    await ports.desktop.clearIcon(keep);
   } catch (e) {
     throw new Error(reason(e));
   }
@@ -131,7 +124,7 @@ export async function clearIcon(keep = false): Promise<void> {
 /** The "Undo" of "Reset all": the image kept aside becomes the icon again. */
 export async function restoreIcon(): Promise<{ inUse: InUse | null; launcher: string | null }> {
   try {
-    const applied = await invoke<{ launcher: string | null }>('app_icon_restore');
+    const applied = await ports.desktop.restoreIcon();
     return { inUse: await iconInUse(), launcher: applied.launcher };
   } catch (e) {
     throw new Error(reason(e));

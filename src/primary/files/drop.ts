@@ -1,5 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { ports } from '../app/ports';
 
 // Files dragged onto the window from the system: Explorer, the Files of Ubuntu, any other program
 // (guidelines, 9.24, "A drop from the system"). The page sees the drag, but the webview hides the
@@ -36,9 +35,9 @@ let waiting: ((paths: string[]) => void) | null = null;
 /** Listens to the paths of the drags from the system: those of a drag that enters the window, on
  *  Linux, and those of a drop, on Windows. */
 export function listenDrops(entered: (paths: string[]) => void) {
-  void listen<string[]>('files-dragged', (event) => entered(event.payload));
-  void listen<string[]>('files-dropped', (event) => {
-    waiting?.(event.payload);
+  void ports.files.onDragged(entered);
+  void ports.files.onDropped((paths) => {
+    waiting?.(paths);
     waiting = null;
   });
 }
@@ -49,7 +48,7 @@ export function listenDrops(entered: (paths: string[]) => void) {
  */
 export function droppedPaths(e: DragEvent): Promise<string[]> {
   const webview = webview2();
-  if (!webview) return invoke<string[]>('files_dragged').catch(() => []);
+  if (!webview) return ports.files.dragged().catch(() => []);
   const dropped = e.dataTransfer?.files;
   // A WebView2 too old to hand files over: nothing to read.
   if (!webview.postMessageWithAdditionalObjects || !dropped?.length) return Promise.resolve([]);

@@ -2,9 +2,10 @@
   // The group "IDE" of the "Git" section (guidelines, 9.18, "IDE"): the IDEs found, each shown in
   // the tab row or not, the programs added by hand, "Look again" and "Add another…".
   import { tick } from 'svelte';
-  import { open as pick } from '@tauri-apps/plugin-dialog';
+  import { ports } from '../app/ports';
   import { ides } from './ide.svelte';
-  import { prefs, type Ide } from './prefs.svelte';
+  import { prefs } from './prefs.svelte';
+  import type { Ide } from '../../domain/desktop/model/types';
   import { announcer } from '../ui/announce.svelte';
   import { focusBack } from '../ui/focus';
   import Switch from '../ui/Switch.svelte';
@@ -27,15 +28,15 @@
   async function addAnother() {
     told = '';
     refused = null;
-    let chosen: string | string[] | null;
+    let chosen: string | null;
     try {
-      chosen = await pick({ title: 'Choose the program of your IDE', multiple: false, directory: false });
+      chosen = await ports.picker.file({ title: 'Choose the program of your IDE' });
     } catch (e) {
       // What happened, what to do, then the reason as the system gave it (guidelines, 12).
       refused = { text: 'The file picker could not open. Try again, or put the program of your IDE in the PATH, then “Look again”.', reason: e instanceof Error ? e.message : String(e) };
       return;
     }
-    if (typeof chosen !== 'string') return;
+    if (chosen === null) return;
     try {
       const ide = await ides.add(chosen);
       told = `${ide.name} added.`;

@@ -2,18 +2,10 @@
 // resumed connection (guidelines, 9.15, "The log of a session"). The Rust core writes what is
 // shown; here, we decide where and under what name.
 
-import { invoke } from '@tauri-apps/api/core';
-import { join } from '@tauri-apps/api/path';
+import { ports } from '../app/ports';
+import type { JournalOpen } from '../../domain/sessions/model/types';
 import type { Terminal } from '@xterm/xterm';
 import { prefs } from '../settings/prefs.svelte';
-
-/** What the core receives to open a log, or to resume one. */
-export interface JournalOpen {
-  path: string;
-  header: string;
-  note?: string | null;
-  backlog?: string | null;
-}
 
 const two = (n: number) => String(n).padStart(2, '0');
 /** `11:05 PM`, the American time (guidelines, section 12), built by hand: `Intl` puts a narrow
@@ -23,7 +15,7 @@ const time = (d: Date) => `${d.getHours() % 12 || 12}:${two(d.getMinutes())} ${d
 /** The log folder: the one chosen in the settings, otherwise the default of the Rust core,
  *  `Documents/Ramure/Logs`. */
 export async function journalDir(): Promise<string> {
-  return prefs.journalDir || (await invoke<string | null>('journal_default_dir')) || '';
+  return prefs.journalDir || (await ports.sessions.journalFolder()) || '';
 }
 
 /** `test-server_2026-11-11_23-05-12.log`: a character that a file name cannot hold becomes
@@ -46,7 +38,7 @@ export const resumed = (d = new Date()) => `— connection lost, resumed at ${ti
 /** A new log: `stem` names the file, `title` starts its first line. */
 export async function newJournal(stem: string, title: string): Promise<JournalOpen> {
   const now = new Date();
-  return { path: await join(await journalDir(), fileName(stem, now)), header: header(title, now) };
+  return { path: await ports.desktop.pathIn(await journalDir(), fileName(stem, now)), header: header(title, now) };
 }
 
 /** What the terminal already shows, as text, its wrapped lines joined again. The line of the

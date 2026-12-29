@@ -1,7 +1,5 @@
 <script lang="ts">
-  import { invoke } from '@tauri-apps/api/core';
-  import { homeDir } from '@tauri-apps/api/path';
-  import { open } from '@tauri-apps/plugin-dialog';
+  import { ports } from '../app/ports';
   import Icon from '../ui/Icon.svelte';
   import { veil } from '../ui/veil';
   import { closeDialog, focusBack } from '../ui/focus';
@@ -90,7 +88,7 @@
     busy = true;
     error = '';
     try {
-      const key = await invoke<KeyInfo>('ssh_key_generate', { name: name.trim(), passphrase, comment });
+      const key = await ports.hosts.generateKey(name.trim(), passphrase, comment);
       await ssh.loadKeys();
       creating = false;
       passphrase = '';
@@ -127,13 +125,13 @@
   async function importKey() {
     let home: string | undefined;
     try {
-      home = await homeDir();
+      home = await ports.desktop.homeFolder();
     } catch {
       home = undefined; // no home folder: the picker opens where the system decides
     }
     let picked: string | null;
     try {
-      picked = await open({ title: 'Choose a private key', multiple: false, directory: false, defaultPath: home });
+      picked = await ports.picker.file({ title: 'Choose a private key', startIn: home });
     } catch (e) {
       result = { ok: false, text: `The file picker could not open: ${said(e)}` };
       return;
@@ -142,7 +140,7 @@
     importing = true;
     result = null;
     try {
-      const key = await invoke<KeyInfo>('ssh_key_import', { path: picked });
+      const key = await ports.hosts.importKey(picked);
       await ssh.loadKeys();
       result = { ok: true, text: `Key imported: ${key.path}` };
     } catch (err) {

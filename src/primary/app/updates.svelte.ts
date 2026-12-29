@@ -1,38 +1,15 @@
 // In-app updates (guidelines, section 9.23): what the core knows of a newer version, and the two
 // steps of its install. The settings show this state; the rail shows that a version waits.
 
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { ports } from './ports';
 import { prefs } from '../settings/prefs.svelte';
-
-/** How this copy was installed. `null`: built from the sources. */
-export type Installer = 'deb' | 'appimage' | 'nsis';
-
-interface Info {
-  version: string;
-  canUpdate: boolean;
-  installer: Installer | null;
-}
-
-/** A newer version, as its release announces it. */
-export interface Available {
-  version: string;
-  /** In milliseconds since the epoch, when the release says it. */
-  published: number | null;
-}
-
-/** Why a step failed: what happened and what to do, then the reason of the system as it is. */
-export interface Failure {
-  message: string;
-  reason: string | null;
-  /** The download is gone: the version is available again, not ready. */
-  discarded?: boolean;
-}
+import type { Available, UpdateFailure, UpdateInfo } from '../../domain/desktop/model/types';
 
 /** The last check: when, whether it was asked for, and why it failed. */
 interface Checked {
   at: number;
   manual: boolean;
-  failure: Failure | null;
+  failure: UpdateFailure | null;
 }
 
 /** Where the version found stands. `idle`: none was found. */
@@ -43,11 +20,11 @@ const DAY = 24 * 60 * 60 * 1000;
 const FIRST_CHECK = 10_000;
 
 /** What the core answers when a command fails: a failure, or the text of an unexpected error. */
-const failure = (e: unknown, fallback: string): Failure =>
-  typeof e === 'object' && e !== null && 'message' in e ? (e as Failure) : { message: fallback, reason: typeof e === 'string' ? e : String(e) };
+const failure = (e: unknown, fallback: string): UpdateFailure =>
+  typeof e === 'object' && e !== null && 'message' in e ? (e as UpdateFailure) : { message: fallback, reason: typeof e === 'string' ? e : String(e) };
 
 class Updates {
-  info = $state<Info | null>(null);
+  info = $state<UpdateInfo | null>(null);
   phase = $state<Phase>('idle');
   /** A check is running. */
   checking = $state(false);
@@ -56,7 +33,7 @@ class Updates {
   /** The download: bytes received, and the size when the server gives it. */
   progress = $state<{ done: number; total: number | null }>({ done: 0, total: null });
   /** What kept the download or the install from ending, said in the box. */
-  failed = $state<Failure | null>(null);
+  failed = $state<UpdateFailure | null>(null);
 
   /** A version waits, downloaded or not: the dot of the rail and of "General". */
   waiting = $derived(this.found !== null);
@@ -66,7 +43,7 @@ class Updates {
   /** At startup: what this copy is, then the automatic check, at once and once a day. */
   async start() {
     try {
-      this.info = await invoke<Info>('update_info');
+      this.info = await ports.desktop.updateInfo();
     } catch {
       // The core does not answer: no version to show, and nothing to update.
       this.info = null;
@@ -93,7 +70,7 @@ class Updates {
     if (this.phase !== 'idle' && this.phase !== 'available') return;
     this.checking = true;
     try {
-      const found = await invoke<Available | null>('update_check');
+      const found = await ports.desktop.checkUpdate();
       // A newer version than the one that waited takes its place, and its failure goes with it.
       if (found?.version !== this.found?.version) this.failed = null;
       this.found = found;
@@ -112,13 +89,11 @@ class Updates {
     this.phase = 'downloading';
     this.failed = null;
     this.progress = { done: 0, total: null };
-    const onProgress = new Channel<{ done: number; total: number | null; verifying: boolean }>();
-    onProgress.onmessage = ({ done, total, verifying }) => {
-      this.progress = { done, total };
-      if (verifying && this.phase === 'downloading') this.phase = 'verifying';
-    };
     try {
-      const done = await invoke<boolean>('update_download', { onProgress });
+      const done = await ports.desktop.downloadUpdate(({ done, total, verifying }) => {
+        this.progress = { done, total };
+        if (verifying && this.phase === 'downloading') this.phase = 'verifying';
+      });
       this.phase = done ? 'ready' : 'available';
     } catch (e) {
       this.failed = failure(e, 'The download failed. Check your connection, then try again.');
@@ -129,7 +104,7 @@ class Updates {
   /** "Stop downloading": the download stops; the version is still available. */
   async cancel() {
     if (this.phase !== 'downloading') return;
-    await invoke('update_cancel').catch(() => {});
+    await ports.desktop.cancelUpdate().catch(() => {});
   }
 
   /** Installs and restarts. Comes back only on a failure: the download is kept. */
@@ -138,7 +113,7 @@ class Updates {
     this.phase = 'installing';
     this.failed = null;
     try {
-      await invoke('update_install');
+      await ports.desktop.installUpdate();
     } catch (e) {
       this.failed = failure(e, 'The update was not installed. Ramure is unchanged.');
       this.phase = this.failed.discarded ? 'available' : 'ready';

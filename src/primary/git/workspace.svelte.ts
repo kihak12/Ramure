@@ -1,18 +1,13 @@
 // Git workspace: the open tabs (one repository each) and the recent repositories.
 // The tabs are reopened at startup.
 
-import { invoke } from '@tauri-apps/api/core';
-import { open } from '@tauri-apps/plugin-dialog';
+import { ports } from '../app/ports';
 import { mayCloseRepo } from '../sessions/guard';
 import { closeEditorWindows } from './editorWindow.svelte';
 import { toasts } from '../ui/toasts.svelte';
 import { Repo } from './repo.svelte';
-import type { CommandLog, Done } from '../../domain/git/model/types';
+import type { CommandLog } from '../../domain/git/model/types';
 
-const STORAGE_TABS = 'ramure.tabs';
-const STORAGE_RECENTS = 'ramure.recents';
-/** Former key, from the time when Ramure opened only one repository. */
-const STORAGE_LEGACY = 'ramure.repo';
 const MAX_RECENTS = 12;
 
 export interface Recent {
@@ -32,30 +27,13 @@ interface SavedTabs {
   active: number;
 }
 
-function read<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function write(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* storage unavailable: nothing is remembered for next time */
-  }
-}
-
 /** Last element of a path, with either separator. */
 export const basename = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? path;
 
 class Workspace {
   tabs = $state.raw<Tab[]>([]);
   activeId = $state(0);
-  recents = $state.raw<Recent[]>(read<Recent[]>(STORAGE_RECENTS, []));
+  recents = $state.raw<Recent[]>((ports.storage.read('recents') as Recent[] | null) ?? []);
   /** True while the clone dialog is open. */
   cloning = $state(false);
 
@@ -65,13 +43,9 @@ class Workspace {
   #restoring = true;
 
   constructor() {
-    let legacy = '';
-    try {
-      legacy = localStorage.getItem(STORAGE_LEGACY) ?? '';
-    } catch {
-      /* storage unavailable */
-    }
-    const saved = read<SavedTabs>(STORAGE_TABS, { paths: legacy ? [legacy] : [], active: 0 });
+    // From the time when Ramure opened only one repository.
+    const legacy = ports.storage.read('repo') as string | null;
+    const saved = (ports.storage.read('tabs') as SavedTabs | null) ?? { paths: legacy ? [legacy] : [], active: 0 };
     const tabs = saved.paths.map((path) => this.#create(path));
     if (!tabs.length) tabs.push(this.#create());
     this.tabs = tabs;
@@ -91,7 +65,7 @@ class Workspace {
     if (this.#restoring) return;
     const open = this.tabs.filter((tab) => tab.repo.path);
     const active = this.active;
-    write(STORAGE_TABS, {
+    ports.storage.write('tabs', {
       paths: open.map((tab) => tab.repo.path),
       active: Math.max(0, active ? open.indexOf(active) : 0),
     } satisfies SavedTabs);
@@ -102,7 +76,7 @@ class Workspace {
     if (!path) return;
     const entry: Recent = { path, name: repo.result?.name ?? basename(path), at: Date.now() };
     this.recents = [entry, ...this.recents.filter((r) => r.path !== path)].slice(0, MAX_RECENTS);
-    write(STORAGE_RECENTS, this.recents);
+    ports.storage.write('recents', this.recents);
     this.#persist();
   }
 
@@ -168,16 +142,16 @@ class Workspace {
 
   /** Asks for a folder, then opens it. */
   async pick() {
-    const dir = await open({ directory: true, multiple: false, title: 'Open Git repository' });
-    if (typeof dir === 'string') await this.openPath(dir);
+    const dir = await ports.picker.folder({ title: 'Open Git repository' });
+    if (dir !== null) await this.openPath(dir);
   }
 
   /** Asks for a folder, initializes a repository in it, then opens it. */
   async init() {
-    const dir = await open({ directory: true, multiple: false, title: 'Choose the folder of the new repository' });
-    if (typeof dir !== 'string') return;
+    const dir = await ports.picker.folder({ title: 'Choose the folder of the new repository' });
+    if (dir === null) return;
     try {
-      const reply = await invoke<Done<string>>('git_init', { path: dir });
+      const reply = await ports.git.init(dir);
       const tab = await this.openPath(reply.data);
       tab.repo.record(reply.commands);
       toasts.ok('Repository initialized', dir);
@@ -195,7 +169,7 @@ class Workspace {
 
   forget(path: string) {
     this.recents = this.recents.filter((r) => r.path !== path);
-    write(STORAGE_RECENTS, this.recents);
+    ports.storage.write('recents', this.recents);
   }
 }
 

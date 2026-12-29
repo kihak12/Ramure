@@ -1,20 +1,14 @@
 // State of the SSH module: host book, keys, and open terminals, remote or local.
 
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 import { tick } from 'svelte';
+import { ports } from '../app/ports';
 import { dialogs } from '../ui/dialogs.svelte';
 import { toasts } from '../ui/toasts.svelte';
 import type { Carrying } from './guard';
-import { secretsHeld, type SecretRef } from '../hosts/secrets';
-import { addressOf, count, listenOf, usualPort, type Host, type KeyInfo, type Tunnel } from '../../domain/hosts/model/types';
+import { secretsHeld } from '../hosts/secrets';
+import { addressOf, count, listenOf, usualPort, type Host, type ImportSource, type KeyInfo, type SecretRef, type Tunnel } from '../../domain/hosts/model/types';
 import type { TunnelState } from '../../domain/sessions/model/types';
 import { focusWithRing } from '../ui/focus';
-import { open as openFile } from '@tauri-apps/plugin-dialog';
-import { homeDir } from '@tauri-apps/api/path';
-
-/** Where an import of hosts comes from (src-tauri/src/domain/hosts/use_cases/exchange_hosts.rs). */
-export type ImportSource = 'ramure' | 'filezilla' | 'putty';
 
 /** PuTTY keeps its sessions in the registry on Windows, in files on Linux. */
 const onWindows = typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent);
@@ -188,12 +182,12 @@ class Ssh {
   async load() {
     this.#listenTunnels();
     try {
-      this.hosts = await invoke<Host[]>('hosts_list');
+      this.hosts = await ports.hosts.list();
     } catch (e) {
       toasts.err('The hosts could not be loaded', message(e));
     }
     try {
-      this.defaultUser = (await invoke<{ user: string }>('ssh_defaults')).user;
+      this.defaultUser = await ports.hosts.defaultUser();
     } catch {
       /* the user will be typed in the form */
     }
@@ -203,7 +197,7 @@ class Ssh {
 
   async loadKeys() {
     try {
-      this.keys = await invoke<KeyInfo[]>('ssh_keys_list');
+      this.keys = await ports.hosts.keys();
     } catch {
       this.keys = [];
     }
@@ -213,8 +207,8 @@ class Ssh {
    *  notification would stay under its veil (guidelines, 9.11). */
   async save(host: Host): Promise<Host | string> {
     try {
-      const saved = await invoke<Host>('host_save', { host });
-      this.hosts = await invoke<Host[]>('hosts_list');
+      const saved = await ports.hosts.save(host);
+      this.hosts = await ports.hosts.list();
       this.#followHost(saved);
       return saved;
     } catch (e) {
@@ -225,7 +219,7 @@ class Ssh {
   /** True if the host was deleted. `failed`: who to tell the failure to, instead of a notification. */
   async remove(host: Host, failed?: (text: string) => void): Promise<boolean> {
     try {
-      await invoke('host_delete', { id: host.id });
+      await ports.hosts.delete(host.id);
       this.hosts = this.hosts.filter((h) => h.id !== host.id);
       toasts.ok('Host deleted', host.alias);
       return true;
@@ -294,13 +288,10 @@ class Ssh {
     try {
       // On Linux, PuTTY keeps a file per session in ~/.putty/sessions: the folder is chosen.
       const folder = source === 'putty' && !onWindows;
-      const home = folder ? await homeDir().catch(() => '') : '';
-      const picked = await openFile(
-        folder
-          ? { title: 'Choose the folder of the sessions of PuTTY', multiple: false, directory: true, defaultPath: home ? `${home}/.putty/sessions` : undefined }
-          : { title: picker.title, multiple: false, directory: false, filters: [{ name: picker.name, extensions: picker.extensions }] },
-      );
-      path = typeof picked === 'string' ? picked : null;
+      const home = folder ? await ports.desktop.homeFolder().catch(() => '') : '';
+      path = folder
+        ? await ports.picker.folder({ title: 'Choose the folder of the sessions of PuTTY', startIn: home ? `${home}/.putty/sessions` : undefined })
+        : await ports.picker.file({ title: picker.title, kind: { name: picker.name, extensions: picker.extensions } });
     } catch (e) {
       toasts.err('The file picker could not open', message(e));
       return;
@@ -310,8 +301,8 @@ class Ssh {
 
   async importConfig() {
     try {
-      const report = await invoke<{ added: number; skipped: number }>('hosts_import');
-      this.hosts = await invoke<Host[]>('hosts_list');
+      const report = await ports.hosts.importConfig();
+      this.hosts = await ports.hosts.list();
       const added = report.added ? `${report.added} host${report.added === 1 ? '' : 's'} imported` : 'No new hosts';
       toasts.ok(added, report.skipped ? `${report.skipped} already listed.` : '');
     } catch (e) {
@@ -410,7 +401,7 @@ class Ssh {
   tunnelsClose(session: Session, resumable = false) {
     const t = session.tunnels;
     if (!t) return;
-    if (t.live) void invoke('tunnels_close', { group: t.group }).catch(() => {});
+    if (t.live) void ports.sessions.closeTunnels(t.group).catch(() => {});
     // A new key: what the core still says of the old group no longer reaches this session.
     t.group = crypto.randomUUID();
     t.live = false;
@@ -433,7 +424,7 @@ class Ssh {
     t.states[tunnel.id] = { ...IDLE, state: 'starting', lastFailure: t.states[tunnel.id]?.lastFailure ?? null };
     const group = t.group;
     try {
-      await invoke('tunnel_start', { group, owner: session.host.alias || session.host.hostname, tunnel: { ...tunnel } });
+      await ports.sessions.startTunnel(group, session.host.alias || session.host.hostname, { ...tunnel });
     } catch (e) {
       if (t.group !== group) return;
       this.#tunnelState(session, { group, id: tunnel.id, state: 'failed', connections: 0, error: message(e), lastFailure: null });
@@ -450,7 +441,7 @@ class Ssh {
     if (t.states[id]) t.states[id] = { ...t.states[id], state: 'stopped', connections: 0, error: null };
     if (!t.live) return;
     try {
-      await invoke('tunnel_stop', { group: t.group, id });
+      await ports.sessions.stopTunnel(t.group, id);
     } catch (e) {
       toasts.err('The tunnel could not be stopped', message(e));
     }
@@ -534,9 +525,9 @@ class Ssh {
   #listenTunnels() {
     if (this.#listening) return;
     this.#listening = true;
-    void listen<TunnelState>('tunnel-state', (event) => {
-      const session = this.sessions.find((s) => s.tunnels?.group === event.payload.group);
-      if (session) this.#tunnelState(session, event.payload);
+    void ports.sessions.onTunnel((state) => {
+      const session = this.sessions.find((s) => s.tunnels?.group === state.group);
+      if (session) this.#tunnelState(session, state);
     });
   }
 

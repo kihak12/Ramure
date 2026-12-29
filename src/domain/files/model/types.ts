@@ -1,4 +1,6 @@
 // Mirror of the structures of the Files module (src-tauri/src/domain/files/model).
+import type { Encryption } from '../../hosts/model/types';
+import type { TestParams } from '../../sessions/model/types';
 
 // The sizes, in their own module so that `npm test` reads them (scripts/speed.test.mjs).
 export { size, sizeOf } from './sizes.ts';
@@ -56,6 +58,32 @@ export type FtpError =
   | ({ kind: 'certificate' } & Unverified)
   | { kind: 'other'; message: string };
 
+export interface SftpParams extends TestParams {
+  /** Keep the typed secret in the keyring, once it has worked. */
+  rememberSecret: boolean;
+}
+
+export interface FtpParams {
+  host: string;
+  port: number;
+  security: Encryption;
+  user: string;
+  anonymous: boolean;
+  /** `null`: the one the keyring keeps, or it is asked for. */
+  password: string | null;
+  acceptCertificate: string | null;
+  rememberCertificate: boolean;
+  rememberSecret: boolean;
+}
+
+/** A test of an FTP host that signed in; `listFailed`: why its files could not be listed. */
+export interface FtpTested {
+  authMethod: string;
+  connectMs: number;
+  learnFailed?: string | null;
+  listFailed?: string | null;
+}
+
 export interface SftpOpened {
   id: number;
   home: string;
@@ -86,8 +114,24 @@ export interface Summary {
   failed: { path: string; reason: string }[];
 }
 
+/** What a move did; `taken`: the names left where they were, the folder having them already. */
+export interface Moved {
+  moved: number;
+  taken: string[];
+}
+
 /** What a copy does with a name the folder it goes into already has (src-tauri/src/domain/files/model/transfer.rs). */
 export type Taken = 'skip' | 'replace' | 'keepBoth';
+
+export interface TransferParams {
+  /** Given by the interface, to cancel it. */
+  id: number;
+  from: Place;
+  to: Place;
+  sources: string[];
+  dest: string;
+  taken: Taken;
+}
 
 /**
  * `name` with the number `n`, as "Keep both" names a copy: "report (1).pdf", the number before the

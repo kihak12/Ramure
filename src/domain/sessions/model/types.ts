@@ -1,5 +1,66 @@
 // Mirror of the structures of the sessions (src-tauri/src/domain/sessions/model).
 
+/** How a session signs in. A secret left out is the one the keyring keeps, or is asked for. */
+export type Auth =
+  | { kind: 'auto' }
+  | { kind: 'keyFile'; path: string; passphrase: string | null }
+  | { kind: 'password'; password: string | null };
+
+/** The server to reach, and what the user answered about its fingerprint. */
+export interface TestParams {
+  host: string;
+  port: number;
+  user: string;
+  auth: Auth;
+  acceptFingerprint: string | null;
+  rememberHost: boolean;
+}
+
+/** What the core receives to open a log, or to resume one. */
+export interface JournalOpen {
+  path: string;
+  header: string;
+  note?: string | null;
+  backlog?: string | null;
+}
+
+export interface ConnectParams extends TestParams {
+  cols: number;
+  rows: number;
+  /** Run as the session opens. */
+  startupCommand: string | null;
+  /** Keep the typed secret in the keyring, once it has worked. */
+  rememberSecret: boolean;
+  journal: JournalOpen | null;
+  /** The group of its tunnels: that of the tab, which outlives a connection. */
+  group: string;
+}
+
+/** A test that signed in. */
+export interface Tested {
+  knownHost: boolean;
+  learnFailed?: string | null;
+  authMethod: string;
+  connectMs: number;
+}
+
+export interface LocalParams {
+  cols: number;
+  rows: number;
+  /** The folder it starts in; `null` for the home folder. */
+  cwd: string | null;
+  journal: JournalOpen | null;
+}
+
+/** The shell of this machine, once started. */
+export interface LocalOpened {
+  id: number;
+  shell: string;
+  cwd: string;
+  /** The log that was asked for could not be opened: why. */
+  journalFailed?: string | null;
+}
+
 /** What the core says of a tunnel of a session, at every change (event `tunnel-state`). */
 export interface TunnelState {
   group: string;

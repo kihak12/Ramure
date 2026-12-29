@@ -6,7 +6,6 @@
   import { veil } from './veil';
   import { closeDialog } from './focus';
   import { dialogs, type Answers, type Field } from './dialogs.svelte';
-  import { open as pick } from '@tauri-apps/plugin-dialog';
 
   let element = $state<HTMLDialogElement>();
   let values = $state<Answers>({});
@@ -182,6 +181,7 @@
                 />
                 <!-- A file of this machine: the picker of the system fills the field (guidelines, 9.10). -->
                 {#if field.browse}
+                  {@const browse = field.browse}
                   <button
                     class="btn small"
                     type="button"
@@ -189,11 +189,11 @@
                     onclick={async (e) => {
                       // Inside the label, a click would also go to the field.
                       e.preventDefault();
-                      const chosen = await pick({ title: field.browse, multiple: false, directory: false }).catch((err: unknown) => {
+                      const chosen = await browse().catch((err: unknown) => {
                         refusal = `The file picker could not open. Type it instead. (${err instanceof Error ? err.message : String(err)})`;
                         return null;
                       });
-                      if (typeof chosen === 'string') {
+                      if (chosen !== null) {
                         values[field.name] = chosen;
                         refusal = '';
                       }

@@ -1,11 +1,11 @@
 // Ramure's settings, shared by every open repository. They are changed on the settings page
 // (src/primary/settings/) and kept at once.
 
+import { ports } from '../app/ports';
 import type { Module } from '../app/modules.svelte';
+import type { Ide } from '../../domain/desktop/model/types';
+import type { PullMode } from '../../domain/git/model/types';
 
-const STORAGE_KEY = 'ramure.settings';
-
-export type PullMode = 'ff-only' | 'rebase' | 'merge';
 /** `ribbon`: author dots and colored ribbons. `classic`: points and curves, more compact. */
 export type GraphStyle = 'ribbon' | 'classic';
 export type DiffMode = 'unified' | 'split';
@@ -71,17 +71,6 @@ export interface Settings {
   startModule: StartModule;
 }
 
-/** An IDE that can be opened (`src-tauri/src/domain/desktop/model/ide.rs`): `command` holds `{folder}`. */
-export interface Ide {
-  id: string;
-  name: string;
-  short: string;
-  command: string[];
-  path: string;
-  /** Its own icon, read from the system, as a `data:` URL (guidelines, 7). */
-  icon: string | null;
-}
-
 export const DEFAULTS: Readonly<Settings> = { limit: 10000, autoFetch: 5, pullMode: 'ff-only', graphStyle: 'ribbon', diffMode: 'unified', changesView: 'list', theme: 'system', palette: 'slate', terminalColors: 'app', sshReconnect: true, journalDir: '', updateCheck: true, dateFormat: 'mdy', clock: '24', fileIcons: 'outline', textEditor: '', openWith: [], ideHidden: [], ideAdded: [], ideLast: '', startModule: 'last' };
 
 /** The values of "Module at startup", in the order of its list. */
@@ -91,15 +80,11 @@ export const START_MODULES: readonly StartModule[] = ['last', 'git', 'ssh', 'fil
 export const AUTO_FETCH = { min: 0, max: 60 } as const;
 
 function read(): Settings {
-  try {
-    const saved: Settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') };
-    saved.palette = FORMER_PALETTES[saved.palette] ?? saved.palette;
-    if (!START_MODULES.includes(saved.startModule)) saved.startModule = DEFAULTS.startModule;
-    if (!FILE_ICONS.includes(saved.fileIcons)) saved.fileIcons = DEFAULTS.fileIcons;
-    return saved;
-  } catch {
-    return { ...DEFAULTS };
-  }
+  const saved: Settings = { ...DEFAULTS, ...(ports.storage.read('settings') as Partial<Settings> | null) };
+  saved.palette = FORMER_PALETTES[saved.palette] ?? saved.palette;
+  if (!START_MODULES.includes(saved.startModule)) saved.startModule = DEFAULTS.startModule;
+  if (!FILE_ICONS.includes(saved.fileIcons)) saved.fileIcons = DEFAULTS.fileIcons;
+  return saved;
 }
 
 export const prefs = $state<Settings>(read());
@@ -107,9 +92,5 @@ export const prefs = $state<Settings>(read());
 /** Saves one or more settings. */
 export function savePrefs(next: Partial<Settings>) {
   Object.assign(prefs, next);
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
-  } catch {
-    /* storage unavailable: the settings hold for this session */
-  }
+  ports.storage.write('settings', prefs);
 }
