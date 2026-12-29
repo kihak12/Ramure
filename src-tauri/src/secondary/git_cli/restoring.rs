@@ -349,6 +349,24 @@ mod tests {
     }
 
     #[test]
+    fn a_new_branch_is_not_left_behind_when_changes_prevent_the_switch() {
+        let repo = Scratch::new("undo-create-refused");
+        let first = commit(&repo, "a.txt", "one\n", "first");
+        let second = commit(&repo, "a.txt", "two\n", "second");
+        repo.git(&["switch", "-q", "-c", "topic", &first]);
+        let step = Step::BranchCreate { name: "topic".into(), sha: first.clone(), from: Some(Target { branch: Some("main".into()), sha: second }) };
+        assert_eq!(undo(&repo, &step).refused, None);
+        repo.write("a.txt", "in progress\n");
+        assert_eq!(redo(&repo, &step).refused.unwrap().why, Why::Changes);
+        assert_eq!((current(&repo).as_str(), at(&repo, "topic")), ("main", None));
+        assert_eq!(fs::read_to_string(repo.0.join("a.txt")).unwrap(), "in progress\n");
+        // Once the changes are out of the way, the same redo works.
+        repo.git(&["restore", "a.txt"]);
+        assert_eq!(redo(&repo, &step).refused, None);
+        assert_eq!((current(&repo).as_str(), at(&repo, "topic")), ("topic", Some(first)));
+    }
+
+    #[test]
     fn deleted_branches_come_back_linked_to_their_remote_branch_even_gone() {
         let origin = Scratch::new("undo-many-origin");
         origin.git(&["config", "receive.denyCurrentBranch", "ignore"]);
