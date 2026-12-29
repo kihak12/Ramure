@@ -376,6 +376,19 @@ npm test
 `npm test` runs the tests of the interface's own logic, such as the order of the lines kept from
 a conflict; Node reads the TypeScript files as they are.
 
+Every pull request runs these three commands on Windows and Ubuntu, in the workflow
+`.github/workflows/checks.yml`.
+
+The tests of SFTP and FTP need a server; without one they pass without testing anything. On Linux,
+a script runs both servers, as the current user and on 127.0.0.1 only, and names them to the tests:
+
+```bash
+servers=$(scripts/test-servers.sh start) && (cd src-tauri && env $servers cargo test)
+scripts/test-servers.sh stop
+```
+
+It needs the packages `openssh-server`, `proftpd-core` and `proftpd-mod-crypto`.
+
 To run the SFTP test against a real server, name it and the key that opens it:
 
 ```bash
@@ -401,8 +414,8 @@ cd src-tauri && RAMURE_TEST_REPO=/path/to/repository cargo test real_repo -- --n
 | --- | --- |
 | `src/` | Svelte 5 interface: `lib/git/`, `lib/ssh/`, `lib/files/`, `lib/compare/`, `lib/settings/`, `lib/ui/`; the design tokens are in `app.css` |
 | `docs/` | The [design guidelines](docs/design-guidelines.md), [how to release](docs/releasing.md), the logo in `logo/`, and screenshots of the application in `screenshots/` |
-| `scripts/` | Checks run by `npm run check`, the script that sets the version, the tool that derives the application icons from the logo, and the one that takes screenshots of the application on Linux |
-| `.github/workflows/` | The release workflow, which builds the installers on Windows and Ubuntu |
+| `scripts/` | Checks run by `npm run check`, the script that sets the version, the tool that derives the application icons from the logo, the one that runs the servers of the tests, and the one that takes screenshots of the application on Linux |
+| `.github/workflows/` | The checks of every pull request, and the release workflow, which builds the installers on Windows and Ubuntu |
 | `src-tauri/src/git/` | Running git, the log parser, lane computation |
 | `src-tauri/src/ssh/` | russh sessions, reading `~/.ssh/config`, the host book and keys |
 | `src-tauri/src/files/` | The file explorer: folders of this machine and of the hosts over SFTP or FTP, transfers between them |

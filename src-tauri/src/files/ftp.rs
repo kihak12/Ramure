@@ -934,16 +934,20 @@ mod tests {
     /// `user:password@host:port:explicit|implicit|none`. Without it, those tests return at once.
     fn test_target() -> Option<Target> {
         let spec = std::env::var("RAMURE_FTP_TEST").ok()?;
-        let (account, rest) = spec.rsplit_once('@')?;
-        let (user, password) = account.split_once(':')?;
-        let mut parts = rest.split(':');
-        let (host, port, security) = (parts.next()?, parts.next()?.parse().ok()?, parts.next()?);
-        let security = match security {
-            "implicit" => Security::Implicit,
-            "none" => Security::None,
-            _ => Security::Explicit,
+        let read = || {
+            let (account, rest) = spec.rsplit_once('@')?;
+            let (user, password) = account.split_once(':')?;
+            let mut parts = rest.split(':');
+            let (host, port, security) = (parts.next()?, parts.next()?.parse().ok()?, parts.next()?);
+            let security = match security {
+                "explicit" => Security::Explicit,
+                "implicit" => Security::Implicit,
+                "none" => Security::None,
+                _ => return None,
+            };
+            Some(Target { host: host.into(), port, security, user: user.into(), password: password.into() })
         };
-        Some(Target { host: host.into(), port, security, user: user.into(), password: password.into() })
+        Some(read().expect("RAMURE_FTP_TEST is user:password@host:port:explicit|implicit|none"))
     }
 
     #[tokio::test]

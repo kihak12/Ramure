@@ -1006,17 +1006,21 @@ mod tests {
     use super::*;
 
     /// An SFTP connection for the tests that need a server: `RAMURE_SFTP_TEST` names it as
-    /// `user@host:port:key`. Without it, those tests return at once.
+    /// `user@host:port:key`. Without it, those tests return at once; with it, a server that
+    /// cannot be reached fails them.
     async fn test_remote() -> Option<Arc<Remote>> {
         let spec = std::env::var("RAMURE_SFTP_TEST").ok()?;
-        let (account, rest) = spec.split_once('@')?;
-        let mut parts = rest.splitn(3, ':');
-        let (host, port, key) = (parts.next()?, parts.next()?.parse::<u16>().ok()?, parts.next()?);
+        let read = || {
+            let (account, rest) = spec.split_once('@')?;
+            let mut parts = rest.splitn(3, ':');
+            Some((account, parts.next()?, parts.next()?.parse::<u16>().ok()?, parts.next()?))
+        };
+        let (account, host, port, key) = read().expect("RAMURE_SFTP_TEST is user@host:port:key");
         let auth = || Auth::KeyFile { path: key.to_string(), passphrase: None };
         let opened = match ssh::open_authenticated(host, port, account, &auth(), None, false, None).await {
             Ok(opened) => opened,
             Err(SshError::HostKeyUnknown { fingerprint, .. }) => {
-                ssh::open_authenticated(host, port, account, &auth(), Some(fingerprint), false, None).await.ok()?
+                ssh::open_authenticated(host, port, account, &auth(), Some(fingerprint), false, None).await.unwrap()
             }
             Err(e) => panic!("{e:?}"),
         };
