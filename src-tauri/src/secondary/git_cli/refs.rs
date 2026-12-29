@@ -125,6 +125,23 @@ impl References for Repo {
         quiet(&self.dir, &["symbolic-ref", "--short", "--quiet", "HEAD"])
     }
 
+    fn current_commit(&self) -> Option<String> {
+        quiet(&self.dir, &["rev-parse", "--verify", "-q", "HEAD"])
+    }
+
+    fn branch_commit(&self, name: &str) -> Option<String> {
+        quiet(&self.dir, &["rev-parse", "--verify", "-q", &format!("refs/heads/{name}^{{commit}}")])
+    }
+
+    /// `for-each-ref` names it even when it is gone, where `@{upstream}` fails.
+    fn upstream(&self, name: &str) -> Option<String> {
+        quiet(&self.dir, &["for-each-ref", "--format=%(upstream:short)", &format!("refs/heads/{name}")])
+    }
+
+    fn holds(&self, tip: &str, sha: &str) -> bool {
+        run(&self.dir, &["merge-base", "--is-ancestor", sha, tip]).is_ok()
+    }
+
     fn branches(&self) -> Result<(Vec<Branch>, HashSet<String>), String> {
         let format = "--format=%(refname)%1f%(objectname)%1f%(upstream:short)%1f%(upstream:track)%1f%(HEAD)";
         // git translates `upstream:track`: English is forced to read it.

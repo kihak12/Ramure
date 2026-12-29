@@ -108,6 +108,9 @@ What was settled there holds for the next contexts:
 - **A value the interface sends is read by the use case.** `"ff-only"` or `"hard"` arrive as
   text, since the contract with the interface is that text. The use case makes a `PullMode` or a
   `ResetMode` of it, or refuses it with a sentence: an adapter only receives what exists.
+- **A refusal is an answer, not an error.** `UndoActions::undo` answers with why it did nothing; an
+  error is a failure of git. Every check comes before the first change, and the tests in memory look
+  at both: the reason, and that nothing was asked for that changes the repository.
 
 **The tests.** A use case is tested on the ports in memory of `secondary/memory/`, without a
 database, a keyring, a disk or a server: `MemoryFs` even cuts its connection in the middle of a

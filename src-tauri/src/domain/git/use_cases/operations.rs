@@ -15,7 +15,7 @@ pub fn guarded(repo: &dyn Repository, result: Result<String, String>) -> Result<
 }
 
 /// Before rewriting the history, keeps the position of the branch among the backups of Ramure.
-fn back_up(repo: &dyn Repository, clock: &dyn Clock) -> Result<(), String> {
+pub fn back_up(repo: &dyn Repository, clock: &dyn Clock) -> Result<(), String> {
     match repo.current_branch() {
         Some(branch) => repo.back_up(&backup_name(&branch, clock.now())),
         None => Ok(()), // detached HEAD: no branch moves

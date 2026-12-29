@@ -2,12 +2,14 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::operations::{change_history, guarded, resume};
-use super::{change_refs, on_repository, resolve_conflicts};
+use super::{change_refs, clean_up, on_repository, resolve_conflicts};
+use crate::git::model::audit::Cleaned;
 use crate::git::model::changes::Status;
 use crate::git::model::command_log::Reply;
 use crate::git::model::operations::{HistoryOp, Outcome, PullMode};
 use crate::git::model::patch;
 use crate::git::model::refs::RefOp;
+use crate::git::model::undo::DeletedBranch;
 use crate::git::ports::primary::ChangeRepository;
 use crate::git::ports::secondary::{Git, Repository};
 use crate::shared::ports::secondary::Clock;
@@ -93,6 +95,10 @@ impl ChangeRepository for Changing {
 
     fn change_refs(&self, folder: &str, op: &RefOp) -> Reply<String> {
         on_repository(&*self.git, folder, |repo| change_refs::change(repo, op))
+    }
+
+    fn delete_branches(&self, folder: &str, branches: &[DeletedBranch]) -> Reply<Cleaned> {
+        on_repository(&*self.git, folder, |repo| clean_up::delete(repo, branches))
     }
 
     fn change_history(&self, folder: &str, op: &HistoryOp) -> Reply<Outcome> {

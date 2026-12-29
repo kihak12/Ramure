@@ -4,6 +4,8 @@ use std::path::{Component, Path};
 
 use serde::Serialize;
 
+use super::undo::DeletedBranch;
+
 /// The branches read against main.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,6 +43,22 @@ pub struct Audited {
     pub last_lost: Option<String>,
     /// Another worktree where it is checked out, as seen from this one: git cannot delete it.
     pub worktree: Option<String>,
+}
+
+/// What a clean-up did.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cleaned {
+    pub deleted: Vec<DeletedBranch>,
+    pub kept: Vec<Kept>,
+}
+
+/// A branch that the clean-up left in place, and why.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Kept {
+    pub name: String,
+    pub why: String,
 }
 
 /// `path` as seen from `from`: `../shop-hotfix`; the whole path when they share no folder, or

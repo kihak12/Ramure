@@ -6,17 +6,15 @@
 //! In these files, `reads` and `changes` tell the two kinds of command apart (`CommandLog::read`),
 //! a SHA is numbered in the order it appears in for one operation, and the folders have names.
 
+use ramure_domain::git::model::command_log::{CommandLog, Reply};
 use ramure_domain::git::model::operations::HistoryOp;
 use ramure_domain::git::model::refs::RefOp;
-use ramure_domain::git::ports::primary::{ChangeRepository, CloneRepository, ReadRepository};
-use tauri::async_runtime::block_on;
+use ramure_domain::git::model::rewriting::TodoItem;
+use ramure_domain::git::model::undo::{DeletedBranch, Step, Target};
+use ramure_domain::git::ports::primary::{ChangeRepository, CloneRepository, ReadRepository, RewriteHistory, UndoActions};
 
-use super::cleanup::git_branches_delete;
-use super::ops::*;
-use super::undo::*;
-use super::*;
+use super::scratch::{Scratch, changing, creating, reading, rewriting, strings, undoing};
 use crate::frozen;
-use crate::secondary::git_cli::scratch::{Scratch, changing, creating, reading, strings};
 
 /// What the operations of a test logged, in the text of a file.
 struct Logs {
@@ -48,11 +46,6 @@ impl Logs {
             let end = if log.ok { "" } else { "  => fails" };
             self.text.push_str(&format!("    {kind}  {}{end}\n", steady(&command, &mut shas)));
         }
-    }
-
-    /// Runs a command of the interface, and writes down what it logged.
-    fn run<T>(&mut self, what: &str, reply: impl Future<Output = Reply<T>>) -> Option<T> {
-        self.read(what, block_on(reply))
     }
 
     /// Writes down what the use case behind a command logged.
@@ -337,31 +330,26 @@ fn choosing_what_a_rebase_does_is_frozen() {
     let second = commit(&repo, "b.txt", "b\n", "two");
     let third = commit(&repo, "c.txt", "c\n", "three");
     let pick = |sha: &str| TodoItem { action: "pick".into(), sha: sha.into(), message: None };
-    let rebase = |base: Option<String>, todo: Vec<TodoItem>| {
-        let repo = repo.0.clone();
-        blocking(move |j| rebase_interactive(j, &repo, base.as_deref(), &todo, Some("cp")))
-    };
-    let older = |sha: String| {
-        let repo = repo.0.clone();
-        blocking(move |j| reword(j, &repo, &sha, "Said better", Some("cp")))
-    };
+    let rebase = |base: Option<&str>, todo: &[TodoItem]| rewriting().rebase(&dir(), base, todo);
+    let reword = |sha: &str, message: &str| rewriting().reword(&dir(), sha, message);
+    let older = |sha: String| reword(&sha, "Said better");
 
-    logs.run("git_rebase_plan: from a commit", git_rebase_plan(dir(), second.clone()));
-    logs.run("git_rebase_plan: from the first commit", git_rebase_plan(dir(), first.clone()));
-    logs.run("git_rebase_interactive: after a commit", rebase(Some(first.clone()), vec![pick(&third), pick(&second)]));
-    logs.run("git_rebase_interactive: every commit dropped", rebase(Some(first.clone()), vec![]));
+    logs.read("git_rebase_plan: from a commit", rewriting().rebase_plan(&dir(), &second));
+    logs.read("git_rebase_plan: from the first commit", rewriting().rebase_plan(&dir(), &first));
+    logs.read("git_rebase_interactive: after a commit", rebase(Some(&first), &[pick(&third), pick(&second)]));
+    logs.read("git_rebase_interactive: every commit dropped", rebase(Some(&first), &[]));
     let (two, one) = (sha(&repo, "HEAD"), sha(&repo, "HEAD~2"));
-    logs.run("git_rebase_interactive: from the first commit", rebase(None, vec![pick(&one), pick(&two)]));
+    logs.read("git_rebase_interactive: from the first commit", rebase(None, &[pick(&one), pick(&two)]));
 
-    logs.run("git_reword: the last commit", git_reword(dir(), sha(&repo, "HEAD"), "Two".into()));
-    logs.run("git_reword: an older commit", older(sha(&repo, "HEAD~1")));
-    logs.run("git_reword: an empty message", git_reword(dir(), sha(&repo, "HEAD"), " ".into()));
-    logs.run("git_reword: a commit of another branch", older(third));
+    logs.read("git_reword: the last commit", reword(&sha(&repo, "HEAD"), "Two"));
+    logs.read("git_reword: an older commit", older(sha(&repo, "HEAD~1")));
+    logs.read("git_reword: an empty message", reword(&sha(&repo, "HEAD"), " "));
+    logs.read("git_reword: a commit of another branch", older(third));
     repo.write("a.txt", "changed\n");
-    logs.run("git_reword: an older commit, with changes in the way", older(sha(&repo, "HEAD~1")));
+    logs.read("git_reword: an older commit, with changes in the way", older(sha(&repo, "HEAD~1")));
     repo.git(&["restore", "a.txt"]);
     repo.git(&["switch", "-q", "--detach"]);
-    logs.run("git_reword: an older commit, with HEAD detached", older(sha(&repo, "HEAD~1")));
+    logs.read("git_reword: an older commit, with HEAD detached", older(sha(&repo, "HEAD~1")));
     logs.freeze("rebase");
 }
 
@@ -422,18 +410,18 @@ fn undoing_is_frozen() {
     let one = sha(&repo, "HEAD");
     let two = commit(&repo, "a.txt", "two\n", "two");
     let mut both = |what: &str, step: &Step| {
-        logs.run(&format!("git_undo: {what}"), git_undo(dir(), step.clone(), false));
-        logs.run(&format!("git_undo: {what}, redone"), git_undo(dir(), step.clone(), true));
+        logs.read(&format!("git_undo: {what}"), undoing().undo(&dir(), step));
+        logs.read(&format!("git_undo: {what}, redone"), undoing().redo(&dir(), step));
     };
 
     both("a commit", &Step::Move { branch: main(), before: one.clone(), after: two.clone() });
 
-    let index = block_on(git_undo_mark(dir(), true, false, None)).ok().unwrap().data.index.unwrap();
+    let index = undoing().mark(&dir(), true, false, None).unwrap().data.index.unwrap();
     repo.git(&["reset", "-q", "--mixed", &one]);
     both("a mixed reset", &Step::ResetMixed { branch: main(), before: two.clone(), after: one.clone(), index });
     repo.git(&["reset", "-q", "--hard", &two]);
     repo.write("a.txt", "in progress\n");
-    let snapshot = block_on(git_undo_mark(dir(), false, true, None)).ok().unwrap().data.snapshot;
+    let snapshot = undoing().mark(&dir(), false, true, None).unwrap().data.snapshot;
     repo.git(&["reset", "-q", "--hard", &one]);
     both("a hard reset, with changes", &Step::ResetHard { branch: main(), before: two.clone(), after: one.clone(), snapshot });
     both("a hard reset", &Step::ResetHard { branch: main(), before: two.clone(), after: one.clone(), snapshot: None });
@@ -457,20 +445,20 @@ fn undoing_is_frozen() {
 
     repo.write("a.txt", "edited\n");
     repo.write("new.txt", "untracked\n");
-    let files = block_on(git_undo_files(dir(), strings(&["a.txt"]), strings(&["new.txt"]))).ok().unwrap().data;
+    let files = undoing().keep_files(&dir(), &strings(&["a.txt"]), &strings(&["new.txt"])).unwrap().data;
     repo.git(&["restore", "a.txt"]);
     repo.git(&["clean", "-f", "-q", "--", "new.txt"]);
     both("discarded changes", &Step::Discard { files });
 
-    logs.run("git_undo: a branch that moved since", git_undo(dir(), Step::Move { branch: main(), before: one.clone(), after: two }, false));
-    logs.run("git_undo_mark: before an operation", git_undo_mark(dir(), true, true, some("main")));
-    logs.run("git_undo_files: before a discard", git_undo_files(dir(), strings(&["a.txt"]), vec![]));
+    logs.read("git_undo: a branch that moved since", undoing().undo(&dir(), &Step::Move { branch: main(), before: one.clone(), after: two }));
+    logs.read("git_undo_mark: before an operation", undoing().mark(&dir(), true, true, Some("main")));
+    logs.read("git_undo_files: before a discard", undoing().keep_files(&dir(), &strings(&["a.txt"]), &[]));
     logs.freeze("undo");
 }
 
 #[test]
 fn cleaning_up_is_frozen() {
-    let (origin, repo) = super::cleanup::tests::shop("frozen-cleanup");
+    let (origin, repo) = super::cleanup::shop("frozen-cleanup");
     let dir = || at(&repo);
     let mut logs = Logs::new(&[(&origin, "<origin>"), (&repo, "<repo>")]);
     logs.read("git_branches_audit: every branch", reading().audit(&dir(), None));
@@ -483,7 +471,7 @@ fn cleaning_up_is_frozen() {
         // Moved since the dialog read it: kept.
         branch("fix/typo", sha(&repo, "old/spike")),
     ];
-    logs.run("git_branches_delete: two branches, and one that moved", git_branches_delete(dir(), chosen));
+    logs.read("git_branches_delete: two branches, and one that moved", changing().delete_branches(&dir(), &chosen));
     logs.freeze("cleanup");
 }
 

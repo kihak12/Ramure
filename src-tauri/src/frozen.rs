@@ -1,6 +1,6 @@
 //! What the interface relies on, frozen while the code behind it moves: the commands it calls and
 //! the events it receives, the JSON of every type that goes to it or comes from it, and the commands
-//! that the command log shows for each git operation (`git/frozen.rs`). All are compared with the
+//! that the command log shows for each git operation (`secondary/git_cli/frozen.rs`). All are compared with the
 //! files of `src-tauri/frozen/`.
 //!
 //! A difference is a change of what the interface receives. When it is wanted,

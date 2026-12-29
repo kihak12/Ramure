@@ -7,25 +7,42 @@ use std::sync::Arc;
 use ramure_domain::git::use_cases::change_repository::Changing;
 use ramure_domain::git::use_cases::clone_repository::Creating;
 use ramure_domain::git::use_cases::read_repository::Reading;
+use ramure_domain::git::use_cases::rewrite_history::Rewriting;
+use ramure_domain::git::use_cases::undo_actions::Undoing;
 
 use super::GitCli;
 use super::cloning::Clones;
 use super::run::{run, text};
 use crate::secondary::system::System;
 
+/// The git of this machine. The program of the tests is not Ramure: a rebase takes its list from `cp`.
+fn git() -> Arc<GitCli> {
+    Arc::new(GitCli { sequence_editor: Some("cp") })
+}
+
 /// Reading a repository, with the git of this machine.
 pub fn reading() -> Reading {
-    Reading { git: Arc::new(GitCli), clock: Arc::new(System) }
+    Reading { git: git(), clock: Arc::new(System) }
 }
 
 /// Changing a repository, with the git of this machine.
 pub fn changing() -> Changing {
-    Changing { git: Arc::new(GitCli), clock: Arc::new(System) }
+    Changing { git: git(), clock: Arc::new(System) }
 }
 
 /// Making a repository, with the git of this machine.
 pub fn creating() -> Creating {
-    Creating { cloning: Arc::new(Clones::default()), git: Arc::new(GitCli), clock: Arc::new(System) }
+    Creating { cloning: Arc::new(Clones::default()), git: git(), clock: Arc::new(System) }
+}
+
+/// Rewriting the history of a repository, with the git of this machine.
+pub fn rewriting() -> Rewriting {
+    Rewriting { git: git(), clock: Arc::new(System) }
+}
+
+/// Undoing and redoing, with the git of this machine.
+pub fn undoing() -> Undoing {
+    Undoing { git: git() }
 }
 
 pub fn strings(names: &[&str]) -> Vec<String> {

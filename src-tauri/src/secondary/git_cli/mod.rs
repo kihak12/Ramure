@@ -2,15 +2,21 @@
 //! read of a repository, and what it means, is in the domain.
 
 mod branching;
+#[cfg(test)]
+mod cleanup;
 pub mod cloning;
 mod conflicts;
+#[cfg(test)]
+mod frozen;
 mod history;
 #[cfg(windows)]
 mod job;
 mod operations;
 mod refs;
 mod remotes;
-pub mod run;
+mod replaying;
+mod restoring;
+mod run;
 #[cfg(test)]
 pub mod scratch;
 pub mod shell;
@@ -26,23 +32,29 @@ use ramure_domain::git::model::command_log::CommandLog;
 use ramure_domain::git::model::operations::Operation;
 use ramure_domain::git::ports::secondary::{Git, Repository};
 
-pub use operations::backup_ref;
 use run::{Opts, quiet, report, run as unlogged, step, step_capped, step_with, text, utf8};
 
 /// Beyond this, the diff is cut: the interface would not show more anyway.
 const MAX_DIFF_BYTES: usize = 1_000_000;
 
-pub struct GitCli;
+#[derive(Default)]
+pub struct GitCli {
+    /// What replaces the list of a rebase with the file it is given; none for Ramure itself, which
+    /// the tests are not.
+    pub sequence_editor: Option<&'static str>,
+}
 
 impl Git for GitCli {
     fn open(&self, folder: &str) -> Box<dyn Repository> {
-        Box::new(Repo { dir: folder.into(), log: RefCell::default(), has_head: OnceCell::new() })
+        let GitCli { sequence_editor } = *self;
+        Box::new(Repo { dir: folder.into(), sequence_editor, log: RefCell::default(), has_head: OnceCell::new() })
     }
 }
 
 /// A folder to run git in, and what was run there.
 struct Repo {
     dir: PathBuf,
+    sequence_editor: Option<&'static str>,
     log: RefCell<Vec<CommandLog>>,
     /// Whether HEAD has a commit: some commands fail when it is named and has none. Read once.
     has_head: OnceCell<bool>,
@@ -89,12 +101,12 @@ impl Repo {
     }
 }
 
-pub fn git_dir(repo: &Path) -> Option<PathBuf> {
+fn git_dir(repo: &Path) -> Option<PathBuf> {
     unlogged(repo, &["rev-parse", "--absolute-git-dir"]).ok().map(|out| PathBuf::from(text(&out)))
 }
 
 /// Operation in progress in the repository, from the files that git leaves in `.git`.
-pub fn operation(repo: &Path) -> Option<Operation> {
+fn operation(repo: &Path) -> Option<Operation> {
     let dir = git_dir(repo)?;
     // A rebase stopped on a commit also leaves CHERRY_PICK_HEAD: it is tested first.
     if dir.join("rebase-merge").is_dir() || dir.join("rebase-apply").is_dir() {

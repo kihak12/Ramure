@@ -9,9 +9,11 @@ use ramure_domain::git::model::conflict::{Side, Version};
 use ramure_domain::git::model::history::{Commit, RefLabel};
 use ramure_domain::git::model::operations::{Operation, PullMode, ResetMode, Resume};
 use ramure_domain::git::model::refs::{Branch, BranchRef, LastFetch, NamedRef, Refs};
+use ramure_domain::git::model::rewriting::Replay;
+use ramure_domain::git::model::undo::{FileSnap, Target};
 use ramure_domain::git::ports::secondary::{
-    Branching, Cloning, Commits, Conflicts, Found, Git, History, NotCloned, Operations, References, Remotes, Repository, Staging, Tip,
-    WorkingTree, Worktrees,
+    Branching, Cloning, Commits, Conflicts, Found, Git, History, NotCloned, NotSwitched, Operations, References, Remotes, Replaying,
+    Repository, Restoring, Staging, Tip, WorkingTree, Worktrees, Written,
 };
 
 /// What git would answer about a repository. What two branches have in common comes from its
@@ -23,6 +25,8 @@ pub struct MemoryRepo {
     /// Each one before its parents.
     pub commits: Vec<Commit>,
     pub branch: Option<String>,
+    /// The commit of HEAD, when it is on no branch.
+    pub detached: Option<String>,
     pub locals: Vec<Branch>,
     pub remotes: Vec<String>,
     /// The remote branches: `origin/main`, and its commit.
@@ -49,6 +53,14 @@ pub struct MemoryRepo {
     pub conflicts: Vec<InConflict>,
     /// The changes that git refuses: how the command log names them, and what git says.
     pub refuses: Vec<(&'static str, &'static str)>,
+    /// The operation that such a refusal leaves stopped.
+    pub stops: Option<Operation>,
+    /// The changes in progress, as git names them when it keeps them.
+    pub in_progress: Option<&'static str>,
+    /// They prevent from switching.
+    pub in_the_way: bool,
+    /// The files of the working tree, each with the name of its content.
+    pub files: Vec<(&'static str, &'static str)>,
 }
 
 /// A file in conflict, and its versions.
@@ -131,6 +143,9 @@ impl Opened {
     fn change(&self, command: String) -> Result<String, String> {
         let refused = self.repo.refuses.iter().find(|(what, _)| command.starts_with(what)).map(|(_, why)| why.to_string());
         self.log.borrow_mut().push(CommandLog { command: command.clone(), ms: 0.0, ok: refused.is_none(), read: false });
+        if refused.is_some() && self.repo.stops.is_some() {
+            self.operation.set(self.repo.stops);
+        }
         refused.map_or(Ok(command), Err)
     }
 
@@ -147,9 +162,23 @@ impl Opened {
         Ok(Diff { text: what, truncated: false })
     }
 
-    /// The commit of HEAD: that of the current branch.
+    /// The commit of HEAD: that of the current branch, if there is one.
     fn at_head(&self) -> Option<String> {
-        self.sha(&BranchRef::Local(self.repo.branch.clone()?))
+        match &self.repo.branch {
+            Some(branch) => self.sha(&BranchRef::Local(branch.clone())),
+            None => self.repo.detached.clone(),
+        }
+    }
+
+    /// The commits of HEAD that `sha` does not hold, the oldest first.
+    fn after(&self, sha: Option<&str>) -> Vec<&Commit> {
+        let mine = self.at_head().map(|head| self.reached(&head)).unwrap_or_default();
+        let before = sha.map(|sha| self.reached(sha)).unwrap_or_default();
+        self.repo.commits.iter().rev().filter(|c| mine.contains(&c.sha) && !before.contains(&c.sha)).collect()
+    }
+
+    fn known(&self, sha: &str) -> Result<&Commit, String> {
+        self.repo.commits.iter().find(|c| c.sha == sha).ok_or_else(|| format!("fatal: bad object {sha}"))
     }
 
     fn sha(&self, branch: &BranchRef) -> Option<String> {
@@ -304,6 +333,23 @@ impl References for Opened {
 
     fn current_branch(&self) -> Option<String> {
         self.repo.branch.clone()
+    }
+
+    fn current_commit(&self) -> Option<String> {
+        self.at_head()
+    }
+
+    fn branch_commit(&self, name: &str) -> Option<String> {
+        self.sha(&BranchRef::Local(name.into()))
+    }
+
+    fn upstream(&self, name: &str) -> Option<String> {
+        self.repo.locals.iter().find(|b| b.name == name)?.upstream.clone()
+    }
+
+    fn holds(&self, tip: &str, sha: &str) -> bool {
+        let tip = self.sha(&BranchRef::Remote(tip.into())).unwrap_or_else(|| tip.into());
+        self.reached(&tip).contains(sha)
     }
 
     fn default_branch(&self, _remote: &str) -> Option<String> {
@@ -532,6 +578,144 @@ impl Conflicts for Opened {
 
     fn delete(&self, path: &str) -> Result<(), String> {
         self.change(format!("delete {path}")).map(drop)
+    }
+}
+
+impl Replaying for Opened {
+    fn commit_named(&self, sha: &str) -> Result<String, String> {
+        self.log(format!("commit_named {sha}"));
+        self.known(sha).map(|commit| commit.sha.clone())
+    }
+
+    fn before_head(&self, steps: usize) -> Result<String, String> {
+        self.log(format!("before_head {steps}"));
+        let mut at = self.at_head().ok_or("fatal: bad revision 'HEAD'")?;
+        for _ in 0..steps {
+            at = self.known(&at)?.parents.first().cloned().ok_or_else(|| format!("fatal: bad revision 'HEAD~{steps}'"))?;
+        }
+        Ok(at)
+    }
+
+    fn is_on_current_branch(&self, sha: &str) -> bool {
+        self.log(format!("is_on_current_branch {sha}"));
+        self.at_head().is_some_and(|head| self.reached(&head).contains(sha))
+    }
+
+    fn is_on_a_remote(&self, sha: &str) -> Result<bool, String> {
+        self.log(format!("is_on_a_remote {sha}"));
+        Ok(self.repo.remote_branches.iter().any(|(_, tip)| self.reached(tip).contains(sha)))
+    }
+
+    fn parents(&self, sha: &str) -> Result<Vec<String>, String> {
+        self.log(format!("parents {sha}"));
+        self.known(sha).map(|commit| commit.parents.clone())
+    }
+
+    fn written_after(&self, sha: Option<&str>) -> Result<Vec<Written>, String> {
+        self.log(format!("written_after {sha:?}"));
+        let written = |c: &Commit| Written { sha: c.sha.clone(), message: c.subject.clone(), is_merge: c.parents.len() > 1 };
+        Ok(self.after(sha).into_iter().map(written).collect())
+    }
+
+    fn commits_after(&self, sha: &str) -> Result<Vec<String>, String> {
+        self.log(format!("commits_after {sha}"));
+        Ok(self.after(Some(sha)).into_iter().map(|commit| commit.sha.clone()).collect())
+    }
+
+    fn has_merge_after(&self, sha: &str) -> Result<bool, String> {
+        self.log(format!("has_merge_after {sha}"));
+        Ok(self.after(Some(sha)).iter().any(|commit| commit.parents.len() > 1))
+    }
+
+    fn is_detached(&self) -> bool {
+        self.log("is_detached".into());
+        self.repo.branch.is_none()
+    }
+
+    fn has_changes(&self) -> Result<bool, String> {
+        self.log("has_changes".into());
+        Ok(!self.is_clean())
+    }
+
+    fn reword_last(&self, message: &str) -> Result<(), String> {
+        self.change(format!("reword_last {message}")).map(drop)
+    }
+
+    fn replay(&self, onto: Option<&str>, commits: &[(String, Replay)]) -> Result<String, String> {
+        self.change(format!("replay {onto:?} {commits:?}"))
+    }
+}
+
+impl Restoring for Opened {
+    fn keep_index(&self) -> Option<String> {
+        Some(if self.nothing_staged() { format!("tree of {}", self.at_head()?) } else { "tree of the index".into() })
+    }
+
+    fn keep_changes(&self) -> Option<String> {
+        self.repo.in_progress.map(String::from)
+    }
+
+    fn keep_file(&self, path: &str, tracked: bool) -> Result<FileSnap, String> {
+        Ok(FileSnap { path: path.into(), blob: self.content_name(path), exec: false, tracked })
+    }
+
+    fn nothing_staged(&self) -> bool {
+        self.repo.status.staged.is_empty()
+    }
+
+    fn is_clean(&self) -> bool {
+        self.nothing_staged() && self.repo.status.unstaged.iter().all(|file| file.kind == "untracked")
+    }
+
+    fn same_changes(&self, kept: &str, other: &str) -> bool {
+        kept == other
+    }
+
+    fn is_unchanged(&self, path: &str) -> bool {
+        !self.repo.status.unstaged.iter().any(|file| file.path == path)
+    }
+
+    fn is_there(&self, path: &str) -> bool {
+        self.content_name(path).is_some()
+    }
+
+    fn content_name(&self, path: &str) -> Option<String> {
+        self.repo.files.iter().find(|(at, _)| *at == path).map(|(_, content)| content.to_string())
+    }
+
+    fn move_branch(&self, sha: &str, mode: ResetMode) -> Result<(), String> {
+        self.change(format!("move_branch {sha} {mode:?}")).map(drop)
+    }
+
+    fn restore_index(&self, kept: &str) -> Result<(), String> {
+        self.change(format!("restore_index {kept}")).map(drop)
+    }
+
+    fn restore_changes(&self, kept: &str) -> Result<(), String> {
+        self.change(format!("restore_changes {kept}")).map(drop)
+    }
+
+    fn restore_file(&self, file: &FileSnap) -> Result<(), String> {
+        self.change(format!("restore_file {} {:?}", file.path, file.blob)).map(drop)
+    }
+
+    fn go_to(&self, target: &Target) -> Result<(), NotSwitched> {
+        if self.repo.in_the_way {
+            return Err(NotSwitched::Changes);
+        }
+        self.change(format!("go_to {}", target.branch.as_ref().unwrap_or(&target.sha))).map(drop).map_err(NotSwitched::Failed)
+    }
+
+    fn restore_branch(&self, name: &str, sha: &str) -> Result<(), String> {
+        self.change(format!("restore_branch {name} {sha}")).map(drop)
+    }
+
+    fn remove_branch(&self, name: &str) -> Result<(), String> {
+        self.change(format!("remove_branch {name}")).map(drop)
+    }
+
+    fn follow(&self, name: &str, upstream: &str) {
+        let _ = self.change(format!("follow {name} {upstream}"));
     }
 }
 

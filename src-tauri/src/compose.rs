@@ -9,10 +9,12 @@ use ramure_domain::files::use_cases::Places;
 use ramure_domain::files::use_cases::browse_files::Browse;
 use ramure_domain::files::use_cases::connect_to_host::Connect;
 use ramure_domain::files::use_cases::transfer_files::Transfers;
-use ramure_domain::git::ports::primary::{ChangeRepository, CloneRepository, ReadRepository};
+use ramure_domain::git::ports::primary::{ChangeRepository, CloneRepository, ReadRepository, RewriteHistory, UndoActions};
 use ramure_domain::git::use_cases::change_repository::Changing;
 use ramure_domain::git::use_cases::clone_repository::Creating;
 use ramure_domain::git::use_cases::read_repository::Reading;
+use ramure_domain::git::use_cases::rewrite_history::Rewriting;
+use ramure_domain::git::use_cases::undo_actions::Undoing;
 use ramure_domain::hosts::ports::primary::{ExchangeHosts, ManageHosts, ManageKeys, ManageSecrets};
 use ramure_domain::hosts::use_cases::Book;
 use ramure_domain::hosts::use_cases::exchange_hosts::Exchange;
@@ -76,13 +78,17 @@ pub fn states(builder: Builder<Wry>) -> Builder<Wry> {
 
 /// The repositories.
 fn git(builder: Builder<Wry>) -> Builder<Wry> {
-    let (git, clock) = (Arc::new(GitCli), Arc::new(System));
+    let (git, clock) = (Arc::new(GitCli::default()), Arc::new(System));
     let reading = Reading { git: git.clone(), clock: clock.clone() };
     let changing = Changing { git: git.clone(), clock: clock.clone() };
+    let rewriting = Rewriting { git: git.clone(), clock: clock.clone() };
+    let undoing = Undoing { git: git.clone() };
     let creating = Creating { cloning: Arc::new(Clones::default()), git, clock };
     builder
         .manage(Arc::new(reading) as Arc<dyn ReadRepository>)
         .manage(Arc::new(changing) as Arc<dyn ChangeRepository>)
+        .manage(Arc::new(rewriting) as Arc<dyn RewriteHistory>)
+        .manage(Arc::new(undoing) as Arc<dyn UndoActions>)
         .manage(Arc::new(creating) as Arc<dyn CloneRepository>)
 }
 
