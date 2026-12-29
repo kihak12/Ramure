@@ -56,10 +56,11 @@ direction:
 | `files` | the file explorer, the transfers | `sessions`, `hosts` |
 | `compare` | the comparison of two texts | `git`, for the line diff they share |
 | `desktop` | the icon, the updates, the other programs | |
-| `settings` | what the user chose | |
+| `settings` | what the user chose | `git`, `files`, `desktop`, for the words of what is chosen: a way to pull, a program for a file, an IDE |
 | `shared` | the user of this machine, the clock, the identifiers, the file manager | |
 
-Every context may use `shared`.
+Every context may use `shared`. None uses `settings`: a rule that depends on a choice receives it as a
+value.
 
 ## One context, from end to end
 
@@ -142,7 +143,7 @@ In `src/primary/`, each folder shows one context, and may use only the folders o
 | Folder | What it shows | May use |
 |---|---|---|
 | `ui` | the shared components: they know no context, so they use no `domain` either | |
-| `app` | what the screens share about the application: the palette, the shortcuts, the modules, the updates | `ui` |
+| `app` | what the screens share about the application: the palette, the shortcuts, the modules and the settings page that takes their place, the updates | `ui` |
 | `settings` | the settings | `app`, `ui` |
 | `hosts` | the host book | `settings`, `app`, `ui` |
 | `sessions` | the terminals | `hosts`, `settings`, `app`, `ui` |
@@ -163,6 +164,11 @@ In `src/secondary/`, each technology is in one folder, and nowhere else:
 first import of `main.ts`, since the settings are read as their module loads, before the first
 paint. The components of `primary/ui` know no port: what they need comes with what they are given,
 such as the picker behind the "Browse…" button of a dialog.
+
+**How a shared component follows a setting.** It does not know the settings either.
+`src/primary/ui/look.ts` says what the shared components need to know, such as the format of the dates,
+and the store of the settings gives it theirs as it loads. A component that needs one more choice asks
+for it there.
 
 - **A port says what is asked, not how the core is called.** `ports.git.at(path).stage(paths)`: the
   name of the command, its arguments and the envelope of an event stay in the adapter.
@@ -213,8 +219,8 @@ These are for the review.
 ### What is left
 
 `scripts/architecture-exceptions.json` lists, by file, the forbidden imports written before the
-rule. What is left is between the folders of `src/primary`, and one file of `src/domain` that reads
-a type of the settings.
+rule. What is left is between the folders of `src/primary`: the host book, the terminals, the file
+explorer and the settings page use one another.
 
 **The list only gets shorter.** The check fails on a forbidden import that is not in it, and also on
 an entry that is no longer needed: removing the import means removing its entry. When a file moves,

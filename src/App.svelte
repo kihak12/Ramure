@@ -14,18 +14,21 @@
   import { fromSystem } from './primary/files/drop';
   import CompareWorkspace from './primary/compare/CompareWorkspace.svelte';
   import { compareCommands } from './primary/compare/commands';
-  import { modules, type Module } from './primary/app/modules.svelte';
+  import { modules } from './primary/app/modules.svelte';
   import { ports } from './primary/app/ports';
   import ContextMenu from './primary/ui/ContextMenu.svelte';
   import Dialog from './primary/ui/Dialog.svelte';
   import Icon from './primary/ui/Icon.svelte';
-  import { allowedInTerminal, comboOf, display, keys } from './primary/app/keys.svelte';
+  import { allowedInTerminal, comboOf, keys } from './primary/app/keys.svelte';
+  import { display } from './primary/ui/combo';
   import CommandPalette from './primary/app/CommandPalette.svelte';
   import { palette, type Command } from './primary/app/palette.svelte';
   import Notifications from './primary/ui/Notifications.svelte';
   import Announcements from './primary/ui/Announcements.svelte';
   import SettingsPage from './primary/settings/SettingsPage.svelte';
-  import { settingsPage } from './primary/settings/settings.svelte';
+  import { settingsPage } from './primary/app/settingsPage.svelte';
+  import { prefs } from './primary/settings/prefs.svelte';
+  import type { Module } from './domain/settings/model/settings';
   import { updates } from './primary/app/updates.svelte';
   import { keepFocusInDialogs, keepFocusThroughDisabling, remember, rescue } from './primary/ui/focus';
   import { closeEditorWindows, listenEditorWindows } from './primary/git/editorWindow.svelte';
@@ -60,7 +63,7 @@
 
   // Updates (guidelines, 9.23): what this copy is, then the automatic check.
   onMount(() => {
-    void updates.start();
+    void updates.start(() => prefs.updateCheck);
     return () => updates.stop();
   });
 

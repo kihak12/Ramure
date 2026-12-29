@@ -5,7 +5,8 @@
   import Choice from '../ui/Choice.svelte';
   import { focusBack, focusLost } from '../ui/focus';
   import Icon from '../ui/Icon.svelte';
-  import { prefs, savePrefs, type DiffMode } from '../settings/prefs.svelte';
+  import { prefs, savePrefs } from '../settings/prefs.svelte';
+  import type { DiffMode } from '../../domain/settings/model/settings';
   import type { Diff } from '../../domain/git/model/types';
   import { motion } from '../ui/motion';
   import { announcer } from '../ui/announce.svelte';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { DiffMode } from './prefs.svelte';
+  import type { DiffMode } from '../../domain/settings/model/settings';
 
   /** Preview of a diff layout: one column, or the old and the new side by side. */
   let { mode }: { mode: DiffMode } = $props();

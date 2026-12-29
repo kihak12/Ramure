@@ -2,7 +2,8 @@
   // The IDE, at the right end of the tab row (guidelines, 9.7): the own icon of the IDE that a
   // click opens; from two IDEs shown, a chevron that lists them.
   import Icon from '../ui/Icon.svelte';
-  import { display, keys } from '../app/keys.svelte';
+  import { keys } from '../app/keys.svelte';
+  import { display } from '../ui/combo';
   import { menu, type MenuItem } from '../ui/menu.svelte';
   import { ides } from '../settings/ide.svelte';
 

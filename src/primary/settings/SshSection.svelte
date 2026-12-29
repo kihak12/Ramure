@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ports } from '../app/ports';
-  import { DEFAULTS, prefs, savePrefs, type TerminalColors } from './prefs.svelte';
+  import { prefs, savePrefs } from './prefs.svelte';
+  import { DEFAULTS, type TerminalColors } from '../../domain/settings/model/settings';
   import Choice from '../ui/Choice.svelte';
   import Icon from '../ui/Icon.svelte';
   import { journalDir } from '../sessions/journal';

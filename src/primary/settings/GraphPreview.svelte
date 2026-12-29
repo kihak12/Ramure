@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { GraphStyle } from './prefs.svelte';
+  import type { GraphStyle } from '../../domain/settings/model/settings';
 
   /** Preview of a graph style: two branches and a few commits, drawn with the tokens. */
   let { style }: { style: GraphStyle } = $props();

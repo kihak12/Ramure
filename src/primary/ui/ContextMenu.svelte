@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { display } from '../app/keys.svelte';
+  import { display } from './combo';
   import { menu, type MenuItem } from './menu.svelte';
   import { announcer } from './announce.svelte';
 
