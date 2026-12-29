@@ -3,10 +3,13 @@
 mod audit_branches;
 mod change_refs;
 pub mod change_repository;
+mod clean_up;
 pub mod clone_repository;
 mod operations;
 pub mod read_repository;
 mod resolve_conflicts;
+pub mod rewrite_history;
+pub mod undo_actions;
 
 use super::model::command_log::{Reply, reply};
 use super::ports::secondary::{Git, Repository};

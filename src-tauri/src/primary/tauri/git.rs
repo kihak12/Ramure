@@ -2,14 +2,16 @@
 
 use std::sync::Arc;
 
-use ramure_domain::git::model::audit::Audit;
+use ramure_domain::git::model::audit::{Audit, Cleaned};
 use ramure_domain::git::model::changes::{CommitDetail, Diff, Status};
 use ramure_domain::git::model::command_log::{Done, Failed, Reply};
 use ramure_domain::git::model::conflict::ConflictFile;
 use ramure_domain::git::model::history::LogResult;
 use ramure_domain::git::model::operations::{HistoryOp, Outcome};
 use ramure_domain::git::model::refs::{LastFetch, RefOp, Refs, Relation};
-use ramure_domain::git::ports::primary::{ChangeRepository, CloneRepository, ReadRepository};
+use ramure_domain::git::model::rewriting::{RebasePlan, Reworded, TodoItem};
+use ramure_domain::git::model::undo::{DeletedBranch, FileSnap, Mark, Step, Undone};
+use ramure_domain::git::ports::primary::{ChangeRepository, CloneRepository, ReadRepository, RewriteHistory, UndoActions};
 use tauri::State;
 use tauri::async_runtime::spawn_blocking;
 use tauri::ipc::Channel;
@@ -172,6 +174,15 @@ pub async fn git_ref_op(git: State<'_, Arc<dyn ChangeRepository>>, repo: String,
 }
 
 #[tauri::command]
+pub async fn git_branches_delete(
+    git: State<'_, Arc<dyn ChangeRepository>>,
+    repo: String,
+    branches: Vec<DeletedBranch>,
+) -> Reply<Cleaned> {
+    ask(git, move |git| git.delete_branches(&repo, &branches)).await
+}
+
+#[tauri::command]
 pub async fn git_history(git: State<'_, Arc<dyn ChangeRepository>>, repo: String, op: HistoryOp) -> Reply<Outcome> {
     ask(git, move |git| git.change_history(&repo, &op)).await
 }
@@ -179,6 +190,54 @@ pub async fn git_history(git: State<'_, Arc<dyn ChangeRepository>>, repo: String
 #[tauri::command]
 pub async fn git_operate(git: State<'_, Arc<dyn ChangeRepository>>, repo: String, action: String) -> Reply<Outcome> {
     ask(git, move |git| git.resume(&repo, &action)).await
+}
+
+#[tauri::command]
+pub async fn git_rebase_plan(git: State<'_, Arc<dyn RewriteHistory>>, repo: String, sha: String) -> Reply<RebasePlan> {
+    ask(git, move |git| git.rebase_plan(&repo, &sha)).await
+}
+
+#[tauri::command]
+pub async fn git_rebase_interactive(
+    git: State<'_, Arc<dyn RewriteHistory>>,
+    repo: String,
+    base: Option<String>,
+    todo: Vec<TodoItem>,
+) -> Reply<Outcome> {
+    ask(git, move |git| git.rebase(&repo, base.as_deref(), &todo)).await
+}
+
+#[tauri::command]
+pub async fn git_reword(git: State<'_, Arc<dyn RewriteHistory>>, repo: String, sha: String, message: String) -> Reply<Reworded> {
+    ask(git, move |git| git.reword(&repo, &sha, &message)).await
+}
+
+// --- Undoing -------------------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn git_undo_mark(
+    git: State<'_, Arc<dyn UndoActions>>,
+    repo: String,
+    index: bool,
+    snapshot: bool,
+    name: Option<String>,
+) -> Result<Done<Mark>, Failed> {
+    ask(git, move |git| git.mark(&repo, index, snapshot, name.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn git_undo_files(
+    git: State<'_, Arc<dyn UndoActions>>,
+    repo: String,
+    tracked: Vec<String>,
+    untracked: Vec<String>,
+) -> Result<Done<Vec<FileSnap>>, Failed> {
+    ask(git, move |git| git.keep_files(&repo, &tracked, &untracked)).await
+}
+
+#[tauri::command]
+pub async fn git_undo(git: State<'_, Arc<dyn UndoActions>>, repo: String, step: Step, redo: bool) -> Result<Done<Undone>, Failed> {
+    ask(git, move |git| if redo { git.redo(&repo, &step) } else { git.undo(&repo, &step) }).await
 }
 
 // --- The conflicts -------------------------------------------------------------------------------
@@ -232,12 +291,14 @@ pub async fn git_init(git: State<'_, Arc<dyn CloneRepository>>, path: String) ->
 mod tests {
     use super::*;
     use crate::frozen;
-    use ramure_domain::git::model::audit::Audited;
+    use ramure_domain::git::model::audit::{Audited, Kept};
     use ramure_domain::git::model::changes::{FileChange, Lines};
     use ramure_domain::git::model::command_log::CommandLog;
     use ramure_domain::git::model::history::{CommitRow, RefLabel, Timings};
     use ramure_domain::git::model::operations::Operation;
     use ramure_domain::git::model::refs::{Branch, NamedRef, Stash};
+    use ramure_domain::git::model::rewriting::PlanCommit;
+    use ramure_domain::git::model::undo::{Refusal, Target, Why};
 
     fn some(text: &str) -> Option<String> {
         Some(text.to_string())
@@ -355,6 +416,10 @@ mod tests {
             Audit { base: None, remote_base: None, branches: vec![] },
         ]);
         frozen::sent("git", "Audited", &[read, bare]);
+        let kept = || Kept { name: "topic".into(), why: "topic has moved since: kept.".into() };
+        frozen::sent("git", "Kept", &[kept()]);
+        let deleted = vec![DeletedBranch { name: "old/spike".into(), sha: "1de100d".into(), upstream: None }];
+        frozen::sent("git", "Cleaned", &[Cleaned { deleted, kept: vec![kept()] }]);
     }
 
     #[test]
@@ -370,6 +435,51 @@ mod tests {
             ConflictFile { base: some("1\n"), ours: some("2\n"), theirs: some("3\n"), merged: some("<<<<<<<\n"), binary: false },
             ConflictFile { base: None, ours: None, theirs: None, merged: None, binary: true },
         ]);
+    }
+
+    #[test]
+    fn the_json_of_the_rewriting_is_frozen() {
+        let planned = || PlanCommit { sha: "1de100d".into(), subject: "Add a page".into(), message: "Add a page\n\nWith its style.".into() };
+        frozen::sent("git", "PlanCommit", &[planned()]);
+        frozen::sent("git", "RebasePlan", &[
+            RebasePlan { base: some("8918368"), commits: vec![planned()], pushed: true },
+            RebasePlan { base: None, commits: vec![], pushed: false },
+        ]);
+        frozen::sent("git", "Reworded", &[Reworded { sha: "1de100d".into(), replayed: 2, pushed: true }]);
+        frozen::received("git", "TodoItem", &[
+            TodoItem { action: "reword".into(), sha: "1de100d".into(), message: some("Add a page") },
+            TodoItem { action: "pick".into(), sha: "1de100d".into(), message: None },
+        ]);
+    }
+
+    #[test]
+    fn the_json_of_the_undo_is_frozen() {
+        let (one, two, main) = (|| "1de100d".to_string(), || "8918368".to_string(), || "main".to_string());
+        frozen::received("git", "Mark", &[
+            Mark { head: some("1de100d"), branch: some("main"), index: some("aaa1111"), snapshot: some("bbb2222"), named: some("8918368"), upstream: some("origin/topic") },
+            Mark::default(),
+        ]);
+        let snap = |blob: Option<String>| FileSnap { path: "run.sh".into(), blob, exec: true, tracked: true };
+        frozen::received("git", "FileSnap", &[snap(some("ccc3333")), snap(None)]);
+        let (named, detached) = (|| Target { branch: Some("main".into()), sha: "1de100d".into() }, || Target { branch: None, sha: "8918368".into() });
+        frozen::received("git", "Target", &[named(), detached()]);
+        let deleted = |upstream: Option<String>| DeletedBranch { name: "topic".into(), sha: "1de100d".into(), upstream };
+        frozen::received("git", "DeletedBranch", &[deleted(some("origin/topic")), deleted(None)]);
+        frozen::received("git", "Step", &[
+            Step::Move { branch: main(), before: one(), after: two() },
+            Step::ResetMixed { branch: main(), before: one(), after: two(), index: "aaa1111".into() },
+            Step::ResetHard { branch: main(), before: one(), after: two(), snapshot: some("bbb2222") },
+            Step::Switch { from: named(), to: detached() },
+            Step::BranchCreate { name: "topic".into(), sha: one(), from: Some(named()) },
+            Step::BranchDelete { name: "topic".into(), sha: one(), upstream: some("origin/topic") },
+            Step::BranchesDelete { branches: vec![deleted(None)] },
+            Step::BranchRename { from: "topic".into(), to: "feature".into() },
+            Step::Discard { files: vec![snap(None)] },
+        ]);
+        frozen::sent("git", "Why", &[Why::Moved, Why::Pushed, Why::Changes]);
+        let refusal = || Refusal { why: Why::Moved, message: "main has moved since. Nothing was changed.".into() };
+        frozen::sent("git", "Refusal", &[refusal()]);
+        frozen::sent("git", "Undone", &[Undone { refused: Some(refusal()) }, Undone { refused: None }]);
     }
 
     #[test]

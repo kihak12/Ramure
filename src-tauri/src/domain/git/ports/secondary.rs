@@ -10,6 +10,8 @@ use crate::git::model::conflict::{Side, Version};
 use crate::git::model::history::Commit;
 use crate::git::model::operations::{Operation, PullMode, ResetMode, Resume};
 use crate::git::model::refs::{Branch, BranchRef, LastFetch, Refs};
+use crate::git::model::rewriting::Replay;
+use crate::git::model::undo::{FileSnap, Target};
 
 pub trait Git: Send + Sync {
     /// Opens the repository of `folder` for one operation. It is not checked: what is asked of it
@@ -22,7 +24,9 @@ pub trait Git: Send + Sync {
 ///
 /// The first three traits read it, the others change it. What changes something answers with what
 /// git wrote, or with nothing when it has nothing to say; an error is the message of git.
-pub trait Repository: History + WorkingTree + References + Staging + Branching + Remotes + Operations + Conflicts {
+pub trait Repository:
+    History + WorkingTree + References + Staging + Branching + Remotes + Operations + Conflicts + Replaying + Restoring
+{
     /// The commands run since it was opened, in their order.
     fn commands(&self) -> Vec<CommandLog>;
     /// Makes a repository of the folder. One that is there already stays as it is.
@@ -101,6 +105,14 @@ pub trait References {
     fn refs(&self) -> Result<Refs, String>;
     /// The current branch, as `History::branch` says it: a check, which the command log leaves out.
     fn current_branch(&self) -> Option<String>;
+    /// The commit of HEAD, as `History::head` says it: a check too.
+    fn current_commit(&self) -> Option<String>;
+    /// The commit of the local branch `name`; none when it does not exist.
+    fn branch_commit(&self, name: &str) -> Option<String>;
+    /// The remote branch that the local branch `name` follows, even gone: `origin/main`.
+    fn upstream(&self, name: &str) -> Option<String>;
+    /// Whether `sha` is one of the commits of `tip`, a commit or a remote branch.
+    fn holds(&self, tip: &str, sha: &str) -> bool;
     /// The local branches, and the names of the remote ones.
     fn branches(&self) -> Result<(Vec<Branch>, HashSet<String>), String>;
     fn remotes(&self) -> Result<Vec<String>, String>;
@@ -208,6 +220,90 @@ pub trait Conflicts {
     fn mark_resolved(&self, path: &str) -> Result<(), String>;
     /// Ends the conflict by deleting the file.
     fn delete(&self, path: &str) -> Result<(), String>;
+}
+
+/// A commit of the current branch, and its whole message.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Written {
+    pub sha: String,
+    pub message: String,
+    pub is_merge: bool,
+}
+
+/// Rewriting the commits of the current branch, and what must be known before.
+pub trait Replaying {
+    /// The full SHA of a commit.
+    fn commit_named(&self, sha: &str) -> Result<String, String>;
+    /// The commit that is `steps` commits before HEAD: that of HEAD for 0.
+    fn before_head(&self, steps: usize) -> Result<String, String>;
+    fn is_on_current_branch(&self, sha: &str) -> bool;
+    /// Whether a remote branch holds the commit.
+    fn is_on_a_remote(&self, sha: &str) -> Result<bool, String>;
+    /// The first one is the commit it follows; none for a first commit.
+    fn parents(&self, sha: &str) -> Result<Vec<String>, String>;
+    /// The commits of HEAD that come after `sha`, or all of them, the oldest first.
+    fn written_after(&self, sha: Option<&str>) -> Result<Vec<Written>, String>;
+    /// The same ones, without what they hold.
+    fn commits_after(&self, sha: &str) -> Result<Vec<String>, String>;
+    /// Whether one of them is a merge.
+    fn has_merge_after(&self, sha: &str) -> Result<bool, String>;
+    fn is_detached(&self) -> bool;
+    /// Whether a tracked file has changes that are not committed.
+    fn has_changes(&self) -> Result<bool, String>;
+
+    /// Gives the last commit another message. What is staged stays staged.
+    fn reword_last(&self, message: &str) -> Result<(), String>;
+    /// Replaces the commits that come after `onto`, or all of them, with those of this list, in
+    /// its order.
+    fn replay(&self, onto: Option<&str>, commits: &[(String, Replay)]) -> Result<String, String>;
+}
+
+/// Why HEAD stayed where it was.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NotSwitched {
+    /// Files with changes would be overwritten.
+    Changes,
+    /// The message of git.
+    Failed(String),
+}
+
+/// What an undo needs: a state kept aside in the objects of git, under a name; then what tells
+/// whether something has changed since, and what gives the state back. Only what changes the
+/// repository is in the command log. `path` is inside the repository.
+pub trait Restoring {
+    /// Keeps the content of the index; none while files are in conflict.
+    fn keep_index(&self) -> Option<String>;
+    /// Keeps the changes of the index and of the tracked files; none when there are none.
+    fn keep_changes(&self) -> Option<String>;
+    /// Keeps a file as it is, there or not.
+    fn keep_file(&self, path: &str, tracked: bool) -> Result<FileSnap, String>;
+
+    /// Whether the index holds what the commit of HEAD does.
+    fn nothing_staged(&self) -> bool;
+    /// Whether, besides, no tracked file has changes.
+    fn is_clean(&self) -> bool;
+    /// Whether the same changes were kept under both names.
+    fn same_changes(&self, kept: &str, other: &str) -> bool;
+    /// Whether the tracked file is as in the index.
+    fn is_unchanged(&self, path: &str) -> bool;
+    /// Whether there is anything at this path.
+    fn is_there(&self, path: &str) -> bool;
+    /// The name under which git keeps the content of this file; none when there is no file.
+    fn content_name(&self, path: &str) -> Option<String>;
+
+    /// Moves the current branch to `sha`.
+    fn move_branch(&self, sha: &str, mode: ResetMode) -> Result<(), String>;
+    fn restore_index(&self, kept: &str) -> Result<(), String>;
+    fn restore_changes(&self, kept: &str) -> Result<(), String>;
+    /// Gives a file back as it was kept, or deletes it when it was not there.
+    fn restore_file(&self, file: &FileSnap) -> Result<(), String>;
+    fn go_to(&self, target: &Target) -> Result<(), NotSwitched>;
+    fn restore_branch(&self, name: &str, sha: &str) -> Result<(), String>;
+    /// Deletes the branch, whatever commits it holds.
+    fn remove_branch(&self, name: &str) -> Result<(), String>;
+    /// Makes the local branch `name` follow `upstream` again, even when this one is gone. Without
+    /// effect when git refuses: the branch is there, which matters more.
+    fn follow(&self, name: &str, upstream: &str);
 }
 
 /// What is at a path of this machine.

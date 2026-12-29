@@ -9,3 +9,5 @@ pub mod names;
 pub mod operations;
 pub mod patch;
 pub mod refs;
+pub mod rewriting;
+pub mod undo;

@@ -5,7 +5,6 @@ mod appicon;
 mod compose;
 #[cfg(test)]
 mod frozen;
-mod git;
 mod ide;
 mod primary;
 mod secondary;
@@ -101,9 +100,9 @@ pub fn run() {
             primary::tauri::git::git_discard,
             primary::tauri::git::git_commit,
             primary::tauri::git::git_sync,
-            git::undo::git_undo_mark,
-            git::undo::git_undo_files,
-            git::undo::git_undo,
+            primary::tauri::git::git_undo_mark,
+            primary::tauri::git::git_undo_files,
+            primary::tauri::git::git_undo,
             primary::tauri::git::git_last_fetch,
             primary::tauri::git::git_apply_lines,
             primary::tauri::git::git_head_message,
@@ -112,14 +111,14 @@ pub fn run() {
             primary::tauri::git::git_switch_blockers,
             primary::tauri::git::git_ref_op,
             primary::tauri::git::git_branches_audit,
-            git::cleanup::git_branches_delete,
+            primary::tauri::git::git_branches_delete,
             primary::tauri::git::git_stash_show,
             primary::tauri::git::git_history,
             primary::tauri::git::git_operate,
             primary::tauri::git::git_resolve,
-            git::ops::git_reword,
-            git::ops::git_rebase_plan,
-            git::ops::git_rebase_interactive,
+            primary::tauri::git::git_reword,
+            primary::tauri::git::git_rebase_plan,
+            primary::tauri::git::git_rebase_interactive,
             primary::tauri::git::git_clone,
             primary::tauri::git::git_clone_cancel,
             primary::tauri::git::git_init,

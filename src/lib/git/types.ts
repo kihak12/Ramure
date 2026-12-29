@@ -86,7 +86,7 @@ export interface Diff {
   truncated: boolean;
 }
 
-/** A commit given a new message (src-tauri/src/git/ops.rs). */
+/** A commit given a new message (src-tauri/src/domain/git/model/rewriting.rs). */
 export interface Reworded {
   /** The new SHA of the reworded commit. */
   sha: string;
@@ -112,7 +112,7 @@ export interface Failed {
   commands: CommandLog[];
 }
 
-// --- References and history (src-tauri/src/git/ops.rs) ------------------------------------
+// --- References and history (src-tauri/src/domain/git/model/) ------------------------------
 
 /** Position of the local branch that bears the name of a remote branch, relative to it. */
 export interface Relation {

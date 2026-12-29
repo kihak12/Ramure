@@ -27,12 +27,7 @@ impl Operations for Repo {
     }
 
     fn reset(&self, sha: &str, mode: ResetMode) -> Result<String, String> {
-        let flag = match mode {
-            ResetMode::Soft => "--soft",
-            ResetMode::Mixed => "--mixed",
-            ResetMode::Hard => "--hard",
-        };
-        self.say(&["reset", flag, sha])
+        self.say(&["reset", reset_flag(mode), sha])
     }
 
     fn resume(&self, operation: Operation, how: Resume) -> Result<String, String> {
@@ -51,8 +46,16 @@ impl Operations for Repo {
     }
 }
 
+pub fn reset_flag(mode: ResetMode) -> &'static str {
+    match mode {
+        ResetMode::Soft => "--soft",
+        ResetMode::Mixed => "--mixed",
+        ResetMode::Hard => "--hard",
+    }
+}
+
 /// `git reset --hard <that reference>` goes back to it.
-pub fn backup_ref(name: &str) -> String {
+fn backup_ref(name: &str) -> String {
     format!("refs/ramure/backup/{name}")
 }
 

@@ -1,6 +1,6 @@
 // The history of undo and redo of a repository tab (guidelines, 9.28). Each entry holds the step
-// the core runs back or forth (`src-tauri/src/git/undo.rs`), how the action is named, and what an
-// undo and a redo give back, said in their notification.
+// the core runs back or forth (`src-tauri/src/domain/git/model/undo.rs`), how the action is named,
+// and what an undo and a redo give back, said in their notification.
 
 import type { DeletedBranch } from './types';
 

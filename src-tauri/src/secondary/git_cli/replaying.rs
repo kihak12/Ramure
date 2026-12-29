@@ -1,94 +1,98 @@
-//! Rewriting the history: interactive rebase, and rewording a commit.
+//! Rewriting the commits of the current branch: the last one is amended, the others are replayed by an
+//! interactive rebase whose list is written here.
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Output;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::{Deserialize, Serialize};
+use ramure_domain::git::model::rewriting::Replay;
+use ramure_domain::git::ports::secondary::{Replaying, Written};
 
-use ramure_domain::git::model::operations::{Outcome, backup_name};
+use super::run::{Opts, report, text};
+use super::{Repo, git_dir};
 
-use super::undo::current_branch;
-use super::{CommandLog, Opts, Reply, backup_ref, blocking, check_sha, git_dir, operation, report, step, step_with, text};
+impl Replaying for Repo {
+    fn commit_named(&self, sha: &str) -> Result<String, String> {
+        self.step(&["rev-parse", "--verify", &format!("{sha}^{{commit}}")]).map(|out| text(&out))
+    }
 
-/// A failure that leaves an operation stopped is not an error: it is a conflict.
-fn guarded(repo: &Path, result: Result<Output, String>) -> Result<Outcome, String> {
-    let stopped = operation(repo);
-    match result {
-        Ok(out) => Ok(Outcome { output: report(&out), stopped }),
-        Err(message) if stopped.is_none() => Err(message),
-        Err(output) => Ok(Outcome { output, stopped }),
+    fn before_head(&self, steps: usize) -> Result<String, String> {
+        let commit = if steps == 0 { "HEAD".to_string() } else { format!("HEAD~{steps}") };
+        self.step(&["rev-parse", &commit]).map(|out| text(&out))
+    }
+
+    fn is_on_current_branch(&self, sha: &str) -> bool {
+        self.step(&["merge-base", "--is-ancestor", sha, "HEAD"]).is_ok()
+    }
+
+    fn is_on_a_remote(&self, sha: &str) -> Result<bool, String> {
+        self.step(&["for-each-ref", "--count=1", "--contains", sha, "refs/remotes"]).map(|out| !out.is_empty())
+    }
+
+    fn parents(&self, sha: &str) -> Result<Vec<String>, String> {
+        let out = text(&self.step(&["rev-list", "--parents", "-n", "1", sha])?);
+        Ok(out.split_whitespace().skip(1).map(str::to_string).collect())
+    }
+
+    fn written_after(&self, sha: Option<&str>) -> Result<Vec<Written>, String> {
+        let range = sha.map_or("HEAD".into(), after);
+        let raw = self.step(&["log", "--reverse", "--format=%H%x1f%P%x1f%B%x1e", &range])?;
+        Ok(parse_written(&String::from_utf8_lossy(&raw)))
+    }
+
+    fn commits_after(&self, sha: &str) -> Result<Vec<String>, String> {
+        let out = text(&self.step(&["rev-list", "--reverse", &after(sha)])?);
+        Ok(out.lines().map(str::to_string).collect())
+    }
+
+    fn has_merge_after(&self, sha: &str) -> Result<bool, String> {
+        self.step(&["rev-list", "--merges", "--count", &after(sha)]).map(|out| text(&out) != "0")
+    }
+
+    fn is_detached(&self) -> bool {
+        self.step(&["symbolic-ref", "--quiet", "HEAD"]).is_err()
+    }
+
+    fn has_changes(&self) -> Result<bool, String> {
+        self.step(&["status", "--porcelain", "--untracked-files=no"]).map(|out| !out.is_empty())
+    }
+
+    /// `--only`: neither the staged changes nor the tree. `--allow-empty`: for a commit that changes
+    /// nothing. `--cleanup=whitespace` keeps the lines that start with "#".
+    fn reword_last(&self, message: &str) -> Result<(), String> {
+        self.feed(&["commit", "--amend", "--only", "--allow-empty", "--cleanup=whitespace", "-F", "-"], message).map(drop)
+    }
+
+    /// git asks the “sequence editor” to edit its list: ours replaces it. By default, the editor is
+    /// Ramure itself, run again with `--sequence-editor` (see `main.rs`): no outside tool is
+    /// required, on any system.
+    fn replay(&self, onto: Option<&str>, commits: &[(String, Replay)]) -> Result<String, String> {
+        let dir = git_dir(&self.dir).ok_or("The .git folder of this repository was not found.")?.join("ramure");
+        let list = write_list(&dir, commits).map_err(|e| format!("Could not prepare the rebase: {e}"))?;
+        let editor = match &self.sequence_editor {
+            Some(editor) => format!("{editor} {}", sh_quote(&list)),
+            None => {
+                let exe = std::env::current_exe().map_err(|e| format!("The Ramure executable was not found: {e}"))?;
+                format!("{} --sequence-editor {}", sh_quote(&exe), sh_quote(&list))
+            }
+        };
+        let envs = [("GIT_SEQUENCE_EDITOR", editor.as_str())];
+        let args = ["rebase", "-i", "--no-autosquash", onto.unwrap_or("--root")];
+        self.step_with(&args, Opts { envs: &envs, ..Opts::default() }).map(|out| report(&out))
     }
 }
 
-/// Before rewriting the history, keeps the position of the branch among the backups of Ramure.
-fn backup(journal: &mut Vec<CommandLog>, repo: &Path) -> Result<(), String> {
-    let Some(branch) = current_branch(repo) else {
-        return Ok(()); // detached HEAD: no branch moves
-    };
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
-    step(journal, repo, &["update-ref", &backup_ref(&backup_name(&branch, now)), "HEAD"]).map(drop)
+/// The commits of HEAD that come after `sha`.
+fn after(sha: &str) -> String {
+    format!("{sha}..HEAD")
 }
 
-// --- Interactive rebase -------------------------------------------------------------------
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PlanCommit {
-    pub sha: String,
-    pub subject: String,
-    /// Whole message, to reword it without losing its description.
-    pub message: String,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RebasePlan {
-    /// Commit to replay onto; absent if the range starts at the very first commit.
-    pub base: Option<String>,
-    /// Commits to replay, from the oldest to the most recent.
-    pub commits: Vec<PlanCommit>,
-    /// At least one commit of the range exists on a remote: a force push will be needed.
-    pub pushed: bool,
-}
-
-/// Prepares an interactive rebase from `sha` (included) up to HEAD.
-pub fn rebase_plan(journal: &mut Vec<CommandLog>, repo: &Path, sha: &str) -> Result<RebasePlan, String> {
-    check_sha(sha)?;
-    step(journal, repo, &["merge-base", "--is-ancestor", sha, "HEAD"])
-        .map_err(|_| "This commit is not on the current branch. Switch to a branch that contains it.".to_string())?;
-    let parents = text(&step(journal, repo, &["rev-list", "--parents", "-n", "1", sha])?);
-    let base = parents.split_whitespace().nth(1).map(str::to_string);
-    let range = match &base {
-        Some(base) => format!("{base}..HEAD"),
-        None => "HEAD".to_string(),
-    };
-    let raw = step(journal, repo, &["log", "--reverse", "--format=%H%x1f%P%x1f%B%x1e", &range])?;
-    let mut commits = Vec::new();
-    for record in String::from_utf8_lossy(&raw).split('\x1e') {
+fn parse_written(raw: &str) -> Vec<Written> {
+    let read = |record: &str| {
         let mut fields = record.trim_start_matches(['\n', '\r']).splitn(3, '\x1f');
-        let (Some(sha), Some(parents), Some(message)) = (fields.next(), fields.next(), fields.next()) else { continue };
-        if parents.split_whitespace().count() > 1 {
-            return Err("The range contains a merge commit, which an interactive rebase would flatten. Choose a more recent commit.".into());
-        }
-        let message = message.trim();
-        let subject = message.lines().next().unwrap_or("").to_string();
-        commits.push(PlanCommit { sha: sha.into(), subject, message: message.into() });
-    }
-    let on_remote = step(journal, repo, &["for-each-ref", "--count=1", "--contains", sha, "refs/remotes"])?;
-    Ok(RebasePlan { base, commits, pushed: !on_remote.is_empty() })
-}
-
-#[derive(Deserialize)]
-#[cfg_attr(test, derive(serde::Serialize))]
-#[serde(rename_all = "camelCase")]
-pub struct TodoItem {
-    /// `pick`, `reword`, `squash`, `fixup` or `drop`.
-    pub action: String,
-    pub sha: String,
-    /// New message, for `reword`.
-    pub message: Option<String>,
+        let (sha, parents, message) = (fields.next()?, fields.next()?, fields.next()?);
+        Some(Written { sha: sha.into(), message: message.into(), is_merge: parents.split_whitespace().count() > 1 })
+    };
+    raw.split('\x1e').filter_map(read).collect()
 }
 
 /// Path in single quotes for git's shell, with forward slashes on Windows too.
@@ -97,209 +101,91 @@ fn sh_quote(path: &Path) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
-/// Writes the list of actions and the reworded messages into `<.git>/ramure/`.
-fn write_todo(dir: &Path, todo: &[TodoItem]) -> Result<PathBuf, String> {
-    let io = |e: std::io::Error| format!("Could not prepare the rebase: {e}");
+/// Writes the list of a rebase, and the new messages, in `dir`: `<.git>/ramure/`. git drops the
+/// commits that are not in the list.
+fn write_list(dir: &Path, commits: &[(String, Replay)]) -> std::io::Result<PathBuf> {
     let _ = fs::remove_dir_all(dir);
-    fs::create_dir_all(dir).map_err(io)?;
-
+    fs::create_dir_all(dir)?;
     let mut lines = String::new();
-    let mut first = true;
-    for (i, item) in todo.iter().enumerate() {
-        check_sha(&item.sha)?;
-        match item.action.as_str() {
-            "drop" => continue,
-            "pick" | "reword" => lines.push_str(&format!("pick {}\n", item.sha)),
-            "squash" | "fixup" if first => {
-                return Err("The first commit kept cannot be squashed or fixed up: there is no commit above it.".into());
-            }
-            "squash" | "fixup" => lines.push_str(&format!("{} {}\n", item.action, item.sha)),
-            other => return Err(format!("Unknown rebase action: “{other}”.")),
-        }
-        first = false;
-        if item.action == "reword" {
-            let message = item.message.as_deref().map(str::trim).unwrap_or("");
-            if message.is_empty() {
-                return Err("A commit to reword has an empty message.".into());
-            }
+    for (i, (sha, replay)) in commits.iter().enumerate() {
+        let command = match replay {
+            Replay::Pick | Replay::Reword(_) => "pick",
+            Replay::Squash => "squash",
+            Replay::Fixup => "fixup",
+        };
+        lines.push_str(&format!("{command} {sha}\n"));
+        if let Replay::Reword(message) = replay {
             let file = dir.join(format!("message-{i}.txt"));
-            fs::write(&file, message).map_err(io)?;
+            fs::write(&file, message)?;
             // The message is replaced right after the commit has been replayed.
             lines.push_str(&format!("exec git commit --amend -q -F {}\n", sh_quote(&file)));
         }
     }
-    if first {
-        return Err("Every commit would be dropped: use a reset instead.".into());
-    }
     let file = dir.join("todo");
-    fs::write(&file, lines).map_err(io)?;
+    fs::write(&file, lines)?;
     Ok(file)
-}
-
-/// Runs `git rebase -i` with a list of actions written by Ramure.
-///
-/// git asks the “sequence editor” to edit its list; `editor` is a command that replaces it with
-/// ours. By default, it is Ramure itself, run again with `--sequence-editor` (see `main.rs`): no
-/// outside tool is required, on any system.
-pub fn rebase_interactive(
-    journal: &mut Vec<CommandLog>,
-    repo: &Path,
-    base: Option<&str>,
-    todo: &[TodoItem],
-    editor: Option<&str>,
-) -> Result<Outcome, String> {
-    if let Some(base) = base {
-        check_sha(base)?;
-    }
-    let dir = git_dir(repo).ok_or("The .git folder of this repository was not found.")?.join("ramure");
-    let file = write_todo(&dir, todo)?;
-    let editor = match editor {
-        Some(editor) => format!("{editor} {}", sh_quote(&file)),
-        None => {
-            let exe = std::env::current_exe().map_err(|e| format!("The Ramure executable was not found: {e}"))?;
-            format!("{} --sequence-editor {}", sh_quote(&exe), sh_quote(&file))
-        }
-    };
-    backup(journal, repo)?;
-    let mut args = vec!["rebase", "-i", "--no-autosquash"];
-    args.push(base.unwrap_or("--root"));
-    let envs = [("GIT_SEQUENCE_EDITOR", editor.as_str())];
-    let result = step_with(journal, repo, &args, Opts { envs: &envs, ..Opts::default() });
-    guarded(repo, result)
-}
-
-// --- Rewording a commit -------------------------------------------------------------------
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Reworded {
-    /// The new SHA of the reworded commit.
-    pub sha: String,
-    /// The commits after it, replayed with new SHAs.
-    pub replayed: usize,
-    /// It was on a remote: a force push will be needed to update it.
-    pub pushed: bool,
-}
-
-/// Gives the commit `sha` of the current branch a new message.
-///
-/// HEAD is amended with `--only`: what is staged stays staged. An older commit is reworded by
-/// replaying the commits after it, after saving the branch in `refs/ramure/backup`. Refused while
-/// an operation is stopped, for a commit that is not on the current branch, when a merge commit
-/// lies on the way, and, for an older commit, when tracked files have uncommitted changes or HEAD
-/// is detached. The interface says these before the click; they are checked here again.
-/// `editor`: the sequence editor of the rebase (tests); Ramure itself by default.
-pub fn reword(journal: &mut Vec<CommandLog>, repo: &Path, sha: &str, message: &str, editor: Option<&str>) -> Result<Reworded, String> {
-    check_sha(sha)?;
-    let message = message.trim();
-    if message.is_empty() {
-        return Err("Write a commit message.".into());
-    }
-    if let Some(op) = operation(repo) {
-        return Err(format!("A {} is in progress. Continue or abort it before rewording.", op.name()));
-    }
-    let target = text(&step(journal, repo, &["rev-parse", "--verify", &format!("{sha}^{{commit}}")])?);
-    step(journal, repo, &["merge-base", "--is-ancestor", &target, "HEAD"])
-        .map_err(|_| "This commit is not on the current branch. Switch to a branch that contains it to reword it.".to_string())?;
-    let head = text(&step(journal, repo, &["rev-parse", "HEAD"])?);
-    let pushed = !step(journal, repo, &["for-each-ref", "--count=1", "--contains", &target, "refs/remotes"])?.is_empty();
-
-    if target == head {
-        // Only the message changes: neither the staged changes nor the tree. `--allow-empty` for a
-        // commit that changes nothing; `--cleanup=whitespace` keeps the lines that start with "#".
-        let args = ["commit", "--amend", "--only", "--allow-empty", "--cleanup=whitespace", "-F", "-"];
-        step_with(journal, repo, &args, Opts { input: Some(message.as_bytes()), ..Opts::default() })?;
-        let sha = text(&step(journal, repo, &["rev-parse", "HEAD"])?);
-        return Ok(Reworded { sha, replayed: 0, pushed });
-    }
-
-    let parents = text(&step(journal, repo, &["rev-list", "--parents", "-n", "1", &target])?);
-    if parents.split_whitespace().count() > 2 {
-        return Err("This commit is a merge: only the last commit can be reworded when it is a merge.".into());
-    }
-    let range = format!("{target}..HEAD");
-    if text(&step(journal, repo, &["rev-list", "--merges", "--count", &range])?) != "0" {
-        return Err("A merge commit lies between this commit and HEAD: rewording would flatten it. Choose a more recent commit.".into());
-    }
-    if step(journal, repo, &["symbolic-ref", "--quiet", "HEAD"]).is_err() {
-        return Err("HEAD is detached: there is no branch to save before replaying. Switch to a branch to reword an older commit.".into());
-    }
-    if !step(journal, repo, &["status", "--porcelain", "--untracked-files=no"])?.is_empty() {
-        return Err("Uncommitted changes are in the way: replaying commits needs a clean working directory. Stash or commit them first.".into());
-    }
-
-    let base = parents.split_whitespace().nth(1).map(str::to_string);
-    let mut todo = vec![TodoItem { action: "reword".into(), sha: target.clone(), message: Some(message.to_string()) }];
-    let after = text(&step(journal, repo, &["rev-list", "--reverse", &range])?);
-    todo.extend(after.lines().map(|sha| TodoItem { action: "pick".into(), sha: sha.to_string(), message: None }));
-    let replayed = todo.len() - 1;
-    let outcome = rebase_interactive(journal, repo, base.as_deref(), &todo, editor)?;
-    if outcome.stopped.is_some() {
-        return Err(format!(
-            "The rewording stopped while replaying the commits: resolve the conflicts, then continue the rebase.\n{}",
-            outcome.output
-        ));
-    }
-    let sha = text(&step(journal, repo, &["rev-parse", &format!("HEAD~{replayed}")])?);
-    Ok(Reworded { sha, replayed, pushed })
-}
-
-// --- Commands exposed to the interface ----------------------------------------------------
-
-#[tauri::command]
-pub async fn git_reword(repo: String, sha: String, message: String) -> Reply<Reworded> {
-    blocking(move |j| reword(j, Path::new(&repo), &sha, &message, None)).await
-}
-
-#[tauri::command]
-pub async fn git_rebase_plan(repo: String, sha: String) -> Reply<RebasePlan> {
-    blocking(move |j| rebase_plan(j, Path::new(&repo), &sha)).await
-}
-
-#[tauri::command]
-pub async fn git_rebase_interactive(repo: String, base: Option<String>, todo: Vec<TodoItem>) -> Reply<Outcome> {
-    blocking(move |j| rebase_interactive(j, Path::new(&repo), base.as_deref(), &todo, None)).await
 }
 
 #[cfg(test)]
 mod tests {
+    use ramure_domain::git::model::rewriting::TodoItem;
+    use ramure_domain::git::ports::primary::RewriteHistory;
+
     use super::*;
-    use crate::frozen;
-    use crate::secondary::git_cli::scratch::three_commits;
+    use crate::secondary::git_cli::scratch::{rewriting, three_commits};
+
+    #[test]
+    fn the_list_of_a_rebase_is_in_the_words_of_git() {
+        let dir = std::env::temp_dir().join(format!("ramure-list-{}", uuid::Uuid::new_v4()));
+        let replays = [Replay::Pick, Replay::Reword("Said better".into()), Replay::Squash, Replay::Fixup];
+        let commits: Vec<(String, Replay)> = replays.into_iter().enumerate().map(|(i, replay)| (format!("abcd{i}"), replay)).collect();
+        let list = write_list(&dir, &commits).unwrap();
+        let message = dir.join("message-1.txt");
+        let expected = format!("pick abcd0\npick abcd1\nexec git commit --amend -q -F {}\nsquash abcd2\nfixup abcd3\n", sh_quote(&message));
+        assert_eq!(fs::read_to_string(list).unwrap(), expected);
+        assert_eq!(fs::read_to_string(message).unwrap(), "Said better");
+        // The next list starts afresh.
+        write_list(&dir, &commits[..1]).unwrap();
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_path_is_one_word_for_the_shell_of_git() {
+        assert_eq!(sh_quote(Path::new("/home/ada/it's here/todo")), r"'/home/ada/it'\''s here/todo'");
+    }
 
     #[test]
     fn rewording_head_leaves_the_staged_changes_staged() {
         let repo = three_commits("reword-head");
-        let dir = repo.0.as_path();
-        let mut j = Vec::new();
+        let at = repo.at();
         let tree = repo.git(&["rev-parse", "HEAD^{tree}"]);
         repo.write("b.txt", "staged\n");
         repo.git(&["add", "b.txt"]);
-        let done = reword(&mut j, dir, &repo.git(&["rev-parse", "HEAD"]), "Three, said better\n\n# kept, not a comment", None).unwrap();
+        let done = rewriting().reword(&at, &repo.git(&["rev-parse", "HEAD"]), "Three, said better\n\n# kept, not a comment").unwrap().data;
         assert_eq!((done.replayed, done.pushed), (0, false));
         assert_eq!(done.sha, repo.git(&["rev-parse", "HEAD"]));
         assert_eq!(repo.git(&["log", "-1", "--format=%B"]), "Three, said better\n\n# kept, not a comment");
         assert_eq!(repo.git(&["rev-parse", "HEAD^{tree}"]), tree, "the staged file is not in the commit");
         assert_eq!(repo.git(&["diff", "--cached", "--name-only"]), "b.txt", "and it is still staged");
-        assert!(reword(&mut j, dir, &done.sha, "  \n", None).is_err(), "an empty message is refused");
+        assert!(rewriting().reword(&at, &done.sha, "  \n").is_err(), "an empty message is refused");
     }
 
     #[test]
     fn rewording_an_older_commit_replays_the_ones_after_it() {
         let repo = three_commits("reword-older");
-        let dir = repo.0.as_path();
-        let mut j = Vec::new();
+        let at = repo.at();
         let first = repo.git(&["rev-parse", "HEAD~2"]);
-        let done = reword(&mut j, dir, &repo.git(&["rev-parse", "HEAD~1"]), "TWO", Some("cp")).unwrap();
+        let done = rewriting().reword(&at, &repo.git(&["rev-parse", "HEAD~1"]), "TWO").unwrap().data;
         assert_eq!(done.replayed, 1);
         assert_eq!(repo.git(&["log", "--format=%s"]), "three\nTWO\none");
         assert_eq!(done.sha, repo.git(&["rev-parse", "HEAD~1"]));
         assert_eq!(repo.git(&["rev-parse", "HEAD~2"]), first, "what comes before it does not move");
-        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "1\n2\n3\n");
+        assert_eq!(std::fs::read_to_string(repo.0.join("a.txt")).unwrap(), "1\n2\n3\n");
         assert!(repo.git(&["for-each-ref", "refs/ramure/backup"]).contains("refs/ramure/backup/"));
 
         // The first commit of the repository too: it has no parent to replay onto.
-        let root = reword(&mut j, dir, &first, "ONE", Some("cp")).unwrap();
+        let root = rewriting().reword(&at, &first, "ONE").unwrap().data;
         assert_eq!(root.replayed, 2);
         assert_eq!(repo.git(&["log", "--format=%s"]), "three\nTWO\nONE");
     }
@@ -307,15 +193,14 @@ mod tests {
     #[test]
     fn rewording_is_refused_when_history_cannot_be_replayed_safely() {
         let repo = three_commits("reword-refused");
-        let dir = repo.0.as_path();
-        let mut j = Vec::new();
+        let at = repo.at();
         let older = repo.git(&["rev-parse", "HEAD~1"]);
 
         // Uncommitted changes to a tracked file: an older commit no, HEAD yes.
         repo.write("a.txt", "changed\n");
-        let err = reword(&mut j, dir, &older, "TWO", Some("cp")).unwrap_err();
+        let err = rewriting().reword(&at, &older, "TWO").unwrap_err().message;
         assert!(err.contains("Uncommitted changes"), "{err}");
-        assert!(reword(&mut j, dir, &repo.git(&["rev-parse", "HEAD"]), "THREE", None).is_ok());
+        assert!(rewriting().reword(&at, &repo.git(&["rev-parse", "HEAD"]), "THREE").is_ok());
         repo.git(&["checkout", "--", "a.txt"]);
         let older = repo.git(&["rev-parse", "HEAD~1"]);
 
@@ -324,27 +209,26 @@ mod tests {
         repo.commit("s.txt", "s\n", "side");
         let side = repo.git(&["rev-parse", "HEAD"]);
         repo.git(&["switch", "-q", "-"]);
-        let err = reword(&mut j, dir, &side, "SIDE", Some("cp")).unwrap_err();
+        let err = rewriting().reword(&at, &side, "SIDE").unwrap_err().message;
         assert!(err.contains("not on the current branch"), "{err}");
 
         // A merge on the way.
         repo.git(&["merge", "-q", "--no-ff", "-m", "merge side", "side"]);
-        let err = reword(&mut j, dir, &older, "TWO", Some("cp")).unwrap_err();
+        let err = rewriting().reword(&at, &older, "TWO").unwrap_err().message;
         assert!(err.contains("merge commit lies between"), "{err}");
         // The merge itself, at HEAD, can be reworded, and stays a merge.
-        assert!(reword(&mut j, dir, &repo.git(&["rev-parse", "HEAD"]), "Merge the side branch", None).is_ok());
+        assert!(rewriting().reword(&at, &repo.git(&["rev-parse", "HEAD"]), "Merge the side branch").is_ok());
         assert_eq!(repo.git(&["rev-list", "--parents", "-n", "1", "HEAD"]).split_whitespace().count(), 3);
     }
 
     #[test]
     fn interactive_rebase_rewrites_history() {
         let repo = three_commits("interactive");
-        let dir = repo.0.as_path();
-        let mut j = Vec::new();
+        let at = repo.at();
         repo.commit("c.txt", "c\n", "four");
 
         let second = repo.git(&["rev-parse", "HEAD~2"]);
-        let plan = rebase_plan(&mut j, dir, &second).unwrap();
+        let plan = rewriting().rebase_plan(&at, &second).unwrap().data;
         let subjects: Vec<_> = plan.commits.iter().map(|c| c.subject.as_str()).collect();
         assert_eq!(subjects, vec!["two", "three", "four"]);
         assert!(plan.base.is_some() && !plan.pushed);
@@ -356,37 +240,17 @@ mod tests {
             message: message.map(str::to_string),
         };
         let todo = [item("reword", 2, Some("FOUR")), item("pick", 0, None), item("fixup", 1, None)];
-        let outcome = rebase_interactive(&mut j, dir, plan.base.as_deref(), &todo, Some("cp")).unwrap();
+        let outcome = rewriting().rebase(&at, plan.base.as_deref(), &todo).unwrap().data;
         assert_eq!(outcome.stopped, None, "{}", outcome.output);
         assert_eq!(repo.git(&["log", "--format=%s"]), "two\nFOUR\none");
-        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "1\n2\n3\n");
+        assert_eq!(std::fs::read_to_string(repo.0.join("a.txt")).unwrap(), "1\n2\n3\n");
 
         // Safeguards.
-        let plan = rebase_plan(&mut j, dir, &repo.git(&["rev-parse", "HEAD~2"])).unwrap();
+        let plan = rewriting().rebase_plan(&at, &repo.git(&["rev-parse", "HEAD~2"])).unwrap().data;
         assert!(plan.base.is_none(), "the range starts at the first commit");
         let squash_first = [TodoItem { action: "squash".into(), sha: plan.commits[0].sha.clone(), message: None }];
-        assert!(rebase_interactive(&mut j, dir, None, &squash_first, Some("cp")).is_err());
+        assert!(rewriting().rebase(&at, None, &squash_first).is_err());
         let drop_all = [TodoItem { action: "drop".into(), sha: plan.commits[0].sha.clone(), message: None }];
-        assert!(rebase_interactive(&mut j, dir, None, &drop_all, Some("cp")).is_err());
-    }
-
-    #[test]
-    fn the_json_of_what_is_answered_is_frozen() {
-        let some = |text: &str| Some(text.to_string());
-        let planned = || PlanCommit { sha: "1de100d".into(), subject: "Add a page".into(), message: "Add a page\n\nWith its style.".into() };
-        frozen::sent("git", "PlanCommit", &[planned()]);
-        frozen::sent("git", "RebasePlan", &[
-            RebasePlan { base: some("8918368"), commits: vec![planned()], pushed: true },
-            RebasePlan { base: None, commits: vec![], pushed: false },
-        ]);
-        frozen::sent("git", "Reworded", &[Reworded { sha: "1de100d".into(), replayed: 2, pushed: true }]);
-    }
-
-    #[test]
-    fn the_json_of_what_is_asked_is_frozen() {
-        frozen::received("git", "TodoItem", &[
-            TodoItem { action: "reword".into(), sha: "1de100d".into(), message: Some("Add a page".into()) },
-            TodoItem { action: "pick".into(), sha: "1de100d".into(), message: None },
-        ]);
+        assert!(rewriting().rebase(&at, None, &drop_all).is_err());
     }
 }

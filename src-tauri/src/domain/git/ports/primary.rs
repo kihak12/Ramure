@@ -1,13 +1,15 @@
 //! What can be asked of a repository. `folder` is where it is, or a folder inside it. git may take
 //! its time: each method blocks until it has answered.
 
-use crate::git::model::audit::Audit;
+use crate::git::model::audit::{Audit, Cleaned};
 use crate::git::model::changes::{CommitDetail, Diff, Status};
 use crate::git::model::command_log::Reply;
 use crate::git::model::conflict::ConflictFile;
 use crate::git::model::history::LogResult;
 use crate::git::model::operations::{HistoryOp, Outcome};
 use crate::git::model::refs::{LastFetch, RefOp, Refs, Relation};
+use crate::git::model::rewriting::{RebasePlan, Reworded, TodoItem};
+use crate::git::model::undo::{DeletedBranch, FileSnap, Mark, Step, Undone};
 
 /// Reading a repository: nothing here changes a reference, the index or a file.
 pub trait ReadRepository: Send + Sync {
@@ -43,8 +45,7 @@ pub trait ReadRepository: Send + Sync {
     fn audit(&self, folder: &str, only: Option<&str>) -> Reply<Audit>;
 }
 
-/// Changing a repository, but for what rewrites its history commit by commit. What changes the
-/// index answers with the new status: a single round trip.
+/// Changing a repository. What changes the index answers with the new status: a single round trip.
 pub trait ChangeRepository: Send + Sync {
     fn stage(&self, folder: &str, paths: &[String]) -> Reply<Status>;
     fn unstage(&self, folder: &str, paths: &[String]) -> Reply<Status>;
@@ -61,6 +62,9 @@ pub trait ChangeRepository: Send + Sync {
     fn sync(&self, folder: &str, action: &str, pull_mode: Option<&str>) -> Reply<Outcome>;
     /// Answers with what git wrote.
     fn change_refs(&self, folder: &str, op: &RefOp) -> Reply<String>;
+    /// Deletes the local branches chosen in the audit. One that has moved since, or that git keeps,
+    /// stays there and the answer says why.
+    fn delete_branches(&self, folder: &str, branches: &[DeletedBranch]) -> Reply<Cleaned>;
     fn change_history(&self, folder: &str, op: &HistoryOp) -> Reply<Outcome>;
     /// Goes on with the operation that a conflict stopped. `action`: `continue`, `skip` or `abort`.
     fn resume(&self, folder: &str, action: &str) -> Reply<Outcome>;
@@ -69,6 +73,29 @@ pub trait ChangeRepository: Send + Sync {
     fn keep_side(&self, folder: &str, path: &str, side: &str) -> Reply<Status>;
     /// Resolves a file in conflict with `content`.
     fn write_resolution(&self, folder: &str, path: &str, content: &str) -> Reply<Status>;
+}
+
+/// Rewriting the history of the current branch commit by commit.
+pub trait RewriteHistory: Send + Sync {
+    /// Prepares an interactive rebase from `sha` (included) up to HEAD.
+    fn rebase_plan(&self, folder: &str, sha: &str) -> Reply<RebasePlan>;
+    /// Replays the commits of `todo` onto `base`, or from the very first commit.
+    fn rebase(&self, folder: &str, base: Option<&str>, todo: &[TodoItem]) -> Reply<Outcome>;
+    /// Gives a commit a new message. An older one than HEAD is reworded by replaying the commits
+    /// after it.
+    fn reword(&self, folder: &str, sha: &str, message: &str) -> Reply<Reworded>;
+}
+
+/// Undoing and redoing the last actions. The interface keeps them, with what this port answered
+/// around each one.
+pub trait UndoActions: Send + Sync {
+    /// The state around an action. `index`: with the content of the index; `changes`: with the
+    /// changes in progress; `name`: with the commit of this branch, and the one it follows.
+    fn mark(&self, folder: &str, index: bool, changes: bool, name: Option<&str>) -> Reply<Mark>;
+    /// The files of a discard, kept as they are before it.
+    fn keep_files(&self, folder: &str, tracked: &[String], untracked: &[String]) -> Reply<Vec<FileSnap>>;
+    fn undo(&self, folder: &str, step: &Step) -> Reply<Undone>;
+    fn redo(&self, folder: &str, step: &Step) -> Reply<Undone>;
 }
 
 /// Making a repository where there is none.
