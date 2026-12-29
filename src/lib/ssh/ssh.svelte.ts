@@ -12,7 +12,7 @@ import { focusWithRing } from '../ui/focus';
 import { open as openFile } from '@tauri-apps/plugin-dialog';
 import { homeDir } from '@tauri-apps/api/path';
 
-/** Where an import of hosts comes from (src-tauri/src/ssh/hostfile.rs). */
+/** Where an import of hosts comes from (src-tauri/src/domain/hosts/use_cases/exchange_hosts.rs). */
 export type ImportSource = 'ramure' | 'filezilla' | 'putty';
 
 /** PuTTY keeps its sessions in the registry on Windows, in files on Linux. */

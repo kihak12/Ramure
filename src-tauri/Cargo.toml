@@ -22,6 +22,7 @@ tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
 ramure-domain = { path = "src/domain" }
+async-trait = "0.1"
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"

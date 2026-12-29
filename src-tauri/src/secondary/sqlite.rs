@@ -1,18 +1,14 @@
-//! Host book, in a SQLite file in the configuration folder of Ramure.
+//! Host book, and the certificates trusted with it, in a SQLite file in the configuration folder of
+//! Ramure.
 //! No secret is stored in it: neither a password nor a passphrase.
 
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ramure_domain::hosts::model::host::{Host, Tunnel, port_of};
-use ramure_domain::hosts::model::ssh_config::{self, HostEntry};
+use ramure_domain::hosts::model::host::{Host, Tunnel};
+use ramure_domain::hosts::ports::secondary::{HostBook, TrustedCertificates};
 use rusqlite::{Connection, params};
-use serde::Serialize;
-use tauri::State;
-
-use super::config;
-use super::secrets;
 
 /// Version of the schema, kept in `PRAGMA user_version`. 2: the tunnels of each host. 3: the
 /// protocol of each host, SSH or FTP, and the encryption of FTP.
@@ -60,6 +56,7 @@ fn certificate_address(host: &str, port: u16) -> String {
     format!("{}:{port}", host.trim().to_lowercase())
 }
 
+/// The date of a certificate, which nothing reads yet. That of a host comes from the domain.
 fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
@@ -126,9 +123,10 @@ impl Store {
     fn conn(&self) -> Result<std::sync::MutexGuard<'_, Connection>, String> {
         self.0.lock().map_err(|_| "The host book is unavailable. Restart Ramure.".to_string())
     }
+}
 
-    /// Saved hosts, by group, then by alias.
-    pub fn list(&self) -> Result<Vec<Host>, String> {
+impl HostBook for Store {
+    fn list(&self) -> Result<Vec<Host>, String> {
         let conn = self.conn()?;
         let mut statement = conn
             .prepare(
@@ -168,54 +166,7 @@ impl Store {
         rows.collect::<Result<Vec<_>, _>>().map_err(db)
     }
 
-    /// Creates the host if it has no identifier, updates it otherwise. Returns the saved host.
-    pub fn save(&self, mut host: Host) -> Result<Host, String> {
-        host.alias = host.alias.trim().to_string();
-        host.hostname = host.hostname.trim().to_string();
-        host.user = host.user.trim().to_string();
-        host.group = host.group.trim().to_string();
-        host.tags = host.tags.iter().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
-        host.default_folder = host.default_folder.trim().to_string();
-        if host.alias.is_empty() {
-            return Err("Enter a name for the host.".into());
-        }
-        if host.hostname.is_empty() {
-            return Err("Enter an address for the host.".into());
-        }
-        if host.protocol == "ftp" {
-            if !["explicit", "implicit", "none"].contains(&host.encryption.as_str()) {
-                host.encryption = "explicit".into();
-            }
-            if host.port == 0 {
-                host.port = if host.encryption == "implicit" { 990 } else { 21 };
-            }
-            if !["password", "anonymous"].contains(&host.auth.as_str()) {
-                host.auth = "password".into();
-            }
-            // What only SSH does: a terminal, keys, tunnels, a bastion.
-            host.key_path.clear();
-            host.startup_command.clear();
-            host.log_sessions = false;
-            host.proxy_jump = false;
-            host.tunnels.clear();
-        } else {
-            host.protocol = "ssh".into();
-            host.encryption = "explicit".into();
-            if host.port == 0 {
-                host.port = 22;
-            }
-            if !["auto", "keyFile", "password"].contains(&host.auth.as_str()) {
-                host.auth = "auto".into();
-            }
-        }
-        for tunnel in &mut host.tunnels {
-            tunnel.name = tunnel.name.trim().to_string();
-            tunnel.target_host = tunnel.target_host.trim().to_string();
-        }
-        if host.id.is_empty() {
-            host.id = uuid::Uuid::new_v4().to_string();
-        }
-        host.updated_at = now();
+    fn write(&self, host: &Host) -> Result<(), String> {
         let tunnels = serde_json::to_string(&host.tunnels).map_err(|e| format!("host book: {e}"))?;
         self.conn()?
             .execute(
@@ -249,20 +200,28 @@ impl Store {
                     host.encryption,
                 ],
             )
-            .map_err(db)?;
-        Ok(host)
+            .map(drop)
+            .map_err(db)
     }
 
-    /// The certificate trusted for good for the FTPS server `host:port`, if any.
-    pub fn certificate(&self, host: &str, port: u16) -> Option<String> {
+    /// Marks the host as deleted: the row stays, so that a synchronization knows it.
+    fn delete(&self, id: &str, at: i64) -> Result<(), String> {
+        self.conn()?
+            .execute("UPDATE hosts SET deleted = 1, updated_at = ?2 WHERE id = ?1", params![id, at])
+            .map_err(db)?;
+        Ok(())
+    }
+}
+
+impl TrustedCertificates for Store {
+    fn trusted(&self, host: &str, port: u16) -> Option<String> {
         self.conn()
             .ok()?
             .query_row("SELECT fingerprint FROM certificates WHERE address = ?1", [certificate_address(host, port)], |row| row.get(0))
             .ok()
     }
 
-    /// Trusts for good the certificate `fingerprint` for `host:port`, in place of the one before.
-    pub fn trust_certificate(&self, host: &str, port: u16, fingerprint: &str) -> Result<(), String> {
+    fn trust(&self, host: &str, port: u16, fingerprint: &str) -> Result<(), String> {
         self.conn()?
             .execute(
                 "INSERT INTO certificates (address, fingerprint, updated_at) VALUES (?1, ?2, ?3)
@@ -273,150 +232,41 @@ impl Store {
             .map_err(db)
     }
 
-    pub fn forget_certificate(&self, host: &str, port: u16) -> Result<(), String> {
+    fn forget(&self, host: &str, port: u16) -> Result<(), String> {
         self.conn()?
             .execute("DELETE FROM certificates WHERE address = ?1", [certificate_address(host, port)])
             .map(drop)
             .map_err(db)
     }
-
-    /// Marks the host as deleted: the row stays, so that a synchronization knows it.
-    pub fn delete(&self, id: &str) -> Result<(), String> {
-        self.conn()?
-            .execute("UPDATE hosts SET deleted = 1, updated_at = ?2 WHERE id = ?1", params![id, now()])
-            .map_err(db)?;
-        Ok(())
-    }
-
-    /// Adds the hosts of `~/.ssh/config` whose alias is not in the book yet.
-    /// Returns (added, already there).
-    pub fn import(&self, entries: &[HostEntry]) -> Result<(usize, usize), String> {
-        let known: Vec<String> = self.list()?.into_iter().map(|h| h.alias.to_lowercase()).collect();
-        let (mut added, mut skipped) = (0, 0);
-        for entry in entries {
-            if known.contains(&entry.alias.to_lowercase()) {
-                skipped += 1;
-                continue;
-            }
-            self.save(Host {
-                alias: entry.alias.clone(),
-                hostname: entry.hostname.clone(),
-                port: entry.port,
-                user: entry.user.clone().unwrap_or_default(),
-                auth: if entry.identity_file.is_some() { "keyFile".into() } else { "auto".into() },
-                key_path: entry.identity_file.clone().unwrap_or_default(),
-                group: "Imported from ~/.ssh/config".into(),
-                proxy_jump: entry.proxy_jump,
-                ..Host::default()
-            })?;
-            added += 1;
-        }
-        Ok((added, skipped))
-    }
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ImportReport {
-    added: usize,
-    skipped: usize,
-}
-
-#[tauri::command]
-pub fn hosts_list(store: State<'_, Store>) -> Result<Vec<Host>, String> {
-    store.list()
-}
-
-/// The name under which the keyring keeps the password of a host: that of its account on its
-/// server, as a connection forms it.
-pub(crate) fn password_account(host: &Host) -> String {
-    if host.protocol == "ftp" {
-        return secrets::ftp_password_account(&host.user, &host.hostname, port_of(host), host.encryption != "none");
-    }
-    let user = if host.user.is_empty() { super::current_user() } else { host.user.clone() };
-    secrets::password_account(&user, &host.hostname, if host.port == 0 { 22 } else { host.port })
-}
-
-/// True if a certificate is trusted for good for the FTPS server `host:port` (the host form says
-/// so, guidelines 9.21).
-#[tauri::command]
-pub fn certificate_trusted(store: State<'_, Store>, host: String, port: u16) -> bool {
-    store.certificate(&host, port).is_some()
-}
-
-/// Forgets the certificate trusted for `host:port`: the next connection asks again.
-#[tauri::command]
-pub fn certificate_forget(store: State<'_, Store>, host: String, port: u16) -> Result<(), String> {
-    store.forget_certificate(&host, port)
-}
-
-/// True if no host of `hosts` connects to the account `account` any more.
-fn orphaned(hosts: &[Host], account: &str) -> bool {
-    !hosts.iter().any(|host| password_account(host) == account)
-}
-
-/// Forgets the password kept for `account` if no host uses it any more.
-fn forget_if_orphaned(store: &Store, account: String) {
-    if store.list().is_ok_and(|hosts| orphaned(&hosts, &account)) {
-        secrets::forget_quietly(account);
-    }
-}
-
-/// Saves a host. If its address has changed, the password kept for the old one is forgotten.
-#[tauri::command]
-pub fn host_save(store: State<'_, Store>, host: Host) -> Result<Host, String> {
-    let previous = if host.id.is_empty() { None } else { store.list()?.into_iter().find(|h| h.id == host.id) };
-    let saved = store.save(host)?;
-    if let Some(account) = previous.map(|h| password_account(&h)).filter(|old| *old != password_account(&saved)) {
-        forget_if_orphaned(&store, account);
-    }
-    Ok(saved)
-}
-
-/// Deletes a host, and forgets the password kept for its account.
-#[tauri::command]
-pub fn host_delete(store: State<'_, Store>, id: String) -> Result<(), String> {
-    let gone = store.list()?.into_iter().find(|h| h.id == id);
-    store.delete(&id)?;
-    if let Some(host) = gone {
-        forget_if_orphaned(&store, password_account(&host));
-    }
-    Ok(())
-}
-
-/// Imports the hosts of `~/.ssh/config`.
-#[tauri::command]
-pub fn hosts_import(store: State<'_, Store>) -> Result<ImportReport, String> {
-    let path = config::home().map(|home| home.join(".ssh").join("config")).ok_or(
-        "Home folder not found: neither USERPROFILE (Windows) nor HOME (Linux) is set. Set one, then restart Ramure.",
-    )?;
-    let text = std::fs::read_to_string(&path).map_err(|e| match e.kind() {
-        std::io::ErrorKind::NotFound => "~/.ssh/config was not found: there is no host to import.".to_string(),
-        _ => format!("{}: {e}", path.display()),
-    })?;
-    let (added, skipped) = store.import(&ssh_config::parse(&text))?;
-    Ok(ImportReport { added, skipped })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frozen;
+    use crate::secondary::system::System;
     use ramure_domain::hosts::model::host::TunnelKind;
+    use ramure_domain::hosts::use_cases::Book;
+    use std::sync::Arc;
 
     fn host(alias: &str, group: &str) -> Host {
         Host { alias: alias.into(), hostname: format!("{alias}.example.net"), port: 22, group: group.into(), ..Host::default() }
     }
 
+    /// The host book as the application uses it, on this database.
+    fn book(store: Store) -> (Arc<Store>, Book) {
+        let store = Arc::new(store);
+        (store.clone(), Book { hosts: store, clock: Arc::new(System), ids: Arc::new(System) })
+    }
+
     #[test]
     fn hosts_are_saved_updated_and_soft_deleted() {
-        let store = Store::in_memory().unwrap();
+        let (store, book) = book(Store::in_memory().unwrap());
         assert!(store.list().unwrap().is_empty());
 
-        let mut vps = store.save(Host { tags: vec![" prod ".into(), "".into(), "web".into()], ..host("vps", "Servers") }).unwrap();
+        let mut vps = book.save(Host { tags: vec![" prod ".into(), "".into(), "web".into()], ..host("vps", "Servers") }).unwrap();
         assert_eq!(vps.id.len(), 36);
         assert_eq!(vps.tags, vec!["prod", "web"]);
-        store.save(host("workshop", "")).unwrap();
+        book.save(host("workshop", "")).unwrap();
 
         // Without a group first, then by alias.
         let aliases: Vec<_> = store.list().unwrap().into_iter().map(|h| h.alias).collect();
@@ -426,7 +276,7 @@ mod tests {
         vps.auth = "anything".into();
         vps.startup_command = "cd /srv/docker".into();
         vps.default_folder = "  /var/www ".into();
-        let saved = store.save(vps.clone()).unwrap();
+        let saved = book.save(vps.clone()).unwrap();
         assert_eq!(saved.id, vps.id);
         let listed = store.list().unwrap();
         assert_eq!(listed.len(), 2);
@@ -435,53 +285,11 @@ mod tests {
         assert_eq!(listed[1].default_folder, "/var/www");
         assert_eq!(listed[1].tags, vec!["prod", "web"]);
 
-        store.delete(&vps.id).unwrap();
+        store.delete(&vps.id, 1).unwrap();
         assert_eq!(store.list().unwrap().len(), 1);
         // The row still exists, marked as deleted.
         let rows: i64 = store.conn().unwrap().query_row("SELECT count(*) FROM hosts", [], |r| r.get(0)).unwrap();
         assert_eq!(rows, 2);
-
-        assert!(store.save(Host { hostname: "x".into(), ..Host::default() }).is_err());
-        assert!(store.save(Host { alias: "x".into(), ..Host::default() }).is_err());
-    }
-
-    #[test]
-    fn a_password_is_orphaned_when_no_host_uses_its_account() {
-        let mut one = host("web", "");
-        one.hostname = "server.example".into();
-        one.user = "deploy".into();
-        one.port = 22;
-        let mut twin = one.clone();
-        twin.alias = "web (copy)".into();
-        let account = password_account(&one);
-        assert_eq!(account, "ssh-password:deploy@server.example:22");
-        // Another host of the same account: the password is still used.
-        assert!(!orphaned(&[twin.clone()], &account));
-        // The same server under another user is another account.
-        twin.user = "root".into();
-        assert!(orphaned(&[twin], &account));
-        assert!(orphaned(&[], &account));
-        // Without a port, it is 22.
-        one.port = 0;
-        assert_eq!(password_account(&one), account);
-    }
-
-    #[test]
-    fn import_skips_known_aliases() {
-        let store = Store::in_memory().unwrap();
-        store.save(host("vps", "")).unwrap();
-        let entries = ssh_config::parse(
-            "Host vps\n  HostName old.example.net\nHost internal\n  HostName 10.0.2.15\n  User deploy\n  IdentityFile ~/.ssh/id_ed25519\n  ProxyJump bastion\n",
-        );
-        assert_eq!(store.import(&entries).unwrap(), (1, 1));
-        let hosts = store.list().unwrap();
-        let imported = hosts.iter().find(|h| h.alias == "internal").unwrap();
-        assert_eq!(imported.user, "deploy");
-        assert_eq!((imported.auth.as_str(), imported.key_path.as_str()), ("keyFile", "~/.ssh/id_ed25519"));
-        assert!(imported.proxy_jump);
-        // The host already there is not overwritten.
-        assert_eq!(hosts.iter().find(|h| h.alias == "vps").unwrap().hostname, "vps.example.net");
-        assert_eq!(store.import(&entries).unwrap(), (0, 2));
     }
 
     /// The table of version 1, before the tunnels.
@@ -555,7 +363,7 @@ mod tests {
             .unwrap();
         }
 
-        let store = Store::open(&file).unwrap();
+        let (store, book) = book(Store::open(&file).unwrap());
         assert_eq!(version(&store), SCHEMA_VERSION);
         let hosts = store.list().unwrap();
         assert_eq!(hosts.len(), 1);
@@ -565,8 +373,8 @@ mod tests {
         assert_eq!(vps.tunnels, vec![]);
 
         // The migrated book takes tunnels, and opening it again changes nothing.
-        store.save(Host { tunnels: tunnels(), ..vps.clone() }).unwrap();
-        drop(store);
+        book.save(Host { tunnels: tunnels(), ..vps.clone() }).unwrap();
+        drop((store, book));
         let store = Store::open(&file).unwrap();
         assert_eq!(version(&store), SCHEMA_VERSION);
         assert_eq!(store.list().unwrap()[0].tunnels.len(), 3);
@@ -576,57 +384,34 @@ mod tests {
     }
 
     #[test]
-    fn an_ftp_host_keeps_only_what_ftp_does() {
-        let store = Store::in_memory().unwrap();
-        let site = store
-            .save(Host {
-                protocol: "ftp".into(),
-                encryption: "implicit".into(),
-                auth: "keyFile".into(),
-                key_path: "~/.ssh/id_ed25519".into(),
-                startup_command: "cd /srv".into(),
-                tunnels: tunnels(),
-                port: 0,
-                ..host("site", "Hosting")
-            })
-            .unwrap();
-        assert_eq!((site.port, site.auth.as_str(), site.key_path.as_str(), site.startup_command.as_str()), (990, "password", "", ""));
-        assert!(site.tunnels.is_empty());
-        assert_eq!(store.list().unwrap()[0].encryption, "implicit");
-        // A protocol it does not know is SSH.
-        let odd = store.save(Host { protocol: "gopher".into(), ..host("odd", "") }).unwrap();
-        assert_eq!((odd.protocol.as_str(), odd.port), ("ssh", 22));
-    }
-
-    #[test]
     fn a_trusted_certificate_is_kept_by_address_and_forgotten() {
         let store = Store::in_memory().unwrap();
-        assert_eq!(store.certificate("ftp.example.com", 21), None);
-        store.trust_certificate("FTP.example.com ", 21, "AB:CD").unwrap();
-        assert_eq!(store.certificate("ftp.example.com", 21).as_deref(), Some("AB:CD"));
-        assert_eq!(store.certificate("ftp.example.com", 990), None);
-        store.trust_certificate("ftp.example.com", 21, "EF:01").unwrap();
-        assert_eq!(store.certificate("ftp.example.com", 21).as_deref(), Some("EF:01"));
-        store.forget_certificate("ftp.example.com", 21).unwrap();
-        assert_eq!(store.certificate("ftp.example.com", 21), None);
+        assert_eq!(store.trusted("ftp.example.com", 21), None);
+        store.trust("FTP.example.com ", 21, "AB:CD").unwrap();
+        assert_eq!(store.trusted("ftp.example.com", 21).as_deref(), Some("AB:CD"));
+        assert_eq!(store.trusted("ftp.example.com", 990), None);
+        store.trust("ftp.example.com", 21, "EF:01").unwrap();
+        assert_eq!(store.trusted("ftp.example.com", 21).as_deref(), Some("EF:01"));
+        store.forget("ftp.example.com", 21).unwrap();
+        assert_eq!(store.trusted("ftp.example.com", 21), None);
     }
 
     #[test]
     fn a_new_book_is_at_the_current_version() {
-        let store = Store::in_memory().unwrap();
+        let (store, book) = book(Store::in_memory().unwrap());
         assert_eq!(version(&store), SCHEMA_VERSION);
-        assert!(store.save(host("vps", "")).unwrap().tunnels.is_empty());
+        assert!(book.save(host("vps", "")).unwrap().tunnels.is_empty());
     }
 
     #[test]
     fn tunnels_round_trip_with_their_host() {
-        let store = Store::in_memory().unwrap();
-        let saved = store.save(Host { tunnels: tunnels(), ..host("vps", "") }).unwrap();
+        let (store, book) = book(Store::in_memory().unwrap());
+        let saved = book.save(Host { tunnels: tunnels(), ..host("vps", "") }).unwrap();
         assert_eq!((saved.tunnels[0].name.as_str(), saved.tunnels[0].target_host.as_str()), ("database", "localhost"));
         assert_eq!(store.list().unwrap(), vec![saved.clone()]);
 
         // An update replaces them.
-        let fewer = store.save(Host { tunnels: saved.tunnels[1..2].to_vec(), ..saved.clone() }).unwrap();
+        let fewer = book.save(Host { tunnels: saved.tunnels[1..2].to_vec(), ..saved.clone() }).unwrap();
         assert_eq!(store.list().unwrap()[0].tunnels, fewer.tunnels);
 
         // A value that cannot be read gives no tunnels rather than a book that cannot be opened.
@@ -640,45 +425,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("ramure.db");
-        Store::open(&file).unwrap().save(host("vps", "")).unwrap();
+        book(Store::open(&file).unwrap()).1.save(host("vps", "")).unwrap();
         assert_eq!(Store::open(&file).unwrap().list().unwrap()[0].alias, "vps");
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn the_json_is_frozen() {
-        frozen::received("hosts", "TunnelKind", &[TunnelKind::Local, TunnelKind::Remote, TunnelKind::Socks]);
-        let tunnel = || Tunnel {
-            id: "t1".into(),
-            name: "Database".into(),
-            kind: TunnelKind::Remote,
-            listen_port: 5432,
-            target_host: "db.example.org".into(),
-            target_port: 5433,
-            bind_any: true,
-            autostart: true,
-        };
-        frozen::received("hosts", "Tunnel", &[tunnel()]);
-        frozen::received("hosts", "Host", &[Host {
-            id: "h1".into(),
-            alias: "web".into(),
-            hostname: "example.org".into(),
-            port: 2222,
-            user: "ada".into(),
-            protocol: "ftp".into(),
-            encryption: "implicit".into(),
-            auth: "password".into(),
-            key_path: "~/.ssh/id_ed25519".into(),
-            group: "Production".into(),
-            tags: vec!["eu".into()],
-            color: "blue".into(),
-            startup_command: "htop".into(),
-            default_folder: "/srv/www".into(),
-            proxy_jump: true,
-            log_sessions: true,
-            tunnels: vec![tunnel()],
-            updated_at: 1_700_000_000,
-        }]);
-        frozen::sent("hosts", "ImportReport", &[ImportReport { added: 2, skipped: 1 }]);
     }
 }

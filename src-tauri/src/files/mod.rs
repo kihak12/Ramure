@@ -15,6 +15,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ramure_domain::files::model::paths;
+use ramure_domain::hosts::model::secret::ftp_password_account;
+use ramure_domain::shared::model::user::User;
 use russh::client::Handle;
 use russh::Disconnect;
 use russh_sftp::client::error::Error as SftpError;
@@ -23,7 +25,7 @@ use russh_sftp::protocol::{FileAttributes, FileType, OpenFlags, StatusCode};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::ssh::{self, Auth, ClientHandler, Opened, SshError};
+use crate::ssh::{self, Access, Auth, ClientHandler, Opened, SshError, Trust};
 
 /// A place files live in: this machine, or a connection opened by `sftp_connect` or `ftp_connect`.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -42,6 +44,8 @@ pub struct Remote {
 
 #[derive(Default)]
 pub struct FilesState {
+    /// Whose home folder a pane of this machine opens on.
+    user: User,
     /// The connections of the panes, SFTP or FTP, by the id the interface names them with.
     remotes: Mutex<HashMap<u32, Fs>>,
     next_id: AtomicU32,
@@ -52,15 +56,20 @@ pub struct FilesState {
 /// Where a command acts: the place resolved to what reaches it.
 #[derive(Clone)]
 pub enum Fs {
-    Local,
+    /// This machine, as this user names its files.
+    Local(User),
     Remote(Arc<Remote>),
     Ftp(Arc<ftp::Ftp>),
 }
 
 impl FilesState {
+    pub fn of(user: User) -> Self {
+        FilesState { user, ..Default::default() }
+    }
+
     fn fs(&self, place: Place) -> Result<Fs, FsError> {
         match place {
-            Place::Local => Ok(Fs::Local),
+            Place::Local => Ok(Fs::Local(self.user.clone())),
             Place::Remote { id } => {
                 let remotes = self.remotes.lock().map_err(|_| FsError::other("The state of the connections is unavailable. Restart Ramure."))?;
                 remotes.get(&id).cloned().ok_or(FsError::Lost)
@@ -245,7 +254,9 @@ impl Fs {
     /// The folder a pane opens on: the home folder.
     pub async fn home(&self) -> Result<String, FsError> {
         match self {
-            Fs::Local => ssh::config::home()
+            Fs::Local(user) => user
+                .home
+                .as_ref()
                 .map(|home| home.to_string_lossy().to_string())
                 .ok_or_else(|| FsError::other("Your home folder could not be found.")),
             Fs::Remote(remote) => remote.sftp.canonicalize(".").await.map_err(|e| remote.error(&e, "your home folder")),
@@ -257,11 +268,11 @@ impl Fs {
     pub async fn resolve(&self, path: &str) -> Result<String, FsError> {
         let path = path.trim();
         match self {
-            Fs::Local => {
+            Fs::Local(user) => {
                 // `~` alone, or nothing, is the home folder; `expand` only knows `~/`.
-                let expanded = match (path, ssh::config::home()) {
-                    ("" | "~", Some(home)) => home,
-                    _ => ssh::config::expand(path),
+                let expanded = match (path, &user.home) {
+                    ("" | "~", Some(home)) => home.clone(),
+                    _ => user.expand(path),
                 };
                 let shown = expanded.to_string_lossy().to_string();
                 let resolved = tokio::fs::canonicalize(&expanded).await.map_err(|e| local_error(&e, &shown))?;
@@ -282,7 +293,7 @@ impl Fs {
         }
         let path = self.resolve(path).await?;
         match self {
-            Fs::Local => {
+            Fs::Local(_) => {
                 let mut dir = tokio::fs::read_dir(&path).await.map_err(|e| local_error(&e, &path))?;
                 let mut entries = Vec::new();
                 while let Some(item) = dir.next_entry().await.map_err(|e| local_error(&e, &path))? {
@@ -321,7 +332,7 @@ impl Fs {
     /// The path of `name` in the folder `dir`, as this place writes it.
     pub fn join(&self, dir: &str, name: &str) -> String {
         match self {
-            Fs::Local => paths::local_join(dir, name),
+            Fs::Local(_) => paths::local_join(dir, name),
             Fs::Remote(_) | Fs::Ftp(_) => paths::remote_join(dir, name),
         }
     }
@@ -329,7 +340,7 @@ impl Fs {
     /// The last part of a path.
     pub fn name_of(&self, path: &str) -> String {
         match self {
-            Fs::Local => paths::local_name(path),
+            Fs::Local(_) => paths::local_name(path),
             Fs::Remote(_) | Fs::Ftp(_) => paths::remote_name(path),
         }
     }
@@ -337,7 +348,7 @@ impl Fs {
     /// The folder that holds `path`; none at the root.
     pub fn parent_of(&self, path: &str) -> Option<String> {
         match self {
-            Fs::Local => paths::local_parent(path),
+            Fs::Local(_) => paths::local_parent(path),
             Fs::Remote(_) | Fs::Ftp(_) => paths::remote_parent(path),
         }
     }
@@ -345,7 +356,7 @@ impl Fs {
     /// What is at `path`, without following a link; none when nothing is there.
     pub async fn lstat(&self, path: &str) -> Result<Option<Meta>, FsError> {
         match self {
-            Fs::Local => match tokio::fs::symlink_metadata(path).await {
+            Fs::Local(_) => match tokio::fs::symlink_metadata(path).await {
                 Ok(meta) => Ok(Some(Meta::local(&meta))),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
                 Err(e) => Err(local_error(&e, path)),
@@ -362,7 +373,7 @@ impl Fs {
     /// What is at `path`, following a link.
     pub async fn stat(&self, path: &str) -> Result<Meta, FsError> {
         match self {
-            Fs::Local => tokio::fs::metadata(path).await.map(|meta| Meta::local(&meta)).map_err(|e| local_error(&e, path)),
+            Fs::Local(_) => tokio::fs::metadata(path).await.map(|meta| Meta::local(&meta)).map_err(|e| local_error(&e, path)),
             Fs::Remote(remote) => remote.sftp.metadata(path).await.map(|a| Meta::remote(&a)).map_err(|e| remote.error(&e, path)),
             Fs::Ftp(ftp) => ftp.stat(path).await,
         }
@@ -371,7 +382,7 @@ impl Fs {
     /// The names of the folder `path`, with what each is, without following links.
     pub async fn children(&self, path: &str) -> Result<Vec<(String, Meta)>, FsError> {
         match self {
-            Fs::Local => {
+            Fs::Local(_) => {
                 let mut dir = tokio::fs::read_dir(path).await.map_err(|e| local_error(&e, path))?;
                 let mut out = Vec::new();
                 while let Some(item) = dir.next_entry().await.map_err(|e| local_error(&e, path))? {
@@ -393,7 +404,7 @@ impl Fs {
 
     pub async fn mkdir(&self, path: &str) -> Result<(), FsError> {
         match self {
-            Fs::Local => tokio::fs::create_dir(path).await.map_err(|e| local_error(&e, path)),
+            Fs::Local(_) => tokio::fs::create_dir(path).await.map_err(|e| local_error(&e, path)),
             Fs::Remote(remote) => remote.sftp.create_dir(path).await.map_err(|e| remote.error(&e, path)),
             Fs::Ftp(ftp) => ftp.mkdir(path).await,
         }
@@ -403,7 +414,7 @@ impl Fs {
     /// nothing is ever emptied.
     pub async fn create_file(&self, path: &str) -> Result<(), FsError> {
         match self {
-            Fs::Local => tokio::fs::OpenOptions::new()
+            Fs::Local(_) => tokio::fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .open(path)
@@ -422,7 +433,7 @@ impl Fs {
 
     pub async fn rename(&self, from: &str, to: &str) -> Result<(), FsError> {
         match self {
-            Fs::Local => tokio::fs::rename(from, to).await.map_err(|e| {
+            Fs::Local(_) => tokio::fs::rename(from, to).await.map_err(|e| {
                 if paths::crosses_devices(&e) {
                     FsError::other(format!("{to} is on another disk than {from}: copy it there, then delete the original."))
                 } else {
@@ -436,7 +447,7 @@ impl Fs {
 
     pub async fn remove_file(&self, path: &str) -> Result<(), FsError> {
         match self {
-            Fs::Local => tokio::fs::remove_file(path).await.map_err(|e| local_error(&e, path)),
+            Fs::Local(_) => tokio::fs::remove_file(path).await.map_err(|e| local_error(&e, path)),
             Fs::Remote(remote) => remote.sftp.remove_file(path).await.map_err(|e| remote.error(&e, path)),
             Fs::Ftp(ftp) => ftp.remove_file(path).await,
         }
@@ -444,7 +455,7 @@ impl Fs {
 
     pub async fn remove_dir(&self, path: &str) -> Result<(), FsError> {
         match self {
-            Fs::Local => tokio::fs::remove_dir(path).await.map_err(|e| local_error(&e, path)),
+            Fs::Local(_) => tokio::fs::remove_dir(path).await.map_err(|e| local_error(&e, path)),
             Fs::Remote(remote) => remote.sftp.remove_dir(path).await.map_err(|e| remote.error(&e, path)),
             Fs::Ftp(ftp) => ftp.remove_dir(path).await,
         }
@@ -479,7 +490,7 @@ impl Fs {
     /// Opens a file to read it.
     pub async fn reader(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>, FsError> {
         match self {
-            Fs::Local => Ok(Box::new(tokio::fs::File::open(path).await.map_err(|e| local_error(&e, path))?)),
+            Fs::Local(_) => Ok(Box::new(tokio::fs::File::open(path).await.map_err(|e| local_error(&e, path))?)),
             Fs::Remote(remote) => Ok(Box::new(remote.sftp.open(path).await.map_err(|e| remote.error(&e, path))?)),
             Fs::Ftp(ftp) => ftp.reader(path).await,
         }
@@ -488,7 +499,7 @@ impl Fs {
     /// Creates a file, or empties the one that is there, to write it.
     pub async fn writer(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncWrite + Send + Unpin>, FsError> {
         match self {
-            Fs::Local => Ok(Box::new(tokio::fs::File::create(path).await.map_err(|e| local_error(&e, path))?)),
+            Fs::Local(_) => Ok(Box::new(tokio::fs::File::create(path).await.map_err(|e| local_error(&e, path))?)),
             Fs::Remote(remote) => Ok(Box::new(remote.sftp.create(path).await.map_err(|e| remote.error(&e, path))?)),
             Fs::Ftp(ftp) => ftp.writer(path).await,
         }
@@ -499,7 +510,7 @@ impl Fs {
     pub async fn set_mode(&self, path: &str, mode: u32) {
         let mode = mode & 0o7777;
         match self {
-            Fs::Local => {
+            Fs::Local(_) => {
                 #[cfg(unix)]
                 {
                     use std::os::unix::fs::PermissionsExt;
@@ -518,7 +529,7 @@ impl Fs {
 
     pub fn is_lost(&self) -> bool {
         match self {
-            Fs::Local => false,
+            Fs::Local(_) => false,
             Fs::Remote(remote) => remote.handle.is_closed(),
             Fs::Ftp(ftp) => ftp.is_lost(),
         }
@@ -613,15 +624,20 @@ struct SftpClosed {
 /// Opens an SFTP connection: the same connection, fingerprint check and authentication as a
 /// terminal, then the `sftp` subsystem instead of a shell.
 #[tauri::command]
-pub async fn sftp_connect(app: AppHandle, state: State<'_, FilesState>, params: SftpParams) -> Result<SftpOpened, SshError> {
+pub async fn sftp_connect(
+    app: AppHandle,
+    state: State<'_, FilesState>,
+    access: State<'_, Access>,
+    params: SftpParams,
+) -> Result<SftpOpened, SshError> {
     let started = Instant::now();
     let Opened { handle, known_host, learn_failed, auth_method, typed, .. } = ssh::open_authenticated(
+        &access,
         &params.host,
         params.port,
         &params.user,
         &params.auth,
-        params.accept_fingerprint.clone(),
-        params.remember_host,
+        Trust { accept: params.accept_fingerprint.clone(), remember: params.remember_host },
         None,
     )
     .await?;
@@ -630,7 +646,7 @@ pub async fn sftp_connect(app: AppHandle, state: State<'_, FilesState>, params: 
     if params.remember_secret
         && let Some((account, secret)) = typed
     {
-        keep_failed = ssh::secrets::keep(account, secret).await.err();
+        keep_failed = access.secrets.keep(&account, &secret).await.err();
     }
 
     let opened = async {
@@ -736,19 +752,19 @@ struct FtpSignedIn {
 
 /// Signs in to an FTP host: the password typed, or kept in the keyring, and the certificate of
 /// the server checked as `ftp` says. A kept password the server refuses is forgotten.
-async fn ftp_sign_in(store: &ssh::store::Store, params: &FtpParams, keep: bool) -> Result<FtpSignedIn, ftp::ConnectError> {
+async fn ftp_sign_in(access: &Access, params: &FtpParams, keep: bool) -> Result<FtpSignedIn, ftp::ConnectError> {
     use ftp::ConnectError;
     let tls = params.security.tls();
     let host = params.host.trim().to_string();
     let user = if params.anonymous { "anonymous".to_string() } else { params.user.trim().to_string() };
-    let account = ssh::secrets::ftp_password_account(&user, &host, params.port, tls);
-    let remembered = if tls { store.certificate(&host, params.port) } else { None };
+    let account = ftp_password_account(&user, &host, params.port, tls);
+    let remembered = if tls { access.certificates.trusted(&host, params.port) } else { None };
     let target = |password: String| ftp::Target { host: host.clone(), port: params.port, security: params.security, user: user.clone(), password };
     let (password, typed) = match (params.anonymous, params.password.clone()) {
         // The address the custom gives to anonymous servers.
         (true, _) => ("anonymous@".to_string(), false),
         (false, Some(typed)) => (typed, true),
-        (false, None) => match ssh::secrets::held(account.clone()).await {
+        (false, None) => match access.secrets.held(&account).await {
             Some(kept) => (kept, false),
             None => {
                 // The certificate is asked about before the password: the user trusts the server
@@ -763,7 +779,7 @@ async fn ftp_sign_in(store: &ssh::store::Store, params: &FtpParams, keep: bool) 
         Ok(opened) => opened,
         // The kept password no longer opens the account: it goes, and the pane asks for one.
         Err(ConnectError::Auth { .. }) if !typed && !params.anonymous => {
-            let _ = ssh::secrets::forget(account).await;
+            let _ = access.secrets.forget(&account).await;
             return Err(ConnectError::NeedPassword { refused: true });
         }
         Err(e) => return Err(e),
@@ -772,11 +788,11 @@ async fn ftp_sign_in(store: &ssh::store::Store, params: &FtpParams, keep: bool) 
     if params.remember_certificate
         && let Some(print) = params.accept_certificate.as_deref()
     {
-        learn_failed = store.trust_certificate(&host, params.port, print).err();
+        learn_failed = access.certificates.trust(&host, params.port, print).err();
     }
     let mut keep_failed = None;
     if keep && params.remember_secret && typed {
-        keep_failed = ssh::secrets::keep(account, password).await.err();
+        keep_failed = access.secrets.keep(&account, &password).await.err();
     }
     Ok(FtpSignedIn { ftp: opened, learn_failed, keep_failed })
 }
@@ -785,11 +801,11 @@ async fn ftp_sign_in(store: &ssh::store::Store, params: &FtpParams, keep: bool) 
 #[tauri::command]
 pub async fn ftp_connect(
     state: State<'_, FilesState>,
-    store: State<'_, ssh::store::Store>,
+    access: State<'_, Access>,
     params: FtpParams,
 ) -> Result<SftpOpened, ftp::ConnectError> {
     let started = Instant::now();
-    let signed = ftp_sign_in(&store, &params, true).await?;
+    let signed = ftp_sign_in(&access, &params, true).await?;
     let home = signed.ftp.home();
     let id = state.next_id.fetch_add(1, Ordering::Relaxed) + 1;
     state
@@ -823,9 +839,9 @@ pub struct FtpTested {
 /// "Test connection" for an FTP host: signs in, lists `folder` (or the folder the session opens
 /// in), then closes. It keeps no secret.
 #[tauri::command]
-pub async fn ftp_test(store: State<'_, ssh::store::Store>, params: FtpParams, folder: Option<String>) -> Result<FtpTested, ftp::ConnectError> {
+pub async fn ftp_test(access: State<'_, Access>, params: FtpParams, folder: Option<String>) -> Result<FtpTested, ftp::ConnectError> {
     let started = Instant::now();
-    let signed = ftp_sign_in(&store, &params, false).await?;
+    let signed = ftp_sign_in(&access, &params, false).await?;
     let connect_ms = started.elapsed().as_secs_f64() * 1000.0;
     let folder = folder.map(|f| f.trim().to_string()).filter(|f| !f.is_empty()).unwrap_or_else(|| signed.ftp.home());
     let list_failed = match signed.ftp.list(&folder).await {
@@ -926,7 +942,7 @@ pub async fn files_remove(state: State<'_, FilesState>, place: Place, paths: Vec
 pub async fn files_stamp(state: State<'_, FilesState>, place: Place, path: String) -> Result<Option<String>, FsError> {
     let fs = state.fs(place)?;
     let stamp = match &fs {
-        Fs::Local => match tokio::fs::metadata(&path).await {
+        Fs::Local(_) => match tokio::fs::metadata(&path).await {
             Ok(meta) => Some(format!("{}:{}", meta.len(), meta.modified().ok().and_then(seconds).unwrap_or(0))),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => return Err(local_error(&e, &path)),
@@ -1009,6 +1025,10 @@ mod tests {
     use super::*;
     use crate::frozen;
 
+    fn here() -> Fs {
+        Fs::Local(crate::secondary::system::user())
+    }
+
     /// An SFTP connection for the tests that need a server: `RAMURE_SFTP_TEST` names it as
     /// `user@host:port:key`. Without it, those tests return at once; with it, a server that
     /// cannot be reached fails them.
@@ -1021,10 +1041,11 @@ mod tests {
         };
         let (account, host, port, key) = read().expect("RAMURE_SFTP_TEST is user@host:port:key");
         let auth = || Auth::KeyFile { path: key.to_string(), passphrase: None };
-        let opened = match ssh::open_authenticated(host, port, account, &auth(), None, false, None).await {
+        let opened = match ssh::open_authenticated(&Access::for_tests(), host, port, account, &auth(), Trust::default(), None).await {
             Ok(opened) => opened,
             Err(SshError::HostKeyUnknown { fingerprint, .. }) => {
-                ssh::open_authenticated(host, port, account, &auth(), Some(fingerprint), false, None).await.unwrap()
+                let trust = Trust { accept: Some(fingerprint), remember: false };
+                ssh::open_authenticated(&Access::for_tests(), host, port, account, &auth(), trust, None).await.unwrap()
             }
             Err(e) => panic!("{e:?}"),
         };
@@ -1048,7 +1069,7 @@ mod tests {
         std::fs::write(here.join("site/css/big.css"), vec![3u8; 2_500_000]).unwrap();
         let sources = [here.join("site").to_string_lossy().to_string()];
         let cancel = AtomicBool::new(false);
-        let job = transfer::Job { from: &Fs::Local, to: &server, same: false, sources: &sources, dest: &base, taken: transfer::Taken::Skip };
+        let job = transfer::Job { from: &Fs::Local(User::default()), to: &server, same: false, sources: &sources, dest: &base, taken: transfer::Taken::Skip };
         let summary = transfer::run(&job, &cancel, |_, _| {}).await.unwrap();
         assert!(summary.failed.is_empty(), "{:?}", summary.failed);
         assert_eq!(summary.files, 2);
@@ -1074,7 +1095,7 @@ mod tests {
         std::fs::create_dir_all(&down).unwrap();
         let sources = [format!("{base}/copy/site")];
         let dest = down.to_string_lossy().to_string();
-        let job = transfer::Job { from: &server, to: &Fs::Local, same: false, sources: &sources, dest: &dest, taken: transfer::Taken::Skip };
+        let job = transfer::Job { from: &server, to: &Fs::Local(User::default()), same: false, sources: &sources, dest: &dest, taken: transfer::Taken::Skip };
         transfer::run(&job, &cancel, |_, _| {}).await.unwrap();
         assert_eq!(std::fs::read(down.join("site/index.html")).unwrap(), b"<h1>hi</h1>");
         assert_eq!(std::fs::metadata(down.join("site/css/big.css")).unwrap().len(), 2_500_000);
@@ -1119,12 +1140,12 @@ mod tests {
 
     #[tokio::test]
     async fn the_home_folder_is_where_a_pane_of_this_machine_opens() {
-        let Some(home) = ssh::config::home() else { return };
+        let Some(home) = crate::secondary::system::user().home else { return };
         let Ok(home) = std::fs::canonicalize(home) else { return };
         let expected = paths::local_display(&home);
-        assert_eq!(Fs::Local.resolve("").await.unwrap(), expected);
-        assert_eq!(Fs::Local.resolve("~").await.unwrap(), expected);
-        assert_eq!(Fs::Local.list("").await.unwrap().path, expected);
+        assert_eq!(here().resolve("").await.unwrap(), expected);
+        assert_eq!(here().resolve("~").await.unwrap(), expected);
+        assert_eq!(here().list("").await.unwrap().path, expected);
     }
 
     #[tokio::test]
@@ -1134,7 +1155,7 @@ mod tests {
         std::fs::write(dir.join("a.txt"), b"hello").unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink(dir.join("sub"), dir.join("link")).unwrap();
-        let listing = Fs::Local.list(&dir.to_string_lossy()).await.unwrap();
+        let listing = here().list(&dir.to_string_lossy()).await.unwrap();
         let find = |name: &str| listing.entries.iter().find(|e| e.name == name).cloned();
         assert_eq!(find("a.txt").map(|e| (e.kind, e.size)), Some((Kind::File, 5)));
         assert_eq!(find("sub").map(|e| (e.kind, e.dir)), Some((Kind::Dir, true)));
@@ -1150,7 +1171,7 @@ mod tests {
         std::fs::create_dir_all(dir.join("assets")).unwrap();
         std::fs::write(dir.join("report.pdf"), b"12345").unwrap();
         let names = ["report.pdf", "assets", "new.txt"].map(String::from).to_vec();
-        let taken = existing(&Fs::Local, &dir.to_string_lossy(), names).await.unwrap();
+        let taken = existing(&Fs::Local(User::default()), &dir.to_string_lossy(), names).await.unwrap();
         assert_eq!(taken.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["report.pdf", "assets"]);
         assert!(!taken[0].dir && taken[0].size == 5 && taken[0].modified.is_some());
         assert!(taken[1].dir);
@@ -1162,10 +1183,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ramure-create-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("notes.txt").to_string_lossy().to_string();
-        Fs::Local.create_file(&path).await.unwrap();
+        here().create_file(&path).await.unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"");
         std::fs::write(&path, b"kept").unwrap();
-        assert!(Fs::Local.create_file(&path).await.is_err());
+        assert!(here().create_file(&path).await.is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"kept");
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -1193,7 +1214,7 @@ mod tests {
         std::fs::write(keep.join("kept.txt"), b"x").unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink(&keep, dir.join("a/link")).unwrap();
-        Fs::Local.remove_all(&dir.to_string_lossy()).await.unwrap();
+        here().remove_all(&dir.to_string_lossy()).await.unwrap();
         assert!(!dir.exists());
         assert!(keep.join("kept.txt").exists());
         std::fs::remove_dir_all(&keep).unwrap();

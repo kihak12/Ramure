@@ -154,7 +154,7 @@ async fn count(job: &Job<'_>, cancel: &AtomicBool, summary: &mut Summary) -> Res
     let Job { from, to, same, sources, dest, taken } = *job;
     let mut items = Vec::new();
     // The names of a server are not trusted: one may be a path that leads out of the folder.
-    let to_local = matches!(to, Fs::Local) && !matches!(from, Fs::Local);
+    let to_local = matches!(to, Fs::Local(_)) && !matches!(from, Fs::Local(_));
     let refused = |name: &str| to_local && !paths::stays_in_folder(name, cfg!(windows));
     // The names this copy brings, and the free names it chose: none is given twice.
     let mut claimed: std::collections::HashSet<String> = sources.iter().map(|source| from.name_of(source)).collect();
@@ -171,7 +171,7 @@ async fn count(job: &Job<'_>, cancel: &AtomicBool, summary: &mut Summary) -> Res
             summary.failed.push(Failure { path: name, reason: "It is already in this folder.".into() });
             continue;
         }
-        if same && paths::inside(source, dest, matches!(from, Fs::Local)) {
+        if same && paths::inside(source, dest, matches!(from, Fs::Local(_))) {
             summary.failed.push(Failure { path: name, reason: "A folder cannot be copied into itself.".into() });
             continue;
         }
@@ -347,7 +347,7 @@ async fn copy_file(
 async fn put_in_place(to: &Fs, part: &str, dst: &str) -> Result<(), FsError> {
     match to {
         // The system replaces the file in one step, on Windows as on Linux.
-        Fs::Local => to.rename(part, dst).await,
+        Fs::Local(_) => to.rename(part, dst).await,
         Fs::Remote(_) | Fs::Ftp(_) => {
             if to.lstat(dst).await?.is_some() {
                 to.remove_file(dst).await?;
@@ -462,6 +462,7 @@ pub fn transfer_cancel(state: State<'_, FilesState>, id: u32) {
 mod tests {
     use super::*;
     use crate::frozen;
+    use ramure_domain::shared::model::user::User;
     use std::path::PathBuf;
 
     fn scratch(tag: &str) -> PathBuf {
@@ -482,7 +483,7 @@ mod tests {
         let sources: Vec<String> = sources.iter().map(|p| s(p)).collect();
         let cancel = AtomicBool::new(false);
         let dest = s(dest);
-        let job = Job { from: &Fs::Local, to: &Fs::Local, same: true, sources: &sources, dest: &dest, taken };
+        let job = Job { from: &Fs::Local(User::default()), to: &Fs::Local(User::default()), same: true, sources: &sources, dest: &dest, taken };
         run(&job, &cancel, |_, _| {}).await
     }
 
@@ -621,7 +622,7 @@ mod tests {
         std::fs::write(src.join("a.txt"), b"x").unwrap();
         let cancel = AtomicBool::new(true);
         let (sources, dest_path) = ([s(&src.join("a.txt"))], s(&dest));
-        let job = Job { from: &Fs::Local, to: &Fs::Local, same: true, sources: &sources, dest: &dest_path, taken: Taken::Skip };
+        let job = Job { from: &Fs::Local(User::default()), to: &Fs::Local(User::default()), same: true, sources: &sources, dest: &dest_path, taken: Taken::Skip };
         let result = run(&job, &cancel, |_, _| {}).await;
         assert_eq!(result.unwrap_err(), FsError::Canceled);
         assert!(!dest.join("a.txt").exists());
@@ -638,7 +639,7 @@ mod tests {
         let cancel = AtomicBool::new(false);
         let mut last = Progress::default();
         let (sources, dest_path) = ([s(&src.join("a")), s(&src.join("b"))], s(&dest));
-        let job = Job { from: &Fs::Local, to: &Fs::Local, same: true, sources: &sources, dest: &dest_path, taken: Taken::Skip };
+        let job = Job { from: &Fs::Local(User::default()), to: &Fs::Local(User::default()), same: true, sources: &sources, dest: &dest_path, taken: Taken::Skip };
         run(&job, &cancel, |p, _| last = p.clone()).await.unwrap();
         assert_eq!((last.files_done, last.files_total, last.bytes_done, last.bytes_total), (2, 2, 1500, 1500));
         assert!(!last.counting);

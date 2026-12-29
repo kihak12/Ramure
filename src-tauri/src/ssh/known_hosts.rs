@@ -14,10 +14,10 @@ use std::path::{Path, PathBuf};
 
 use data_encoding::BASE64;
 use hmac::{Hmac, KeyInit, Mac};
+use ramure_domain::shared::model::user::User;
 use russh::keys::{self, PublicKey};
 use sha1::Sha1;
 
-use super::config;
 
 /// What `known_hosts` says of a server and its key.
 #[derive(Debug, PartialEq)]
@@ -31,24 +31,20 @@ pub enum Known {
 }
 
 /// `~/.ssh/known_hosts`, where OpenSSH looks for it, on Windows as on Linux.
-fn path() -> Option<PathBuf> {
-    config::home().map(|home| home.join(".ssh").join("known_hosts"))
+fn path(user: &User) -> Result<PathBuf, String> {
+    Ok(user.ssh_folder()?.join("known_hosts"))
 }
 
-pub fn check(host: &str, port: u16, key: &PublicKey) -> Known {
-    match path() {
-        Some(path) => check_path(&path, host, port, key),
-        None => Known::Unknown,
+pub fn check(user: &User, host: &str, port: u16, key: &PublicKey) -> Known {
+    match path(user) {
+        Ok(path) => check_path(&path, host, port, key),
+        Err(_) => Known::Unknown,
     }
 }
 
 /// Adds the key of the server to `known_hosts`. On failure, says why.
-pub fn learn(host: &str, port: u16, key: &PublicKey) -> Result<(), String> {
-    let path = path().ok_or(
-        "Home folder not found: neither USERPROFILE (Windows) nor HOME (Linux) is set. \
-         Set one, then restart Ramure.",
-    )?;
-    learn_path(&path, host, port, key)
+pub fn learn(user: &User, host: &str, port: u16, key: &PublicKey) -> Result<(), String> {
+    learn_path(&path(user)?, host, port, key)
 }
 
 /// A file that is missing, or that cannot be opened, knows no server.
