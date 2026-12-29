@@ -4,6 +4,7 @@
 //! (`ssh_write`, `ssh_resize`, `ssh_close`) and receives the output of the terminal as raw bytes
 //! on a Tauri channel.
 
+#[path = "../secondary/openssh/known_hosts.rs"]
 pub mod known_hosts;
 pub mod socks;
 pub mod tunnels;
