@@ -28,30 +28,45 @@ impl Programs for System {
     }
 }
 
-/// Where `program` is: a path as it is, if it is a file; a bare name, searched in the folders of
-/// `PATH`, with the extensions of `PATHEXT` on Windows (`code` is `code.cmd` there).
+/// Where `program` is: a path, or a bare name searched in the folders of `PATH`.
 fn find_program(program: &str) -> Option<PathBuf> {
+    let folders: Vec<PathBuf> = std::env::var_os("PATH").map(|path| std::env::split_paths(&path).collect()).unwrap_or_default();
+    find_in(program, &folders)
+}
+
+fn find_in(program: &str, folders: &[PathBuf]) -> Option<PathBuf> {
     let program = program.trim();
     if program.is_empty() {
         return None;
     }
     let given = Path::new(program);
     if given.components().count() > 1 || given.is_absolute() {
-        return given.is_file().then(|| given.to_path_buf());
+        // The file itself last: it was named in full, and its own error says more than "not found".
+        return program_at(given).or_else(|| existing(given.to_path_buf()));
     }
-    let extensions: Vec<String> = if cfg!(windows) {
-        let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
-        std::iter::once(String::new()).chain(pathext.split(';').filter(|e| !e.is_empty()).map(str::to_string)).collect()
-    } else {
-        vec![String::new()]
-    };
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path).find_map(|dir| {
-        extensions.iter().find_map(|ext| {
-            let candidate = dir.join(format!("{program}{ext}"));
-            candidate.is_file().then_some(candidate)
+    folders.iter().find_map(|folder| program_at(&folder.join(given)))
+}
+
+/// The program that a terminal runs for `path`. On Windows a name with no extension is never the
+/// file of that name, only one with an extension of `PATHEXT`: `code` is `code.cmd`, not the
+/// script for other shells that stands beside it.
+fn program_at(path: &Path) -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return existing(path.to_path_buf());
+    }
+    let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
+    let completed = || {
+        pathext.split(';').filter(|extension| !extension.is_empty()).find_map(|extension| {
+            let mut with_extension = path.as_os_str().to_owned();
+            with_extension.push(extension);
+            existing(with_extension.into())
         })
-    })
+    };
+    path.extension().and_then(|_| existing(path.to_path_buf())).or_else(completed)
+}
+
+fn existing(file: PathBuf) -> Option<PathBuf> {
+    file.is_file().then_some(file)
 }
 
 /// Opens `file` in `program`, its only argument, or in the program of the system when there is
@@ -81,6 +96,55 @@ mod tests {
         assert_eq!(find_program(&found.display().to_string()), Some(found));
         assert_eq!(find_program("ramure-no-such-program-8f3a"), None);
         assert_eq!(find_program("  "), None);
+    }
+
+    /// Two folders of a `PATH`: `scripts` holds `tool`, `bin` holds `tool`, `tool.cmd` and
+    /// `tool-1.2.cmd`. The program found, from their parent, in lower case: an extension found by
+    /// Windows is written as in `PATHEXT`.
+    fn found_among_two_folders(label: &str, asked: &[&str]) -> Vec<Option<String>> {
+        let dir = std::env::temp_dir().join(format!("ramure-find-{label}-{}", std::process::id()));
+        let folders = ["scripts", "bin"].map(|folder| dir.join(folder));
+        for (folder, name) in [(0, "tool"), (1, "tool"), (1, "tool.cmd"), (1, "tool-1.2.cmd")] {
+            std::fs::create_dir_all(&folders[folder]).unwrap();
+            std::fs::write(folders[folder].join(name), "").unwrap();
+        }
+        let find = |name: &&str| {
+            // A path is asked for in full.
+            let name = if name.contains('/') { name.split('/').fold(dir.clone(), |path, part| path.join(part)).display().to_string() } else { name.to_string() };
+            let found = find_in(&name, &folders)?;
+            Some(found.strip_prefix(&dir).unwrap().display().to_string().replace('\\', "/").to_lowercase())
+        };
+        let found = asked.iter().map(find).collect();
+        std::fs::remove_dir_all(&dir).unwrap();
+        found
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_finds_a_name_with_no_extension_as_a_terminal_does() {
+        let cases = [
+            // Never `tool` itself, a script for another shell, even in a folder that comes first.
+            ("tool", Some("bin/tool.cmd")),
+            ("tool.cmd", Some("bin/tool.cmd")),
+            // What follows the dot is no extension of a program.
+            ("tool-1.2", Some("bin/tool-1.2.cmd")),
+            ("tool.exe", None),
+            // A path reads the same way, but a file that is alone is taken as it is.
+            ("bin/tool", Some("bin/tool.cmd")),
+            ("bin/tool.cmd", Some("bin/tool.cmd")),
+            ("scripts/tool", Some("scripts/tool")),
+            ("scripts/tool.cmd", None),
+        ];
+        let found = found_among_two_folders("windows", &cases.map(|(asked, _)| asked));
+        assert_eq!(found, cases.map(|(_, expected)| expected.map(str::to_string)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_name_is_that_of_the_file_and_nothing_is_added() {
+        let cases = [("tool", Some("scripts/tool")), ("tool.cmd", Some("bin/tool.cmd")), ("tool-1.2", None), ("bin/tool", Some("bin/tool")), ("bin/tool-1.2", None)];
+        let found = found_among_two_folders("unix", &cases.map(|(asked, _)| asked));
+        assert_eq!(found, cases.map(|(_, expected)| expected.map(str::to_string)));
     }
 
     #[test]

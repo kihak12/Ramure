@@ -11,8 +11,8 @@ use crate::desktop::model::update::{Available, CheckFailed, DownloadFailed, Inst
 
 /// The programs of this machine. An error is the reason of the system.
 pub trait Programs: Send + Sync {
-    /// Where `program` is: a path as it is, if it is a file; a bare name, searched as a terminal
-    /// does.
+    /// Where `program` is: a path or a bare name, read as a terminal reads it, so that its
+    /// extension may be left out on Windows.
     fn find(&self, program: &str) -> Option<PathBuf>;
 
     /// Opens `file` in `program`, its only argument, or in the program that the system gives it.

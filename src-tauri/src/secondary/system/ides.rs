@@ -187,7 +187,8 @@ fn find(known: &Known, places: &Places, desktops: &[(String, PathBuf)]) -> Optio
         }
     }
     // The scripts of JetBrains Toolbox, then the PATH.
-    let ext: &[&str] = if places.windows { &[".cmd", ".exe", ".bat", ""] } else { &[""] };
+    // On Windows a file with no extension is a script for another shell, not a program.
+    let ext: &[&str] = if places.windows { &[".cmd", ".exe", ".bat"] } else { &[""] };
     let dirs = places.toolbox.iter().chain(places.path.iter());
     for dir in dirs {
         for command in known.commands {
@@ -523,6 +524,18 @@ mod tests {
         assert_eq!(ids, ["code", "webstorm"]);
         assert_eq!(found[1].path, toolbox.display().to_string());
         assert_eq!(found[0].command, [code.display().to_string(), FOLDER.to_string()]);
+    }
+
+    #[test]
+    fn a_script_with_no_extension_is_not_a_program_of_windows() {
+        let s = Scratch::new("extension");
+        s.file("scripts/code", "#!/bin/sh\n");
+        s.file("bin/code", "#!/bin/sh\n");
+        let code = s.file("bin/code.cmd", "");
+        let path = vec![s.0.join("scripts"), s.0.join("bin")];
+        let found = find_all(&Places { path: path.clone(), ..places(true) });
+        assert_eq!(found.iter().map(|i| i.path.clone()).collect::<Vec<_>>(), [code.display().to_string()]);
+        assert!(find_all(&Places { path: path[..1].to_vec(), ..places(true) }).is_empty());
     }
 
     #[test]
