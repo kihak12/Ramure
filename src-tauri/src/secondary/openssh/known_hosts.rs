@@ -14,48 +14,43 @@ use std::path::{Path, PathBuf};
 
 use data_encoding::BASE64;
 use hmac::{Hmac, KeyInit, Mac};
-use ramure_domain::shared::model::user::User;
+use ramure_domain::hosts::model::known_host::{Known, ServerKey};
+use ramure_domain::hosts::ports::secondary::KnownHosts;
 use russh::keys::{self, PublicKey};
 use sha1::Sha1;
 
+use super::OpenSsh;
 
-/// What `known_hosts` says of a server and its key.
-#[derive(Debug, PartialEq)]
-pub enum Known {
-    /// A line for this server holds this key.
-    Trusted,
-    /// No line holds this key, but line `line` gives another one of the same type.
-    Changed { line: usize },
-    /// Nothing on this server for this type of key, or no file.
-    Unknown,
-}
+impl KnownHosts for OpenSsh {
+    fn check(&self, host: &str, port: u16, key: &ServerKey) -> Known {
+        match (self.known_hosts(), PublicKey::from_openssh(&key.public)) {
+            (Ok(path), Ok(key)) => check_path(&path, host, port, &key),
+            _ => Known::Unknown,
+        }
+    }
 
-/// `~/.ssh/known_hosts`, where OpenSSH looks for it, on Windows as on Linux.
-fn path(user: &User) -> Result<PathBuf, String> {
-    Ok(user.ssh_folder()?.join("known_hosts"))
-}
-
-pub fn check(user: &User, host: &str, port: u16, key: &PublicKey) -> Known {
-    match path(user) {
-        Ok(path) => check_path(&path, host, port, key),
-        Err(_) => Known::Unknown,
+    fn learn(&self, host: &str, port: u16, key: &ServerKey) -> Result<(), String> {
+        let key = PublicKey::from_openssh(&key.public).map_err(|e| e.to_string())?;
+        learn_path(&self.known_hosts()?, host, port, &key)
     }
 }
 
-/// Adds the key of the server to `known_hosts`. On failure, says why.
-pub fn learn(user: &User, host: &str, port: u16, key: &PublicKey) -> Result<(), String> {
-    learn_path(&path(user)?, host, port, key)
+impl OpenSsh {
+    /// `~/.ssh/known_hosts`, where OpenSSH looks for it, on Windows as on Linux.
+    fn known_hosts(&self) -> Result<PathBuf, String> {
+        Ok(self.folder()?.join("known_hosts"))
+    }
 }
 
 /// A file that is missing, or that cannot be opened, knows no server.
-pub fn check_path(path: &Path, host: &str, port: u16, key: &PublicKey) -> Known {
+fn check_path(path: &Path, host: &str, port: u16, key: &PublicKey) -> Known {
     match fs::read(path) {
         Ok(bytes) => check_text(&decode(&bytes).0, host, port, key),
         Err(_) => Known::Unknown,
     }
 }
 
-pub fn check_text(text: &str, host: &str, port: u16, key: &PublicKey) -> Known {
+fn check_text(text: &str, host: &str, port: u16, key: &PublicKey) -> Known {
     let names = names(host, port);
     let mut changed = None;
     for (index, line) in text.split('\n').enumerate() {
@@ -78,7 +73,7 @@ pub fn check_text(text: &str, host: &str, port: u16, key: &PublicKey) -> Known {
 
 /// Appends the line of the server at the end of the file, in its encoding, then reads the file
 /// again to make sure the line is there. A key already known is not added a second time.
-pub fn learn_path(path: &Path, host: &str, port: u16, key: &PublicKey) -> Result<(), String> {
+fn learn_path(path: &Path, host: &str, port: u16, key: &PublicKey) -> Result<(), String> {
     if check_path(path, host, port, key) == Known::Trusted {
         return Ok(());
     }

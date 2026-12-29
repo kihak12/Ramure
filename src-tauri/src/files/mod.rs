@@ -10,12 +10,21 @@ use ramure_domain::files::model::error::FsError;
 use ramure_domain::files::ports::secondary::FileSystem;
 use ramure_domain::files::use_cases::Places;
 use ramure_domain::hosts::model::secret::ftp_password_account;
+use ramure_domain::hosts::ports::secondary::{SecretStore, TrustedCertificates};
+use ramure_domain::sessions::model::sign_in::{Auth, Login, SignedIn, SshError, Trust};
+use ramure_domain::sessions::ports::primary::SignIn;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::secondary::ftp::{ConnectError, Ftp, Security, Target};
+use crate::secondary::russh::dialer::Connection;
 use crate::secondary::russh::sftp::Sftp;
-use crate::ssh::{self, Access, Auth, Opened, SshError, Trust};
+
+/// What an FTP connection takes from this machine. Given by `compose`.
+pub struct Access {
+    pub secrets: Arc<dyn SecretStore>,
+    pub certificates: Arc<dyn TrustedCertificates>,
+}
 
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(serde::Serialize))]
@@ -65,31 +74,25 @@ async fn start_folder(remote: &dyn FileSystem) -> String {
 pub async fn sftp_connect(
     app: AppHandle,
     places: State<'_, Arc<Places>>,
-    access: State<'_, Access>,
+    ssh: State<'_, Arc<dyn SignIn<Connection>>>,
     params: SftpParams,
 ) -> Result<SftpOpened, SshError> {
     let started = Instant::now();
-    let Opened { handle, known_host, learn_failed, auth_method, typed, .. } = ssh::open_authenticated(
-        &access,
-        &params.host,
-        params.port,
-        &params.user,
-        &params.auth,
-        Trust { accept: params.accept_fingerprint.clone(), remember: params.remember_host },
-        None,
-    )
-    .await?;
+    let SignedIn { connection, known_host, learn_failed, auth_method, keep_failed, .. } = ssh
+        .sign_in(Login {
+            host: params.host,
+            port: params.port,
+            user: params.user,
+            auth: params.auth,
+            trust: Trust { accept: params.accept_fingerprint, remember: params.remember_host },
+            remember_secret: params.remember_secret,
+            tunnels: None,
+        })
+        .await?;
 
-    let mut keep_failed = None;
-    if params.remember_secret
-        && let Some((account, secret)) = typed
-    {
-        keep_failed = access.secrets.keep(&account, &secret).await.err();
-    }
-
-    let remote: Arc<dyn FileSystem> = Arc::new(Sftp::open(handle).await.map_err(ssh::other)?);
+    let remote: Arc<dyn FileSystem> = Arc::new(Sftp::open(connection).await.map_err(SshError::other)?);
     let home = start_folder(&*remote).await;
-    let id = places.add(remote.clone()).map_err(ssh::other)?;
+    let id = places.add(remote.clone()).map_err(SshError::other)?;
 
     // A connection that drops while nobody uses it is said at once: the pane offers to connect
     // again rather than waiting for the next click to fail.

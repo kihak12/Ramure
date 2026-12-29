@@ -27,8 +27,8 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-use super::ClientHandler;
 use super::socks;
+use crate::secondary::russh::dialer::ClientHandler;
 
 /// The SSH connection a group is attached to.
 pub(super) type Link = Arc<Handle<ClientHandler>>;
@@ -539,7 +539,7 @@ impl Tunnels {
     /// A connection the server forwards for a remote forward of `group` that listens on `port`
     /// of the server: it goes to the target, as this machine sees it. Called by the client
     /// handler, which must not wait: the connection to the target is made in a task of its own.
-    pub(super) fn forwarded(&self, group: &str, port: u32, channel: Channel<client::Msg>, reply: client::ChannelOpenHandle) {
+    pub fn forwarded(&self, group: &str, port: u32, channel: Channel<client::Msg>, reply: client::ChannelOpenHandle) {
         let found = {
             let groups = self.lock();
             groups.get(group).and_then(|entry| {
@@ -912,12 +912,7 @@ mod tests {
             let _ = session.await;
         });
         let handler = ClientHandler {
-            user: crate::secondary::system::user(),
-            host: "127.0.0.1".into(),
-            port: address.port(),
-            accepted: Some(fingerprint),
-            remember: false,
-            verdict: Arc::new(Mutex::new(None)),
+            trusts: Box::new(move |key| key.fingerprint == fingerprint),
             forwards: Some((tunnels.clone(), group.into())),
         };
         let mut handle = client::connect(Arc::new(client::Config::default()), address, handler).await.unwrap();

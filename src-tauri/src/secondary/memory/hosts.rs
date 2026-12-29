@@ -6,7 +6,8 @@ use async_trait::async_trait;
 use ramure_domain::hosts::model::host::Host;
 use ramure_domain::hosts::model::hostfile::{Found, plan_key};
 use ramure_domain::hosts::model::key::KeyInfo;
-use ramure_domain::hosts::ports::secondary::{HostBook, HostFiles, KeyFiles, SecretStore, SshConfig, TrustedCertificates, Unread};
+use ramure_domain::hosts::model::known_host::{Known, ServerKey};
+use ramure_domain::hosts::ports::secondary::{HostBook, HostFiles, KeyFiles, KnownHosts, SecretStore, SshConfig, TrustedCertificates, Unread};
 
 #[derive(Default)]
 pub struct MemoryBook(Mutex<Vec<Host>>);
@@ -56,6 +57,46 @@ impl TrustedCertificates for MemoryCertificates {
 
     fn forget(&self, host: &str, port: u16) -> Result<(), String> {
         self.0.lock().unwrap().remove(&server(host, port));
+        Ok(())
+    }
+}
+
+/// The servers known, one by line.
+#[derive(Default)]
+pub struct MemoryKnownHosts {
+    lines: Mutex<Vec<((String, u16), ServerKey)>>,
+    /// Learns nothing, as a file that cannot be written.
+    locked: bool,
+}
+
+impl MemoryKnownHosts {
+    pub fn of(host: &str, port: u16, key: ServerKey) -> Self {
+        MemoryKnownHosts { lines: Mutex::new(vec![(server(host, port), key)]), locked: false }
+    }
+
+    pub fn locked() -> Self {
+        MemoryKnownHosts { locked: true, ..Default::default() }
+    }
+}
+
+impl KnownHosts for MemoryKnownHosts {
+    fn check(&self, host: &str, port: u16, key: &ServerKey) -> Known {
+        let lines = self.lines.lock().unwrap();
+        let here = |line: &((String, u16), ServerKey)| line.0 == server(host, port);
+        if lines.iter().any(|line| here(line) && line.1 == *key) {
+            return Known::Trusted;
+        }
+        match lines.iter().position(|line| here(line) && line.1.algorithm == key.algorithm) {
+            Some(index) => Known::Changed { line: index + 1 },
+            None => Known::Unknown,
+        }
+    }
+
+    fn learn(&self, host: &str, port: u16, key: &ServerKey) -> Result<(), String> {
+        if self.locked {
+            return Err("known_hosts: Access denied.".into());
+        }
+        self.lines.lock().unwrap().push((server(host, port), key.clone()));
         Ok(())
     }
 }

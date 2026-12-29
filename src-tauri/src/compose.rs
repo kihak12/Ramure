@@ -14,12 +14,15 @@ use ramure_domain::hosts::use_cases::exchange_hosts::Exchange;
 use ramure_domain::hosts::use_cases::manage_hosts::Hosts;
 use ramure_domain::hosts::use_cases::manage_keys::Keys;
 use ramure_domain::hosts::use_cases::manage_secrets::Secrets;
+use ramure_domain::sessions::ports::primary::SignIn;
+use ramure_domain::sessions::use_cases::sign_in::SshSignIn;
 use ramure_domain::shared::model::user::User;
 use tauri::{App, Builder, Emitter, Manager, Wry};
 
 use crate::secondary::keyring::SystemKeyring;
 use crate::secondary::local_fs::LocalFs;
 use crate::secondary::openssh::OpenSsh;
+use crate::secondary::russh::dialer::{Connection, Dialer};
 use crate::secondary::sqlite::Store;
 use crate::secondary::system::imports::SystemHostFiles;
 use crate::secondary::system::{self, System};
@@ -65,17 +68,18 @@ pub fn setup(app: &App) -> Result<(), String> {
             log::warn!("host book not saved: {e}");
             Store::in_memory()
         })?;
-    hosts(app, Arc::new(store));
     // Every change of a tunnel goes to the interface.
     let events = app.handle().clone();
-    app.manage(Tunnels::new(move |state| {
+    let tunnels = Tunnels::new(move |state| {
         let _ = events.emit("tunnel-state", state);
-    }));
+    });
+    app.manage(tunnels.clone());
+    hosts(app, Arc::new(store), tunnels);
     Ok(())
 }
 
-/// The host book, and what a connection takes from it.
-fn hosts(app: &App, store: Arc<Store>) {
+/// The host book, and the connections to its hosts.
+fn hosts(app: &App, store: Arc<Store>, tunnels: Tunnels) {
     let user = app.state::<User>().inner().clone();
     let (openssh, keyring, system) = (Arc::new(OpenSsh(user.clone())), Arc::new(SystemKeyring), Arc::new(System));
     let book = Book { hosts: store.clone(), clock: system.clone(), ids: system };
@@ -88,6 +92,13 @@ fn hosts(app: &App, store: Arc<Store>) {
         user: user.clone(),
     }) as Arc<dyn ManageHosts>);
     let files = Arc::new(SystemHostFiles(user.clone()));
-    app.manage(Arc::new(Exchange::new(book, openssh.clone(), openssh, files, keyring.clone(), user.clone())) as Arc<dyn ExchangeHosts>);
-    app.manage(ssh::Access { user, secrets: keyring, certificates: store });
+    app.manage(Arc::new(Exchange::new(book, openssh.clone(), openssh.clone(), files, keyring.clone(), user.clone())) as Arc<dyn ExchangeHosts>);
+    app.manage(files::Access { secrets: keyring.clone(), certificates: store });
+    app.manage(Arc::new(SshSignIn {
+        dialer: Arc::new(Dialer { tunnels }),
+        known_hosts: openssh.clone(),
+        keys: openssh,
+        secrets: keyring,
+        user,
+    }) as Arc<dyn SignIn<Connection>>);
 }
