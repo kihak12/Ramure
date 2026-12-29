@@ -293,6 +293,7 @@ pub fn load(dir: &Path, limit: Option<u32>) -> Result<LogResult, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
 
     #[test]
     fn refs_are_classified() {
@@ -382,5 +383,38 @@ a\x1f\x1fA\x1f1\x1f\x1fa\x1e";
             std::fs::write(dump, &json).expect("writing the test file");
         }
         assert!(!result.commits.is_empty());
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        let refs = || parse_refs("HEAD -> refs/heads/main, tag: refs/tags/v1, refs/remotes/origin/main");
+        frozen::sent("git", "RefLabel", &[refs(), parse_refs("HEAD, refs/heads/main")].concat());
+        let row = || CommitRow {
+            sha: "1de100d".into(),
+            parents: vec!["8918368".into()],
+            author: "Ada".into(),
+            time: 1_700_000_000,
+            refs: refs(),
+            subject: "Add a page".into(),
+            lane: 1,
+            edges: vec![[0, 1, 2]],
+            wip: false,
+            local_only: true,
+        };
+        frozen::sent("git", "CommitRow", &[row()]);
+        let timings = || Timings { git_ms: 12.5, parse_ms: 1.5, layout_ms: 0.5 };
+        frozen::sent("git", "Timings", &[timings()]);
+        let result = |branch: Option<&str>| LogResult {
+            repo: "/home/ada/shop".into(),
+            name: "shop".into(),
+            branch: branch.map(String::from),
+            commits: vec![row()],
+            max_lanes: 2,
+            truncated: true,
+            wip_files: 3,
+            timings: timings(),
+            commands: vec![CommandLog { command: "git log".into(), ms: 12.5, ok: true, read: true }],
+        };
+        frozen::sent("git", "LogResult", &[result(Some("main")), result(None)]);
     }
 }

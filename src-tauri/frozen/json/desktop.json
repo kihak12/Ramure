@@ -1,0 +1,113 @@
+{
+  "Applied": {
+    "samples": [
+      {
+        "launcher": "The launcher could not be written."
+      },
+      {
+        "launcher": null
+      }
+    ]
+  },
+  "Available": {
+    "samples": [
+      {
+        "published": 1700000000,
+        "version": "0.8.0"
+      },
+      {
+        "published": null,
+        "version": "0.8.0"
+      }
+    ]
+  },
+  "Drawn": {
+    "optional": {},
+    "samples": [
+      {
+        "png": "iVBORw0KGgo=",
+        "size": 32
+      }
+    ]
+  },
+  "Failure (update)": {
+    "samples": [
+      {
+        "discarded": true,
+        "message": "The download stopped.",
+        "reason": "connection reset"
+      },
+      {
+        "discarded": false,
+        "message": "The download stopped.",
+        "reason": null
+      }
+    ]
+  },
+  "Ide": {
+    "optional": {
+      "icon": null
+    },
+    "samples": [
+      {
+        "command": [
+          "/usr/bin/code",
+          "--new-window"
+        ],
+        "icon": "data:image/png;base64,iVBORw0KGgo=",
+        "id": "vscode",
+        "name": "Visual Studio Code",
+        "path": "/usr/bin/code",
+        "short": "VS Code"
+      },
+      {
+        "command": [
+          "/usr/bin/code",
+          "--new-window"
+        ],
+        "icon": null,
+        "id": "vscode",
+        "name": "Visual Studio Code",
+        "path": "/usr/bin/code",
+        "short": "VS Code"
+      }
+    ]
+  },
+  "InUse": {
+    "samples": [
+      {
+        "mark": "data:image/png;base64,AAAA",
+        "name": "logo.png",
+        "preview": "data:image/png;base64,iVBORw0KGgo="
+      }
+    ]
+  },
+  "Progress (update)": {
+    "samples": [
+      {
+        "done": 1024,
+        "total": 4096,
+        "verifying": false
+      },
+      {
+        "done": 4096,
+        "total": null,
+        "verifying": true
+      }
+    ]
+  },
+  "UpdateInfo": {
+    "samples": [
+      {
+        "canUpdate": true,
+        "installer": "nsis",
+        "version": "0.7.0"
+      },
+      {
+        "canUpdate": false,
+        "installer": null,
+        "version": "0.7.0"
+      }
+    ]
+  }
+}

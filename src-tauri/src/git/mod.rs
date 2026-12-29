@@ -4,6 +4,8 @@
 pub mod cleanup;
 pub mod clone;
 pub mod conflict;
+#[cfg(test)]
+mod frozen;
 pub mod graph;
 pub mod log;
 pub mod ops;
@@ -312,6 +314,7 @@ pub async fn git_log(repo: String, limit: Option<u32>) -> Result<log::LogResult,
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
 
     #[test]
     fn progress_lines_are_reduced_to_their_final_state() {
@@ -387,5 +390,13 @@ mod tests {
         assert!(check_name("--force").is_err());
         assert!(check_name("").is_err());
         assert!(check_name("a\nb").is_err());
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        let log = || CommandLog { command: "git status".into(), ms: 12.5, ok: true, read: true };
+        frozen::sent("git", "CommandLog", &[log()]);
+        frozen::sent("git", "Done", &[Done { data: "output", commands: vec![log()] }]);
+        frozen::sent("git", "Failed", &[Failed { message: "fatal: not a git repository".into(), commands: vec![log()] }]);
     }
 }

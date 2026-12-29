@@ -1,0 +1,68 @@
+git_log: no commit yet
+    reads    git rev-parse --show-toplevel
+    reads    git rev-parse --verify --quiet HEAD  => fails
+    reads    git symbolic-ref --short --quiet HEAD
+    reads    git log --topo-order --decorate=full --format=%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1e --exclude=refs/stash --exclude=refs/ramure/* --all
+    reads    git status --porcelain -z --untracked-files=all
+
+git_head_message: no commit yet => fails
+    reads    git log -1 --format=%B  => fails
+
+git_log: the whole history
+    reads    git rev-parse --show-toplevel
+    reads    git rev-parse --verify --quiet HEAD
+    reads    git symbolic-ref --short --quiet HEAD
+    reads    git log --topo-order --decorate=full --format=%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1e --exclude=refs/stash --exclude=refs/ramure/* --all HEAD
+    reads    git status --porcelain -z --untracked-files=all
+
+git_log: the latest commits
+    reads    git rev-parse --show-toplevel
+    reads    git rev-parse --verify --quiet HEAD
+    reads    git symbolic-ref --short --quiet HEAD
+    reads    git log --topo-order --decorate=full --format=%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1e --max-count=2 --exclude=refs/stash --exclude=refs/ramure/* --all HEAD
+    reads    git status --porcelain -z --untracked-files=all
+
+git_status: nothing changed
+    reads    git status --porcelain=v2 --branch -z --untracked-files=all
+
+git_refs: branches, tags and stashes
+    reads    git for-each-ref --format=%(refname)%1f%(objectname)%1f%(*objectname)%1f%(upstream:short)%1f%(upstream:track)%1f%(HEAD) refs/heads refs/remotes refs/tags
+    reads    git stash list --format=%gd%x1f%H%x1f%gs%x1f%ct
+    reads    git remote
+
+git_head_message: the last commit
+    reads    git log -1 --format=%B
+
+git_commit_detail: against its parent
+    reads    git show -s --format=%B <sha 1>
+    reads    git diff --name-status -z -M <sha 2> <sha 1>
+    reads    git diff --numstat -z -M <sha 2> <sha 1>
+
+git_commit_detail: the first commit
+    reads    git show -s --format=%B <sha 1>
+    reads    git diff-tree --root --no-commit-id -r --name-status -z -M <sha 1>
+    reads    git diff-tree --root --no-commit-id -r --numstat -z -M <sha 1>
+
+git_commit_detail: not a SHA => fails
+    nothing
+
+git_diff_commit: a file
+    reads    git diff --no-color --no-ext-diff -M <sha 1> <sha 2> -- c.txt
+
+git_diff_commit: a renamed file
+    reads    git diff --no-color --no-ext-diff -M <sha 1> <sha 2> -- a.txt b.txt
+
+git_diff_commit: a file of the first commit
+    reads    git diff-tree --root --no-commit-id -p --no-color --no-ext-diff -M <sha 1> -- a.txt
+
+git_diff_file: a changed file
+    reads    git diff --no-color --no-ext-diff -M -- b.txt
+
+git_diff_file: a staged file
+    reads    git diff --no-color --no-ext-diff -M --cached -- b.txt
+
+git_diff_file: a staged file, renamed
+    reads    git diff --no-color --no-ext-diff -M --cached -- c.txt d.txt
+
+git_diff_file: an untracked file
+    reads    git diff --no-color --no-ext-diff --no-index -- /dev/null new.txt

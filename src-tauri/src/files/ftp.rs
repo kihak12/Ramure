@@ -885,6 +885,7 @@ impl AsyncWrite for Copying {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
 
     #[test]
     fn a_fingerprint_is_written_in_pairs_of_capitals() {
@@ -1022,5 +1023,28 @@ mod tests {
         ftp.remove_file(&file).await.unwrap();
         ftp.remove_dir(&base).await.unwrap();
         ftp.close().await;
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        frozen::received("files", "Security", &[Security::Explicit, Security::Implicit, Security::None]);
+        let unverified = Unverified {
+            fingerprint: "SHA256:AA:BB".into(),
+            reason: "selfSigned".into(),
+            names: vec!["ftp.example.org".into()],
+            detail: "unknown issuer".into(),
+            issued_by: "Example".into(),
+            valid_from: Some(1_700_000_000),
+            valid_until: Some(1_800_000_000),
+            previous: Some("SHA256:CC:DD".into()),
+        };
+        let bare = Unverified { names: vec![], valid_from: None, valid_until: None, previous: None, ..unverified.clone() };
+        frozen::sent("files", "ConnectError", &[
+            ConnectError::NeedPassword { refused: true },
+            ConnectError::Auth { message: "The server refused the password.".into() },
+            ConnectError::Certificate(Box::new(unverified.clone())),
+            ConnectError::Other { message: "The server does not answer.".into() },
+        ]);
+        frozen::sent("files", "Unverified", &[unverified, bare]);
     }
 }

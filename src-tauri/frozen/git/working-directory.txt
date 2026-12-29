@@ -1,0 +1,44 @@
+git_stage: two files
+    changes  git add -A -- a.txt b c.txt
+    reads    git status --porcelain=v2 --branch -z --untracked-files=all
+
+git_stage: no file
+    reads    git status --porcelain=v2 --branch -z --untracked-files=all
+
+git_stage: a file that does not exist => fails
+    changes  git add -A -- missing.txt  => fails
+
+git_unstage: two files
+    changes  git reset -q -- a.txt b c.txt
+    reads    git status --porcelain=v2 --branch -z --untracked-files=all
+
+git_diff_file: the lines to stage
+    reads    git diff --no-color --no-ext-diff -M -- a.txt
+
+git_apply_lines: stage lines
+    changes  git apply --cached --whitespace=nowarn -
+    reads    git status --porcelain=v2 --branch -z --untracked-files=all
+
+git_apply_lines: unstage lines
+    changes  git apply --cached --whitespace=nowarn --reverse -
+    reads    git status --porcelain=v2 --branch -z --untracked-files=all
+
+git_apply_lines: no line => fails
+    nothing
+
+git_discard: a tracked and an untracked file
+    changes  git restore --worktree -- a.txt
+    changes  git clean -f -q -- b c.txt
+    reads    git status --porcelain=v2 --branch -z --untracked-files=all
+
+git_commit: an empty message => fails
+    nothing
+
+git_commit: nothing staged => fails
+    changes  git commit --cleanup=strip -F -  => fails
+
+git_commit: the staged changes
+    changes  git commit --cleanup=strip -F -
+
+git_commit: amend
+    changes  git commit --cleanup=strip --amend -F -

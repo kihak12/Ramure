@@ -22,6 +22,7 @@ const SERVICE: &str = "Ramure";
 
 /// A secret, named by what it belongs to.
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Secret {
     Password { user: String, host: String, port: u16 },
@@ -189,6 +190,7 @@ pub async fn secret_forget(secret: Secret) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
 
     #[test]
     fn a_password_belongs_to_an_account_on_a_server() {
@@ -225,5 +227,15 @@ mod tests {
         assert_eq!(held(account.clone()).await, None);
         // Forgetting what is not kept is not an error.
         forget(account).await.unwrap();
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        let (user, host) = (|| "ada".to_string(), || "example.org".to_string());
+        frozen::received("hosts", "Secret", &[
+            Secret::Password { user: user(), host: host(), port: 22 },
+            Secret::FtpPassword { user: user(), host: host(), port: 21, tls: true },
+            Secret::Passphrase { path: "~/.ssh/id_ed25519".into() },
+        ]);
     }
 }

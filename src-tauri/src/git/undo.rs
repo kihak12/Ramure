@@ -507,6 +507,7 @@ pub async fn git_undo(repo: String, step: Step, redo: bool) -> Result<Done<Undon
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
     use crate::git::work::tests::Scratch;
 
     fn sha(repo: &Scratch, rev: &str) -> String {
@@ -704,5 +705,36 @@ mod tests {
         let refused = undo(&repo, &step).refused.unwrap();
         assert_eq!(refused.why, Why::Changes);
         assert_eq!(std::fs::read_to_string(repo.0.join("a.txt")).unwrap(), "edited again\n");
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        let some = |text: &str| Some(text.to_string());
+        let (one, two, main) = (|| "1de100d".to_string(), || "8918368".to_string(), || "main".to_string());
+        frozen::received("git", "Mark", &[
+            Mark { head: some("1de100d"), branch: some("main"), index: some("aaa1111"), snapshot: some("bbb2222"), named: some("8918368"), upstream: some("origin/topic") },
+            Mark::default(),
+        ]);
+        let snap = |blob: Option<String>| FileSnap { path: "run.sh".into(), blob, exec: true, tracked: true };
+        frozen::received("git", "FileSnap", &[snap(some("ccc3333")), snap(None)]);
+        let (named, detached) = (|| Target { branch: Some("main".into()), sha: "1de100d".into() }, || Target { branch: None, sha: "8918368".into() });
+        frozen::received("git", "Target", &[named(), detached()]);
+        let deleted = |upstream: Option<String>| DeletedBranch { name: "topic".into(), sha: "1de100d".into(), upstream };
+        frozen::received("git", "DeletedBranch", &[deleted(some("origin/topic")), deleted(None)]);
+        frozen::received("git", "Step", &[
+            Step::Move { branch: main(), before: one(), after: two() },
+            Step::ResetMixed { branch: main(), before: one(), after: two(), index: "aaa1111".into() },
+            Step::ResetHard { branch: main(), before: one(), after: two(), snapshot: some("bbb2222") },
+            Step::Switch { from: named(), to: detached() },
+            Step::BranchCreate { name: "topic".into(), sha: one(), from: Some(named()) },
+            Step::BranchDelete { name: "topic".into(), sha: one(), upstream: some("origin/topic") },
+            Step::BranchesDelete { branches: vec![deleted(None)] },
+            Step::BranchRename { from: "topic".into(), to: "feature".into() },
+            Step::Discard { files: vec![snap(None)] },
+        ]);
+        frozen::sent("git", "Why", &[Why::Moved, Why::Pushed, Why::Changes]);
+        let refusal = || Refusal { why: Why::Moved, message: "main has moved since. Nothing was changed.".into() };
+        frozen::sent("git", "Refusal", &[refusal()]);
+        frozen::sent("git", "Undone", &[Undone { refused: Some(refusal()) }, Undone { refused: None }]);
     }
 }

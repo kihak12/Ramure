@@ -421,6 +421,7 @@ pub async fn hosts_import_apply(store: State<'_, Store>, pending: State<'_, Pend
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
 
     fn host(alias: &str, user: &str, hostname: &str, port: u16) -> Host {
         Host { alias: alias.into(), user: user.into(), hostname: hostname.into(), port, protocol: "ssh".into(), auth: "auto".into(), ..Host::default() }
@@ -563,5 +564,33 @@ mod tests {
         apply(&other, &source, &preview.rows, &[0], true).unwrap();
         let saved = other.list().unwrap().remove(0);
         assert_eq!(super::super::secrets::held_now(&account(&saved)).as_deref(), Some("s3cret"));
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        let shared = || Shared {
+            alias: "web".into(),
+            hostname: "example.org".into(),
+            port: 22,
+            user: "ada".into(),
+            protocol: "ssh".into(),
+            encryption: "explicit".into(),
+            auth: "key".into(),
+            key_path: "~/.ssh/id_ed25519".into(),
+            group: "Production".into(),
+            tags: vec!["eu".into()],
+            color: "blue".into(),
+            startup_command: "htop".into(),
+            default_folder: "/srv/www".into(),
+            proxy_jump: true,
+            log_sessions: true,
+            tunnels: vec![Tunnel::default()],
+        };
+        frozen::received("hosts", "Shared", &[shared()]);
+        frozen::received("hosts", "HostFile", &[HostFile { format: "ramure-hosts".into(), version: 1, hosts: vec![shared()] }]);
+        let row = || Row { index: 1, status: "renamed", alias: "web 2".into(), detail: "ada@example.org".into(), checked: true, converts: false };
+        frozen::sent("hosts", "Row (host file)", &[row()]);
+        frozen::sent("hosts", "Preview", &[Preview { rows: vec![row()], up_to_date: 1, passwords: 2, keys: 3 }]);
+        frozen::sent("hosts", "Imported", &[Imported { added: 4, passwords_refused: 1, keys_converted: 2, keys_failed: vec!["web: the key cannot be read.".into()] }]);
     }
 }

@@ -27,6 +27,7 @@ use crate::ssh::{self, Auth, ClientHandler, Opened, SshError};
 
 /// A place files live in: this machine, or a connection opened by `sftp_connect` or `ftp_connect`.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(serde::Serialize))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Place {
     Local,
@@ -573,6 +574,7 @@ impl Meta {
 // --- Connections --------------------------------------------------------------------------------
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
 #[serde(rename_all = "camelCase")]
 pub struct SftpParams {
     host: String,
@@ -705,6 +707,7 @@ pub async fn sftp_close(state: State<'_, FilesState>, id: u32) -> Result<(), Str
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
 #[serde(rename_all = "camelCase")]
 pub struct FtpParams {
     host: String,
@@ -1004,6 +1007,7 @@ pub async fn files_move(state: State<'_, FilesState>, place: Place, sources: Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
 
     /// An SFTP connection for the tests that need a server: `RAMURE_SFTP_TEST` names it as
     /// `user@host:port:key`. Without it, those tests return at once; with it, a server that
@@ -1193,5 +1197,64 @@ mod tests {
         assert!(!dir.exists());
         assert!(keep.join("kept.txt").exists());
         std::fs::remove_dir_all(&keep).unwrap();
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        frozen::received("files", "Place", &[Place::Local, Place::Remote { id: 3 }]);
+        frozen::sent("files", "FsError", &[FsError::Lost, FsError::Canceled, FsError::Other { message: "Permission denied.".into() }]);
+        frozen::sent("files", "Kind", &[Kind::Dir, Kind::File, Kind::Link, Kind::Other]);
+        let file = Entry { name: "a.txt".into(), kind: Kind::File, dir: false, size: 12, modified: Some(1_700_000_000), mode: Some(0o644), hidden: false };
+        let link = Entry { name: ".cache".into(), kind: Kind::Link, dir: true, size: 0, modified: None, mode: None, hidden: true };
+        frozen::sent("files", "Entry", &[file.clone(), link]);
+        frozen::sent("files", "Listing", &[
+            Listing { path: "/srv/www".into(), parent: Some("/srv".into()), entries: vec![file] },
+            Listing { path: "/".into(), parent: None, entries: vec![] },
+        ]);
+        let sftp = |auth: Auth| SftpParams {
+            host: "example.org".into(),
+            port: 22,
+            user: "ada".into(),
+            auth,
+            accept_fingerprint: Some("SHA256:abc".into()),
+            remember_host: true,
+            remember_secret: true,
+        };
+        frozen::received("files", "SftpParams", &[sftp(Auth::Auto), SftpParams { accept_fingerprint: None, ..sftp(Auth::Password { password: None }) }]);
+        let opened = |failed: Option<&str>| SftpOpened {
+            id: 3,
+            home: "/home/ada".into(),
+            known_host: true,
+            learn_failed: failed.map(String::from),
+            auth_method: "password".into(),
+            connect_ms: 12.5,
+            keep_failed: failed.map(String::from),
+        };
+        frozen::sent("files", "SftpOpened", &[opened(Some("The keyring is locked.")), opened(None)]);
+        frozen::sent("files", "SftpClosed", &[SftpClosed { id: 3 }]);
+        let ftp = |secret: Option<&str>| FtpParams {
+            host: "ftp.example.org".into(),
+            port: 21,
+            security: ftp::Security::Explicit,
+            user: "ada".into(),
+            anonymous: true,
+            password: secret.map(String::from),
+            accept_certificate: secret.map(String::from),
+            remember_certificate: true,
+            remember_secret: true,
+        };
+        frozen::received("files", "FtpParams", &[ftp(Some("typed")), ftp(None)]);
+        let tested = |failed: Option<&str>| FtpTested {
+            auth_method: "password".into(),
+            connect_ms: 12.5,
+            learn_failed: failed.map(String::from),
+            list_failed: failed.map(String::from),
+        };
+        frozen::sent("files", "FtpTested", &[tested(Some("The folder cannot be read.")), tested(None)]);
+        frozen::sent("files", "Existing", &[
+            Existing { name: "a.txt".into(), dir: false, size: 12, modified: Some(1_700_000_000) },
+            Existing { name: "assets".into(), dir: true, size: 0, modified: None },
+        ]);
+        frozen::sent("files", "Moved", &[Moved { moved: 2, taken: vec!["a.txt".into()] }]);
     }
 }

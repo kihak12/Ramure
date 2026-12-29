@@ -1,0 +1,76 @@
+git_ref_op: create a branch
+    reads    git check-ref-format --branch topic
+    changes  git branch topic main
+
+git_ref_op: create a branch and switch to it
+    reads    git check-ref-format --branch feature
+    changes  git switch -c feature main
+
+git_ref_op: create a branch with an invalid name => fails
+    reads    git check-ref-format --branch a..b  => fails
+
+git_ref_op: switch to a branch
+    changes  git switch topic
+
+git_ref_op: switch to a branch that does not exist => fails
+    changes  git switch missing  => fails
+
+git_ref_op: switch to a commit
+    changes  git switch --detach <sha 1>
+
+git_ref_op: rename a branch
+    changes  git branch -m topic subject
+
+git_ref_op: delete a merged branch
+    changes  git branch -d subject
+
+git_ref_op: delete a branch that is not merged => fails
+    changes  git branch -d feature  => fails
+
+git_ref_op: delete it with force
+    changes  git branch -D feature
+
+git_ref_op: switch to a remote branch whose local branch is behind
+    changes  git switch main
+    reads    git rev-list --left-right --count refs/heads/main...refs/remotes/origin/main
+    changes  git merge --ff-only refs/remotes/origin/main
+
+git_ref_op: switch to a remote branch whose local branch is up to date
+    changes  git switch main
+    reads    git rev-list --left-right --count refs/heads/main...refs/remotes/origin/main
+
+git_ref_op: switch to a remote branch without a local one
+    changes  git switch --track origin/remote-only
+
+git_ref_op: delete a remote branch
+    changes  git push origin --delete remote-only
+
+git_ref_op: create a tag
+    reads    git check-ref-format refs/tags/v1
+    changes  git tag v1 <sha 1>
+
+git_ref_op: create an annotated tag
+    reads    git check-ref-format refs/tags/v2
+    changes  git tag -a v2 <sha 1> -F -
+
+git_ref_op: push a tag
+    reads    git remote
+    changes  git push origin refs/tags/v1
+
+git_ref_op: delete a tag of the remote
+    reads    git remote
+    changes  git push origin --delete refs/tags/v1
+
+git_ref_op: delete a tag
+    changes  git tag -d v1
+
+git_switch_blockers: nothing changed
+    reads    git diff --name-only -z HEAD
+
+git_switch_blockers: a local branch
+    reads    git diff --name-only -z HEAD
+    reads    git diff --name-only -z HEAD refs/heads/before
+
+git_switch_blockers: a remote branch
+    reads    git diff --name-only -z HEAD
+    reads    git diff --name-only -z HEAD refs/remotes/origin/main

@@ -1,0 +1,933 @@
+{
+  "Audit": {
+    "samples": [
+      {
+        "base": "main",
+        "branches": [
+          {
+            "content": true,
+            "fresh": true,
+            "gone": true,
+            "lastLost": "Export to CSV",
+            "lost": 2,
+            "merged": true,
+            "name": "feature/login",
+            "remoteBranch": "origin/feature/login",
+            "sha": "1de100d",
+            "upstream": "origin/feature/login",
+            "worktree": "../hotfix"
+          }
+        ],
+        "remoteBase": "origin/main"
+      },
+      {
+        "base": null,
+        "branches": [],
+        "remoteBase": null
+      }
+    ]
+  },
+  "Audited": {
+    "samples": [
+      {
+        "content": true,
+        "fresh": true,
+        "gone": true,
+        "lastLost": "Export to CSV",
+        "lost": 2,
+        "merged": true,
+        "name": "feature/login",
+        "remoteBranch": "origin/feature/login",
+        "sha": "1de100d",
+        "upstream": "origin/feature/login",
+        "worktree": "../hotfix"
+      },
+      {
+        "content": true,
+        "fresh": true,
+        "gone": true,
+        "lastLost": null,
+        "lost": 2,
+        "merged": true,
+        "name": "feature/login",
+        "remoteBranch": null,
+        "sha": "1de100d",
+        "upstream": null,
+        "worktree": null
+      }
+    ]
+  },
+  "Branch": {
+    "samples": [
+      {
+        "ahead": 2,
+        "behind": 1,
+        "current": true,
+        "gone": false,
+        "name": "main",
+        "sha": "1de100d",
+        "upstream": "origin/main"
+      },
+      {
+        "ahead": 2,
+        "behind": 1,
+        "current": true,
+        "gone": false,
+        "name": "main",
+        "sha": "1de100d",
+        "upstream": null
+      }
+    ]
+  },
+  "Cleaned": {
+    "samples": [
+      {
+        "deleted": [
+          {
+            "name": "old/spike",
+            "sha": "1de100d",
+            "upstream": null
+          }
+        ],
+        "kept": [
+          {
+            "name": "topic",
+            "why": "topic has moved since: kept."
+          }
+        ]
+      }
+    ]
+  },
+  "CommandLog": {
+    "samples": [
+      {
+        "command": "git status",
+        "ms": 12.5,
+        "ok": true,
+        "read": true
+      }
+    ]
+  },
+  "CommitDetail": {
+    "samples": [
+      {
+        "files": [
+          {
+            "kind": "added",
+            "lines": {
+              "added": 12,
+              "binary": false,
+              "removed": 3
+            },
+            "oldPath": null,
+            "path": "a"
+          },
+          {
+            "kind": "deleted",
+            "oldPath": null,
+            "path": "d"
+          },
+          {
+            "kind": "renamed",
+            "oldPath": "old",
+            "path": "new"
+          },
+          {
+            "kind": "copied",
+            "oldPath": "from",
+            "path": "copy"
+          },
+          {
+            "kind": "typechange",
+            "oldPath": null,
+            "path": "t"
+          },
+          {
+            "kind": "modified",
+            "oldPath": null,
+            "path": "m"
+          }
+        ],
+        "message": "Add a page"
+      }
+    ]
+  },
+  "CommitRow": {
+    "samples": [
+      {
+        "author": "Ada",
+        "edges": [
+          [
+            0,
+            1,
+            2
+          ]
+        ],
+        "lane": 1,
+        "localOnly": true,
+        "parents": [
+          "8918368"
+        ],
+        "refs": [
+          {
+            "kind": "head",
+            "name": "main"
+          },
+          {
+            "kind": "tag",
+            "name": "v1"
+          },
+          {
+            "kind": "remote",
+            "name": "origin/main"
+          }
+        ],
+        "sha": "1de100d",
+        "subject": "Add a page",
+        "time": 1700000000,
+        "wip": false
+      }
+    ]
+  },
+  "ConflictFile": {
+    "samples": [
+      {
+        "base": "1\n",
+        "binary": false,
+        "merged": "<<<<<<<\n",
+        "ours": "2\n",
+        "theirs": "3\n"
+      },
+      {
+        "base": null,
+        "binary": true,
+        "merged": null,
+        "ours": null,
+        "theirs": null
+      }
+    ]
+  },
+  "DeletedBranch": {
+    "optional": {
+      "upstream": null
+    },
+    "samples": [
+      {
+        "name": "topic",
+        "sha": "1de100d",
+        "upstream": "origin/topic"
+      },
+      {
+        "name": "topic",
+        "sha": "1de100d",
+        "upstream": null
+      }
+    ]
+  },
+  "Diff": {
+    "samples": [
+      {
+        "text": "+one\n",
+        "truncated": true
+      }
+    ]
+  },
+  "Done": {
+    "samples": [
+      {
+        "commands": [
+          {
+            "command": "git status",
+            "ms": 12.5,
+            "ok": true,
+            "read": true
+          }
+        ],
+        "data": "output"
+      }
+    ]
+  },
+  "Failed": {
+    "samples": [
+      {
+        "commands": [
+          {
+            "command": "git status",
+            "ms": 12.5,
+            "ok": true,
+            "read": true
+          }
+        ],
+        "message": "fatal: not a git repository"
+      }
+    ]
+  },
+  "FileChange": {
+    "samples": [
+      {
+        "kind": "added",
+        "lines": {
+          "added": 12,
+          "binary": false,
+          "removed": 3
+        },
+        "oldPath": null,
+        "path": "a"
+      },
+      {
+        "kind": "deleted",
+        "oldPath": null,
+        "path": "d"
+      },
+      {
+        "kind": "renamed",
+        "oldPath": "old",
+        "path": "new"
+      },
+      {
+        "kind": "copied",
+        "oldPath": "from",
+        "path": "copy"
+      },
+      {
+        "kind": "typechange",
+        "oldPath": null,
+        "path": "t"
+      },
+      {
+        "kind": "modified",
+        "oldPath": null,
+        "path": "m"
+      }
+    ]
+  },
+  "FileSnap": {
+    "optional": {
+      "blob": null
+    },
+    "samples": [
+      {
+        "blob": "ccc3333",
+        "exec": true,
+        "path": "run.sh",
+        "tracked": true
+      },
+      {
+        "blob": null,
+        "exec": true,
+        "path": "run.sh",
+        "tracked": true
+      }
+    ]
+  },
+  "HistoryOp": {
+    "optional": {},
+    "samples": [
+      {
+        "op": "merge",
+        "target": "topic"
+      },
+      {
+        "onto": "main",
+        "op": "rebase"
+      },
+      {
+        "mainline": true,
+        "op": "cherry-pick",
+        "sha": "1de100d"
+      },
+      {
+        "mainline": false,
+        "op": "revert",
+        "sha": "1de100d"
+      },
+      {
+        "mode": "soft",
+        "op": "reset",
+        "sha": "1de100d"
+      }
+    ]
+  },
+  "Kept": {
+    "samples": [
+      {
+        "name": "topic",
+        "why": "topic has moved since: kept."
+      }
+    ]
+  },
+  "LastFetch": {
+    "samples": [
+      {
+        "at": 1700000000000,
+        "ok": true
+      }
+    ]
+  },
+  "Lines": {
+    "samples": [
+      {
+        "added": 12,
+        "binary": false,
+        "removed": 3
+      }
+    ]
+  },
+  "LogResult": {
+    "samples": [
+      {
+        "branch": "main",
+        "commands": [
+          {
+            "command": "git log",
+            "ms": 12.5,
+            "ok": true,
+            "read": true
+          }
+        ],
+        "commits": [
+          {
+            "author": "Ada",
+            "edges": [
+              [
+                0,
+                1,
+                2
+              ]
+            ],
+            "lane": 1,
+            "localOnly": true,
+            "parents": [
+              "8918368"
+            ],
+            "refs": [
+              {
+                "kind": "head",
+                "name": "main"
+              },
+              {
+                "kind": "tag",
+                "name": "v1"
+              },
+              {
+                "kind": "remote",
+                "name": "origin/main"
+              }
+            ],
+            "sha": "1de100d",
+            "subject": "Add a page",
+            "time": 1700000000,
+            "wip": false
+          }
+        ],
+        "maxLanes": 2,
+        "name": "shop",
+        "repo": "/home/ada/shop",
+        "timings": {
+          "gitMs": 12.5,
+          "layoutMs": 0.5,
+          "parseMs": 1.5
+        },
+        "truncated": true,
+        "wipFiles": 3
+      },
+      {
+        "branch": null,
+        "commands": [
+          {
+            "command": "git log",
+            "ms": 12.5,
+            "ok": true,
+            "read": true
+          }
+        ],
+        "commits": [
+          {
+            "author": "Ada",
+            "edges": [
+              [
+                0,
+                1,
+                2
+              ]
+            ],
+            "lane": 1,
+            "localOnly": true,
+            "parents": [
+              "8918368"
+            ],
+            "refs": [
+              {
+                "kind": "head",
+                "name": "main"
+              },
+              {
+                "kind": "tag",
+                "name": "v1"
+              },
+              {
+                "kind": "remote",
+                "name": "origin/main"
+              }
+            ],
+            "sha": "1de100d",
+            "subject": "Add a page",
+            "time": 1700000000,
+            "wip": false
+          }
+        ],
+        "maxLanes": 2,
+        "name": "shop",
+        "repo": "/home/ada/shop",
+        "timings": {
+          "gitMs": 12.5,
+          "layoutMs": 0.5,
+          "parseMs": 1.5
+        },
+        "truncated": true,
+        "wipFiles": 3
+      }
+    ]
+  },
+  "Mark": {
+    "optional": {
+      "branch": null,
+      "head": null,
+      "index": null,
+      "named": null,
+      "snapshot": null,
+      "upstream": null
+    },
+    "samples": [
+      {
+        "branch": "main",
+        "head": "1de100d",
+        "index": "aaa1111",
+        "named": "8918368",
+        "snapshot": "bbb2222",
+        "upstream": "origin/topic"
+      },
+      {
+        "branch": null,
+        "head": null,
+        "index": null,
+        "named": null,
+        "snapshot": null,
+        "upstream": null
+      }
+    ]
+  },
+  "NamedRef": {
+    "samples": [
+      {
+        "name": "origin/main",
+        "sha": "1de100d"
+      }
+    ]
+  },
+  "Outcome": {
+    "samples": [
+      {
+        "output": "CONFLICT",
+        "stopped": "merge"
+      },
+      {
+        "output": "Already up to date.",
+        "stopped": null
+      }
+    ]
+  },
+  "PlanCommit": {
+    "samples": [
+      {
+        "message": "Add a page\n\nWith its style.",
+        "sha": "1de100d",
+        "subject": "Add a page"
+      }
+    ]
+  },
+  "RebasePlan": {
+    "samples": [
+      {
+        "base": "8918368",
+        "commits": [
+          {
+            "message": "Add a page\n\nWith its style.",
+            "sha": "1de100d",
+            "subject": "Add a page"
+          }
+        ],
+        "pushed": true
+      },
+      {
+        "base": null,
+        "commits": [],
+        "pushed": false
+      }
+    ]
+  },
+  "RefLabel": {
+    "samples": [
+      {
+        "kind": "head",
+        "name": "main"
+      },
+      {
+        "kind": "tag",
+        "name": "v1"
+      },
+      {
+        "kind": "remote",
+        "name": "origin/main"
+      },
+      {
+        "kind": "detached",
+        "name": "HEAD"
+      },
+      {
+        "kind": "local",
+        "name": "main"
+      }
+    ]
+  },
+  "RefOp": {
+    "optional": {},
+    "samples": [
+      {
+        "name": "topic",
+        "op": "switch"
+      },
+      {
+        "name": "origin/topic",
+        "op": "switch-remote"
+      },
+      {
+        "op": "detach",
+        "sha": "1de100d"
+      },
+      {
+        "name": "topic",
+        "op": "branch-create",
+        "start": "main",
+        "switch": true
+      },
+      {
+        "name": "topic",
+        "newName": "feature",
+        "op": "branch-rename"
+      },
+      {
+        "force": true,
+        "name": "topic",
+        "op": "branch-delete"
+      },
+      {
+        "name": "origin/topic",
+        "op": "remote-branch-delete"
+      },
+      {
+        "message": "First",
+        "name": "v1",
+        "op": "tag-create",
+        "sha": "1de100d"
+      },
+      {
+        "name": "v1",
+        "op": "tag-delete"
+      },
+      {
+        "name": "v1",
+        "op": "tag-push"
+      },
+      {
+        "name": "v1",
+        "op": "tag-delete-remote"
+      },
+      {
+        "message": "wip",
+        "op": "stash-push"
+      },
+      {
+        "index": 0,
+        "op": "stash-pop"
+      },
+      {
+        "index": 1,
+        "op": "stash-apply"
+      },
+      {
+        "index": 2,
+        "op": "stash-drop"
+      }
+    ]
+  },
+  "Refs": {
+    "samples": [
+      {
+        "branches": [
+          {
+            "ahead": 2,
+            "behind": 1,
+            "current": true,
+            "gone": false,
+            "name": "main",
+            "sha": "1de100d",
+            "upstream": null
+          }
+        ],
+        "remoteNames": [
+          "origin"
+        ],
+        "remotes": [
+          {
+            "name": "origin/main",
+            "sha": "1de100d"
+          }
+        ],
+        "stashes": [
+          {
+            "index": 0,
+            "message": "On main: wip",
+            "sha": "1de100d",
+            "time": 1700000000
+          }
+        ],
+        "tags": [
+          {
+            "name": "v1",
+            "sha": "1de100d"
+          }
+        ]
+      }
+    ]
+  },
+  "Refusal": {
+    "samples": [
+      {
+        "message": "main has moved since. Nothing was changed.",
+        "why": "moved"
+      }
+    ]
+  },
+  "Relation": {
+    "samples": [
+      {
+        "ahead": 2,
+        "behind": 1,
+        "local": "main"
+      },
+      {
+        "ahead": 0,
+        "behind": 0,
+        "local": null
+      }
+    ]
+  },
+  "Reworded": {
+    "samples": [
+      {
+        "pushed": true,
+        "replayed": 2,
+        "sha": "1de100d"
+      }
+    ]
+  },
+  "Stash": {
+    "samples": [
+      {
+        "index": 0,
+        "message": "On main: wip",
+        "sha": "1de100d",
+        "time": 1700000000
+      }
+    ]
+  },
+  "Status": {
+    "samples": [
+      {
+        "ahead": 2,
+        "behind": 1,
+        "branch": "main",
+        "head": "abc",
+        "operation": "merge",
+        "staged": [
+          {
+            "kind": "modified",
+            "oldPath": null,
+            "path": "both.rs"
+          }
+        ],
+        "unstaged": [
+          {
+            "kind": "modified",
+            "oldPath": null,
+            "path": "both.rs"
+          },
+          {
+            "kind": "conflict",
+            "oldPath": null,
+            "path": "clash.rs"
+          },
+          {
+            "kind": "untracked",
+            "oldPath": null,
+            "path": "todo.md"
+          }
+        ],
+        "upstream": "origin/main"
+      },
+      {
+        "ahead": 0,
+        "behind": 0,
+        "branch": null,
+        "head": null,
+        "operation": null,
+        "staged": [],
+        "unstaged": [],
+        "upstream": null
+      }
+    ]
+  },
+  "Step": {
+    "optional": {
+      "from": null,
+      "snapshot": null,
+      "upstream": null
+    },
+    "samples": [
+      {
+        "after": "8918368",
+        "before": "1de100d",
+        "branch": "main",
+        "kind": "move"
+      },
+      {
+        "after": "8918368",
+        "before": "1de100d",
+        "branch": "main",
+        "index": "aaa1111",
+        "kind": "reset-mixed"
+      },
+      {
+        "after": "8918368",
+        "before": "1de100d",
+        "branch": "main",
+        "kind": "reset-hard",
+        "snapshot": "bbb2222"
+      },
+      {
+        "from": {
+          "branch": "main",
+          "sha": "1de100d"
+        },
+        "kind": "switch",
+        "to": {
+          "branch": null,
+          "sha": "8918368"
+        }
+      },
+      {
+        "from": {
+          "branch": "main",
+          "sha": "1de100d"
+        },
+        "kind": "branch-create",
+        "name": "topic",
+        "sha": "1de100d"
+      },
+      {
+        "kind": "branch-delete",
+        "name": "topic",
+        "sha": "1de100d",
+        "upstream": "origin/topic"
+      },
+      {
+        "branches": [
+          {
+            "name": "topic",
+            "sha": "1de100d",
+            "upstream": null
+          }
+        ],
+        "kind": "branches-delete"
+      },
+      {
+        "from": "topic",
+        "kind": "branch-rename",
+        "to": "feature"
+      },
+      {
+        "files": [
+          {
+            "blob": null,
+            "exec": true,
+            "path": "run.sh",
+            "tracked": true
+          }
+        ],
+        "kind": "discard"
+      }
+    ]
+  },
+  "Target": {
+    "optional": {
+      "branch": null
+    },
+    "samples": [
+      {
+        "branch": "main",
+        "sha": "1de100d"
+      },
+      {
+        "branch": null,
+        "sha": "8918368"
+      }
+    ]
+  },
+  "Timings": {
+    "samples": [
+      {
+        "gitMs": 12.5,
+        "layoutMs": 0.5,
+        "parseMs": 1.5
+      }
+    ]
+  },
+  "TodoItem": {
+    "optional": {
+      "message": null
+    },
+    "samples": [
+      {
+        "action": "reword",
+        "message": "Add a page",
+        "sha": "1de100d"
+      },
+      {
+        "action": "pick",
+        "message": null,
+        "sha": "1de100d"
+      }
+    ]
+  },
+  "Undone": {
+    "samples": [
+      {
+        "refused": {
+          "message": "main has moved since. Nothing was changed.",
+          "why": "moved"
+        }
+      },
+      {
+        "refused": null
+      }
+    ]
+  },
+  "Why": {
+    "samples": [
+      "moved",
+      "pushed",
+      "changes"
+    ]
+  }
+}

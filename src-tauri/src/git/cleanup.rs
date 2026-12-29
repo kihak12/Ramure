@@ -367,8 +367,9 @@ pub async fn git_branches_delete(repo: String, branches: Vec<DeletedBranch>) -> 
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
+    use crate::frozen;
     use crate::git::work::tests::Scratch;
 
     fn commit(repo: &Scratch, file: &str, content: &str, message: &str) {
@@ -378,7 +379,7 @@ mod tests {
     }
 
     /// A remote and a clone whose branches are in every state a clean-up meets.
-    fn shop(label: &str) -> (Scratch, Scratch) {
+    pub fn shop(label: &str) -> (Scratch, Scratch) {
         let origin = Scratch::new(&format!("{label}-origin"));
         origin.git(&["config", "receive.denyCurrentBranch", "ignore"]);
         commit(&origin, "README.md", "# Shop\n", "Initial commit");
@@ -535,5 +536,33 @@ mod tests {
         assert_eq!(relative(Path::new("/home/a/shop"), Path::new("/home/a/shop-hotfix")), "../shop-hotfix");
         assert_eq!(relative(Path::new("/home/a/shop"), Path::new("/home/a/shop/.wt/x")), ".wt/x");
         assert_eq!(relative(Path::new("/home/a/shop"), Path::new("/tmp/x")), "/tmp/x");
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        let some = |text: &str| Some(text.to_string());
+        let read = Audited {
+            name: "feature/login".into(),
+            sha: "1de100d".into(),
+            upstream: some("origin/feature/login"),
+            gone: true,
+            remote_branch: some("origin/feature/login"),
+            merged: true,
+            content: true,
+            fresh: true,
+            lost: 2,
+            last_lost: some("Export to CSV"),
+            worktree: some("../hotfix"),
+        };
+        let bare = Audited { upstream: None, remote_branch: None, last_lost: None, worktree: None, ..read.clone() };
+        frozen::sent("git", "Audit", &[
+            Audit { base: some("main"), remote_base: some("origin/main"), branches: vec![read.clone()] },
+            Audit { base: None, remote_base: None, branches: vec![] },
+        ]);
+        frozen::sent("git", "Audited", &[read, bare]);
+        let kept = || Kept { name: "topic".into(), why: "topic has moved since: kept.".into() };
+        frozen::sent("git", "Kept", &[kept()]);
+        let deleted = vec![DeletedBranch { name: "old/spike".into(), sha: "1de100d".into(), upstream: None }];
+        frozen::sent("git", "Cleaned", &[Cleaned { deleted, kept: vec![kept()] }]);
     }
 }

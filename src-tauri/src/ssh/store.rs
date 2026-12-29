@@ -514,6 +514,7 @@ pub fn hosts_import(store: State<'_, Store>) -> Result<ImportReport, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
 
     fn host(alias: &str, group: &str) -> Host {
         Host { alias: alias.into(), hostname: format!("{alias}.example.net"), port: 22, group: group.into(), ..Host::default() }
@@ -777,5 +778,42 @@ mod tests {
         Store::open(&file).unwrap().save(host("vps", "")).unwrap();
         assert_eq!(Store::open(&file).unwrap().list().unwrap()[0].alias, "vps");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        frozen::received("hosts", "TunnelKind", &[TunnelKind::Local, TunnelKind::Remote, TunnelKind::Socks]);
+        let tunnel = || Tunnel {
+            id: "t1".into(),
+            name: "Database".into(),
+            kind: TunnelKind::Remote,
+            listen_port: 5432,
+            target_host: "db.example.org".into(),
+            target_port: 5433,
+            bind_any: true,
+            autostart: true,
+        };
+        frozen::received("hosts", "Tunnel", &[tunnel()]);
+        frozen::received("hosts", "Host", &[Host {
+            id: "h1".into(),
+            alias: "web".into(),
+            hostname: "example.org".into(),
+            port: 2222,
+            user: "ada".into(),
+            protocol: "ftp".into(),
+            encryption: "implicit".into(),
+            auth: "password".into(),
+            key_path: "~/.ssh/id_ed25519".into(),
+            group: "Production".into(),
+            tags: vec!["eu".into()],
+            color: "blue".into(),
+            startup_command: "htop".into(),
+            default_folder: "/srv/www".into(),
+            proxy_jump: true,
+            log_sessions: true,
+            tunnels: vec![tunnel()],
+            updated_at: 1_700_000_000,
+        }]);
+        frozen::sent("hosts", "ImportReport", &[ImportReport { added: 2, skipped: 1 }]);
     }
 }

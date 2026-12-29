@@ -49,6 +49,7 @@ pub struct SshState {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Auth {
     /// SSH agent, then the default keys of `~/.ssh`.
@@ -59,6 +60,7 @@ pub enum Auth {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectParams {
     host: String,
@@ -87,6 +89,7 @@ pub struct ConnectParams {
 
 /// What testing a host needs: connecting and authenticating, without opening a terminal.
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
 #[serde(rename_all = "camelCase")]
 pub struct TestParams {
     host: String,
@@ -755,10 +758,74 @@ pub fn ssh_close(state: State<'_, SshState>, id: u32) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
 
     #[test]
     fn a_channel_that_falls_silent_is_lost_unless_the_server_ended_it() {
         assert_eq!(ending_without_close(false), Ending::Lost);
         assert_eq!(ending_without_close(true), Ending::Exit);
+    }
+
+    #[test]
+    fn the_json_of_what_is_asked_is_frozen() {
+        let some = |text: &str| Some(text.to_string());
+        frozen::received("sessions", "Auth", &[
+            Auth::Auto,
+            Auth::KeyFile { path: "~/.ssh/id_ed25519".into(), passphrase: some("typed") },
+            Auth::Password { password: some("typed") },
+        ]);
+        let connect = |text: Option<String>, journal: Option<crate::journal::JournalOpen>| ConnectParams {
+            host: "example.org".into(),
+            port: 22,
+            user: "ada".into(),
+            auth: Auth::Auto,
+            cols: 80,
+            rows: 24,
+            accept_fingerprint: text.clone(),
+            remember_host: true,
+            startup_command: text,
+            remember_secret: true,
+            journal,
+            group: "tab-1".into(),
+        };
+        let journal = crate::journal::JournalOpen { path: "/logs/web.log".into(), header: "web".into(), note: None, backlog: None };
+        frozen::received("sessions", "ConnectParams", &[connect(some("text"), Some(journal)), connect(None, None)]);
+        let test = |accept_fingerprint: Option<String>| TestParams { host: "example.org".into(), port: 22, user: "ada".into(), auth: Auth::Auto, accept_fingerprint, remember_host: true };
+        frozen::received("sessions", "TestParams", &[test(some("SHA256:abc")), test(None)]);
+    }
+
+    #[test]
+    fn the_json_of_what_is_answered_is_frozen() {
+        let some = |text: &str| Some(text.to_string());
+        let tested = |learn_failed: Option<String>| Tested { known_host: true, learn_failed, auth_method: "agent".into(), connect_ms: 12.5 };
+        frozen::sent("sessions", "Tested", &[tested(some("known_hosts cannot be written.")), tested(None)]);
+        frozen::sent("sessions", "SshError", &[
+            SshError::HostKeyUnknown { fingerprint: "SHA256:abc".into(), algorithm: "ssh-ed25519".into() },
+            SshError::HostKeyChanged { fingerprint: "SHA256:abc".into(), line: 4 },
+            SshError::NeedPassphrase { path: "~/.ssh/id_ed25519".into(), refused: Some(Refused::Typed) },
+            SshError::NeedPassphrase { path: "~/.ssh/id_ed25519".into(), refused: None },
+            SshError::NeedPassword { refused: true },
+            SshError::Auth { message: "The server refused the password.".into() },
+            SshError::Other { message: "The server does not answer.".into() },
+        ]);
+        frozen::sent("sessions", "Refused", &[Refused::Typed, Refused::Retained]);
+        let connected = |failed: Option<String>| Connected {
+            id: 1,
+            fingerprint: "SHA256:abc".into(),
+            known_host: true,
+            learn_failed: failed.clone(),
+            auth_method: "agent".into(),
+            connect_ms: 12.5,
+            keep_failed: failed.clone(),
+            journal_failed: failed,
+        };
+        frozen::sent("sessions", "Connected", &[connected(some("Permission denied.")), connected(None)]);
+        frozen::sent("sessions", "Ending", &[Ending::User, Ending::Exit, Ending::Lost]);
+        frozen::sent("sessions", "Closed (ssh)", &[
+            Closed { id: 1, exit_status: Some(0), reason: some("Connection reset."), ending: Ending::Lost },
+            Closed { id: 1, exit_status: None, reason: None, ending: Ending::User },
+        ]);
+        let host = config::HostEntry { alias: "web".into(), hostname: "example.org".into(), port: 22, ..Default::default() };
+        frozen::sent("sessions", "Defaults", &[Defaults { user: "ada".into(), hosts: vec![host], key_files: vec!["~/.ssh/id_ed25519".into()] }]);
     }
 }

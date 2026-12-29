@@ -422,6 +422,7 @@ pub fn ssh_config_undo(written: String, had_backup: bool) -> Result<(), String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
 
     fn host(id: &str, alias: &str, hostname: &str, user: &str, port: u16) -> Host {
         Host {
@@ -572,5 +573,12 @@ Host *
         assert!(export_to(&path, &hosts, &[]).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), current);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        frozen::sent("hosts", "Row (export)", &[Row { id: "h1".into(), alias: "web".into(), status: "added", detail: "ada@example.org".into() }]);
+        let exported = |backup: Option<&str>| Exported { count: 2, backup: backup.map(String::from), written: "Host web\n".into() };
+        frozen::sent("hosts", "Exported", &[exported(Some("/home/ada/.ssh/config.bak")), exported(None)]);
     }
 }

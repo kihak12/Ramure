@@ -282,6 +282,7 @@ pub async fn ssh_key_import(path: String) -> Result<KeyInfo, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
 
     #[test]
     fn keys_are_generated_listed_and_never_overwritten() {
@@ -442,5 +443,18 @@ Private-MAC: 94140d0344fad6aa1bf7b71e9c93db11ccac8a232f8a51e11c024869d608c82d
         assert_ne!(made.fingerprint, other.fingerprint);
         // Nothing was written.
         assert!(list_in(&ssh).is_empty());
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        frozen::sent("hosts", "KeyInfo", &[KeyInfo {
+            name: "id_ed25519".into(),
+            path: "/home/ada/.ssh/id_ed25519".into(),
+            public: "ssh-ed25519 AAAA ada".into(),
+            algorithm: "ED25519".into(),
+            fingerprint: "SHA256:abc".into(),
+            comment: "ada".into(),
+            encrypted: true,
+        }]);
     }
 }

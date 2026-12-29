@@ -554,6 +554,7 @@ pub async fn git_last_fetch(repo: String) -> Result<Option<LastFetch>, String> {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use crate::frozen;
     use std::fs;
     use std::path::PathBuf;
 
@@ -860,5 +861,23 @@ u UU N... 100644 100644 100644 100644 aaa bbb ccc clash.rs\0\
         repo.git(&["reset", "-q"]);
         apply_lines(&mut j, dir, &diff, &[at("-b")], false).unwrap();
         assert_eq!(repo.git(&["show", ":f.txt"]), "a\nc");
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        let lines = Lines { added: 12, removed: 3, binary: false };
+        frozen::sent("git", "Lines", &[lines]);
+        let mut files = parse_name_status(b"A\0a\0D\0d\0R087\0old\0new\0C075\0from\0copy\0T\0t\0M\0m\0");
+        files[0].lines = Some(lines);
+        frozen::sent("git", "FileChange", &files);
+        let mut status = parse_status(b"# branch.oid abc\0# branch.head main\0# branch.upstream origin/main\0# branch.ab +2 -1\0\
+1 MM N... 100644 100644 100644 aaa bbb both.rs\0\
+u UU N... 100644 100644 100644 100644 aaa bbb ccc clash.rs\0\
+? todo.md\0");
+        status.operation = Some("merge");
+        frozen::sent("git", "Status", &[status, Status::default()]);
+        frozen::sent("git", "Diff", &[Diff { text: "+one\n".into(), truncated: true }]);
+        frozen::sent("git", "CommitDetail", &[CommitDetail { message: "Add a page".into(), files }]);
+        frozen::sent("git", "LastFetch", &[LastFetch { at: 1_700_000_000_000, ok: true }]);
     }
 }

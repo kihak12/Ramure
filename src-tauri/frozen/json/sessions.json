@@ -1,0 +1,314 @@
+{
+  "Auth": {
+    "optional": {
+      "passphrase": null,
+      "password": null
+    },
+    "samples": [
+      {
+        "kind": "auto"
+      },
+      {
+        "kind": "keyFile",
+        "passphrase": "typed",
+        "path": "~/.ssh/id_ed25519"
+      },
+      {
+        "kind": "password",
+        "password": "typed"
+      }
+    ]
+  },
+  "Closed (local)": {
+    "samples": [
+      {
+        "exitStatus": 130,
+        "id": 1,
+        "signal": "SIGINT"
+      },
+      {
+        "exitStatus": null,
+        "id": 1,
+        "signal": null
+      }
+    ]
+  },
+  "Closed (ssh)": {
+    "samples": [
+      {
+        "ending": "lost",
+        "exitStatus": 0,
+        "id": 1,
+        "reason": "Connection reset."
+      },
+      {
+        "ending": "user",
+        "exitStatus": null,
+        "id": 1,
+        "reason": null
+      }
+    ]
+  },
+  "ConnectParams": {
+    "optional": {
+      "acceptFingerprint": null,
+      "group": "",
+      "journal": null,
+      "rememberHost": false,
+      "rememberSecret": false,
+      "startupCommand": null
+    },
+    "samples": [
+      {
+        "acceptFingerprint": "text",
+        "auth": {
+          "kind": "auto"
+        },
+        "cols": 80,
+        "group": "tab-1",
+        "host": "example.org",
+        "journal": {
+          "backlog": null,
+          "header": "web",
+          "note": null,
+          "path": "/logs/web.log"
+        },
+        "port": 22,
+        "rememberHost": true,
+        "rememberSecret": true,
+        "rows": 24,
+        "startupCommand": "text",
+        "user": "ada"
+      },
+      {
+        "acceptFingerprint": null,
+        "auth": {
+          "kind": "auto"
+        },
+        "cols": 80,
+        "group": "tab-1",
+        "host": "example.org",
+        "journal": null,
+        "port": 22,
+        "rememberHost": true,
+        "rememberSecret": true,
+        "rows": 24,
+        "startupCommand": null,
+        "user": "ada"
+      }
+    ]
+  },
+  "Connected": {
+    "samples": [
+      {
+        "authMethod": "agent",
+        "connectMs": 12.5,
+        "fingerprint": "SHA256:abc",
+        "id": 1,
+        "journalFailed": "Permission denied.",
+        "keepFailed": "Permission denied.",
+        "knownHost": true,
+        "learnFailed": "Permission denied."
+      },
+      {
+        "authMethod": "agent",
+        "connectMs": 12.5,
+        "fingerprint": "SHA256:abc",
+        "id": 1,
+        "journalFailed": null,
+        "keepFailed": null,
+        "knownHost": true,
+        "learnFailed": null
+      }
+    ]
+  },
+  "Defaults": {
+    "samples": [
+      {
+        "hosts": [
+          {
+            "alias": "web",
+            "hostname": "example.org",
+            "identityFile": null,
+            "port": 22,
+            "proxyJump": false,
+            "user": null
+          }
+        ],
+        "keyFiles": [
+          "~/.ssh/id_ed25519"
+        ],
+        "user": "ada"
+      }
+    ]
+  },
+  "Ending": {
+    "samples": [
+      "user",
+      "exit",
+      "lost"
+    ]
+  },
+  "JournalOpen": {
+    "optional": {
+      "backlog": null,
+      "note": null
+    },
+    "samples": [
+      {
+        "backlog": "$ ls\r\n",
+        "header": "web",
+        "note": "Resumed.",
+        "path": "/logs/web.log"
+      },
+      {
+        "backlog": null,
+        "header": "web",
+        "note": null,
+        "path": "/logs/web.log"
+      }
+    ]
+  },
+  "LastFailure": {
+    "samples": [
+      {
+        "at": 1700000000,
+        "message": "The target refused the connection."
+      }
+    ]
+  },
+  "Opened": {
+    "samples": [
+      {
+        "cwd": "/home/ada",
+        "id": 1,
+        "journalFailed": "The log could not be opened.",
+        "shell": "bash"
+      },
+      {
+        "cwd": "/home/ada",
+        "id": 1,
+        "journalFailed": null,
+        "shell": "bash"
+      }
+    ]
+  },
+  "Phase": {
+    "samples": [
+      "starting",
+      "listening",
+      "waiting",
+      "stopped",
+      "failed"
+    ]
+  },
+  "Refused": {
+    "samples": [
+      "typed",
+      "retained"
+    ]
+  },
+  "SshError": {
+    "samples": [
+      {
+        "algorithm": "ssh-ed25519",
+        "fingerprint": "SHA256:abc",
+        "kind": "hostKeyUnknown"
+      },
+      {
+        "fingerprint": "SHA256:abc",
+        "kind": "hostKeyChanged",
+        "line": 4
+      },
+      {
+        "kind": "needPassphrase",
+        "path": "~/.ssh/id_ed25519",
+        "refused": "typed"
+      },
+      {
+        "kind": "needPassphrase",
+        "path": "~/.ssh/id_ed25519",
+        "refused": null
+      },
+      {
+        "kind": "needPassword",
+        "refused": true
+      },
+      {
+        "kind": "auth",
+        "message": "The server refused the password."
+      },
+      {
+        "kind": "other",
+        "message": "The server does not answer."
+      }
+    ]
+  },
+  "TestParams": {
+    "optional": {
+      "acceptFingerprint": null,
+      "rememberHost": false
+    },
+    "samples": [
+      {
+        "acceptFingerprint": "SHA256:abc",
+        "auth": {
+          "kind": "auto"
+        },
+        "host": "example.org",
+        "port": 22,
+        "rememberHost": true,
+        "user": "ada"
+      },
+      {
+        "acceptFingerprint": null,
+        "auth": {
+          "kind": "auto"
+        },
+        "host": "example.org",
+        "port": 22,
+        "rememberHost": true,
+        "user": "ada"
+      }
+    ]
+  },
+  "Tested": {
+    "samples": [
+      {
+        "authMethod": "agent",
+        "connectMs": 12.5,
+        "knownHost": true,
+        "learnFailed": "known_hosts cannot be written."
+      },
+      {
+        "authMethod": "agent",
+        "connectMs": 12.5,
+        "knownHost": true,
+        "learnFailed": null
+      }
+    ]
+  },
+  "TunnelState": {
+    "samples": [
+      {
+        "connections": 2,
+        "error": "The port is taken.",
+        "group": "tab-1",
+        "id": "t1",
+        "lastFailure": {
+          "at": 1700000000,
+          "message": "The target refused the connection."
+        },
+        "state": "failed"
+      },
+      {
+        "connections": 2,
+        "error": null,
+        "group": "tab-1",
+        "id": "t1",
+        "lastFailure": null,
+        "state": "failed"
+      }
+    ]
+  }
+}

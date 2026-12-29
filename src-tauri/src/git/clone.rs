@@ -144,13 +144,23 @@ pub async fn git_clone(
     dest: String,
     on_progress: Channel<String>,
 ) -> Result<Done<String>, Failed> {
-    let job = state.0.clone();
+    logged_clone(state.0.clone(), url, dest, move |line| {
+        let _ = on_progress.send(line);
+    })
+    .await
+}
+
+/// Clones off the interface thread, and attaches the command log to the result.
+pub(super) async fn logged_clone(
+    job: Arc<CloneJob>,
+    url: String,
+    dest: String,
+    progress: impl Fn(String) + Send + 'static,
+) -> Result<Done<String>, Failed> {
     let command_line = format!("git clone --progress -- {} {dest}", redact(&url));
     let start = Instant::now();
     let joined = tauri::async_runtime::spawn_blocking(move || {
-        let result = clone_repo(&job, &url, Path::new(&dest), |line| {
-            let _ = on_progress.send(line);
-        });
+        let result = clone_repo(&job, &url, Path::new(&dest), progress);
         (result, dest)
     })
     .await;

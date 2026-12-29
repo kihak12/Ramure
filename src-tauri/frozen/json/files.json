@@ -1,0 +1,358 @@
+{
+  "ConnectError": {
+    "samples": [
+      {
+        "kind": "needPassword",
+        "refused": true
+      },
+      {
+        "kind": "auth",
+        "message": "The server refused the password."
+      },
+      {
+        "detail": "unknown issuer",
+        "fingerprint": "SHA256:AA:BB",
+        "issuedBy": "Example",
+        "kind": "certificate",
+        "names": [
+          "ftp.example.org"
+        ],
+        "previous": "SHA256:CC:DD",
+        "reason": "selfSigned",
+        "validFrom": 1700000000,
+        "validUntil": 1800000000
+      },
+      {
+        "kind": "other",
+        "message": "The server does not answer."
+      }
+    ]
+  },
+  "Entry": {
+    "samples": [
+      {
+        "dir": false,
+        "hidden": false,
+        "kind": "file",
+        "mode": 420,
+        "modified": 1700000000,
+        "name": "a.txt",
+        "size": 12
+      },
+      {
+        "dir": true,
+        "hidden": true,
+        "kind": "link",
+        "mode": null,
+        "modified": null,
+        "name": ".cache",
+        "size": 0
+      }
+    ]
+  },
+  "Existing": {
+    "samples": [
+      {
+        "dir": false,
+        "modified": 1700000000,
+        "name": "a.txt",
+        "size": 12
+      },
+      {
+        "dir": true,
+        "modified": null,
+        "name": "assets",
+        "size": 0
+      }
+    ]
+  },
+  "Failure (transfer)": {
+    "samples": [
+      {
+        "path": "/home/ada/b.txt",
+        "reason": "Permission denied."
+      }
+    ]
+  },
+  "FsError": {
+    "samples": [
+      {
+        "kind": "lost"
+      },
+      {
+        "kind": "canceled"
+      },
+      {
+        "kind": "other",
+        "message": "Permission denied."
+      }
+    ]
+  },
+  "FtpParams": {
+    "optional": {
+      "acceptCertificate": null,
+      "anonymous": false,
+      "password": null,
+      "rememberCertificate": false,
+      "rememberSecret": false
+    },
+    "samples": [
+      {
+        "acceptCertificate": "typed",
+        "anonymous": true,
+        "host": "ftp.example.org",
+        "password": "typed",
+        "port": 21,
+        "rememberCertificate": true,
+        "rememberSecret": true,
+        "security": "explicit",
+        "user": "ada"
+      },
+      {
+        "acceptCertificate": null,
+        "anonymous": true,
+        "host": "ftp.example.org",
+        "password": null,
+        "port": 21,
+        "rememberCertificate": true,
+        "rememberSecret": true,
+        "security": "explicit",
+        "user": "ada"
+      }
+    ]
+  },
+  "FtpTested": {
+    "samples": [
+      {
+        "authMethod": "password",
+        "connectMs": 12.5,
+        "learnFailed": "The folder cannot be read.",
+        "listFailed": "The folder cannot be read."
+      },
+      {
+        "authMethod": "password",
+        "connectMs": 12.5,
+        "learnFailed": null,
+        "listFailed": null
+      }
+    ]
+  },
+  "Kind": {
+    "samples": [
+      "dir",
+      "file",
+      "link",
+      "other"
+    ]
+  },
+  "Listing": {
+    "samples": [
+      {
+        "entries": [
+          {
+            "dir": false,
+            "hidden": false,
+            "kind": "file",
+            "mode": 420,
+            "modified": 1700000000,
+            "name": "a.txt",
+            "size": 12
+          }
+        ],
+        "parent": "/srv",
+        "path": "/srv/www"
+      },
+      {
+        "entries": [],
+        "parent": null,
+        "path": "/"
+      }
+    ]
+  },
+  "Moved": {
+    "samples": [
+      {
+        "moved": 2,
+        "taken": [
+          "a.txt"
+        ]
+      }
+    ]
+  },
+  "Place": {
+    "optional": {},
+    "samples": [
+      {
+        "kind": "local"
+      },
+      {
+        "id": 3,
+        "kind": "remote"
+      }
+    ]
+  },
+  "Progress (transfer)": {
+    "samples": [
+      {
+        "bytesDone": 1024,
+        "bytesTotal": 4096,
+        "counting": true,
+        "current": "a.txt",
+        "filesDone": 1,
+        "filesTotal": 4
+      }
+    ]
+  },
+  "Security": {
+    "optional": {},
+    "samples": [
+      "explicit",
+      "implicit",
+      "none"
+    ]
+  },
+  "SftpClosed": {
+    "samples": [
+      {
+        "id": 3
+      }
+    ]
+  },
+  "SftpOpened": {
+    "samples": [
+      {
+        "authMethod": "password",
+        "connectMs": 12.5,
+        "home": "/home/ada",
+        "id": 3,
+        "keepFailed": "The keyring is locked.",
+        "knownHost": true,
+        "learnFailed": "The keyring is locked."
+      },
+      {
+        "authMethod": "password",
+        "connectMs": 12.5,
+        "home": "/home/ada",
+        "id": 3,
+        "keepFailed": null,
+        "knownHost": true,
+        "learnFailed": null
+      }
+    ]
+  },
+  "SftpParams": {
+    "optional": {
+      "acceptFingerprint": null,
+      "rememberHost": false,
+      "rememberSecret": false
+    },
+    "samples": [
+      {
+        "acceptFingerprint": "SHA256:abc",
+        "auth": {
+          "kind": "auto"
+        },
+        "host": "example.org",
+        "port": 22,
+        "rememberHost": true,
+        "rememberSecret": true,
+        "user": "ada"
+      },
+      {
+        "acceptFingerprint": null,
+        "auth": {
+          "kind": "password",
+          "password": null
+        },
+        "host": "example.org",
+        "port": 22,
+        "rememberHost": true,
+        "rememberSecret": true,
+        "user": "ada"
+      }
+    ]
+  },
+  "Summary": {
+    "samples": [
+      {
+        "bytes": 4096,
+        "failed": [
+          {
+            "path": "/home/ada/b.txt",
+            "reason": "Permission denied."
+          }
+        ],
+        "files": 3,
+        "folders": 1,
+        "links": [
+          "latest"
+        ],
+        "renamed": [
+          [
+            "a.txt",
+            "a (2).txt"
+          ]
+        ],
+        "skipped": [
+          "c.txt"
+        ]
+      }
+    ]
+  },
+  "Taken": {
+    "optional": {},
+    "samples": [
+      "skip",
+      "replace",
+      "keepBoth"
+    ]
+  },
+  "TransferParams": {
+    "optional": {
+      "taken": "skip"
+    },
+    "samples": [
+      {
+        "dest": "/srv/www",
+        "from": {
+          "kind": "local"
+        },
+        "id": 7,
+        "sources": [
+          "/home/ada/a.txt"
+        ],
+        "taken": "keepBoth",
+        "to": {
+          "id": 3,
+          "kind": "remote"
+        }
+      }
+    ]
+  },
+  "Unverified": {
+    "samples": [
+      {
+        "detail": "unknown issuer",
+        "fingerprint": "SHA256:AA:BB",
+        "issuedBy": "Example",
+        "names": [
+          "ftp.example.org"
+        ],
+        "previous": "SHA256:CC:DD",
+        "reason": "selfSigned",
+        "validFrom": 1700000000,
+        "validUntil": 1800000000
+      },
+      {
+        "detail": "unknown issuer",
+        "fingerprint": "SHA256:AA:BB",
+        "issuedBy": "Example",
+        "names": [],
+        "previous": null,
+        "reason": "selfSigned",
+        "validFrom": null,
+        "validUntil": null
+      }
+    ]
+  }
+}

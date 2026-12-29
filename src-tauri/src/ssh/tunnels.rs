@@ -718,6 +718,7 @@ pub async fn tunnels_close(tunnels: State<'_, Tunnels>, group: String) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
     use russh::keys::{Algorithm, HashAlg, PrivateKey};
     use russh::server;
     use tokio::io::AsyncReadExt;
@@ -1204,5 +1205,14 @@ mod tests {
         events.until("proxy", |s| s.connections == 0).await;
         tunnels.close("g").await;
         assert!(port_is_free(port));
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        frozen::sent("sessions", "Phase", &[Phase::Starting, Phase::Listening, Phase::Waiting, Phase::Stopped, Phase::Failed]);
+        let failure = || LastFailure { message: "The target refused the connection.".into(), at: 1_700_000_000 };
+        frozen::sent("sessions", "LastFailure", &[failure()]);
+        let state = TunnelState { group: "tab-1".into(), id: "t1".into(), state: Phase::Failed, connections: 2, error: Some("The port is taken.".into()), last_failure: Some(failure()) };
+        frozen::sent("sessions", "TunnelState", &[state.clone(), TunnelState { error: None, last_failure: None, ..state }]);
     }
 }

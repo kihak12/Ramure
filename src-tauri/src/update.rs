@@ -250,6 +250,7 @@ pub async fn update_install(app: AppHandle, state: State<'_, Updates>) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
 
     #[test]
     fn only_an_installed_copy_with_a_key_can_update() {
@@ -317,5 +318,25 @@ mod tests {
         assert_eq!(other.reason.as_deref(), Some("failed to create temporary directory"));
         // The download is kept: the install can be tried again.
         assert!(!other.discarded);
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        frozen::sent("desktop", "UpdateInfo", &[
+            UpdateInfo { version: "0.7.0".into(), can_update: true, installer: Some("nsis") },
+            UpdateInfo { version: "0.7.0".into(), can_update: false, installer: None },
+        ]);
+        frozen::sent("desktop", "Available", &[
+            Available { version: "0.8.0".into(), published: Some(1_700_000_000) },
+            Available { version: "0.8.0".into(), published: None },
+        ]);
+        frozen::sent("desktop", "Progress (update)", &[
+            Progress { done: 1024, total: Some(4096), verifying: false },
+            Progress { done: 4096, total: None, verifying: true },
+        ]);
+        frozen::sent("desktop", "Failure (update)", &[
+            Failure { message: "The download stopped.".into(), reason: Some("connection reset".into()), discarded: true },
+            Failure { message: "The download stopped.".into(), reason: None, discarded: false },
+        ]);
     }
 }
