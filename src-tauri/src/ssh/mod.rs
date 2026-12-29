@@ -5,12 +5,17 @@
 //! on a Tauri channel.
 
 pub mod config;
+#[path = "../secondary/openssh/ssh_config.rs"]
 pub mod export;
+#[path = "../domain/hosts/use_cases/exchange_hosts.rs"]
 pub mod hostfile;
+#[path = "../secondary/openssh/key_files.rs"]
 pub mod keyfiles;
 pub mod known_hosts;
+#[path = "../secondary/keyring.rs"]
 pub mod secrets;
 pub mod socks;
+#[path = "../secondary/sqlite.rs"]
 pub mod store;
 pub mod tunnels;
 
