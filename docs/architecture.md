@@ -1,0 +1,131 @@
+# Architecture
+
+Ramure follows a hexagonal architecture: its rules (when an undo is refused, which host names are
+taken, what a transfer replaces) can be read and tested without Tauri, a network, a keyring or a
+disk, and a technology can be replaced without touching them.
+
+This document is the reference for where the code goes and what it may use, in Rust
+(`src-tauri/src`) as in TypeScript (`src`). `npm run check` enforces it. When the code and this
+document disagree, this document is right; a rule changes here first, then in
+`scripts/check-architecture.mjs`.
+
+**The code is on its way there.** Most of it was written before this rule. What does not follow it
+yet is listed in `scripts/architecture-exceptions.json` ([what is left](#what-is-left)).
+
+## Three folders, one rule
+
+| Folder | What it holds | May use |
+|---|---|---|
+| `primary/` | the primary adapters: what drives Ramure. The Tauri commands; the window and its components | `domain` |
+| `domain/` | the model, the use cases, and all the ports, primary and secondary | nothing but itself |
+| `secondary/` | the secondary adapters: what Ramure drives. git, SQLite, the keyring, SSH, the disk | `domain` |
+
+`primary` and `secondary` never see each other. One file per side knows all three and connects
+them: `compose.rs` in Rust, `compose.ts` in TypeScript. The files that start the application
+(`lib.rs`, `main.rs`, `main.ts`, `App.svelte`) use `primary` and `compose`, never `secondary`.
+
+```
+   primary/                      domain/                          secondary/
+   adapters           ports/primary    use cases    ports/secondary          adapters
+   tauri/hosts.rs  →  ManageHosts   ←  implemented
+                                       by hosts  →  HostBook     ←  implemented by sqlite/
+                                                    SecretStore  ←  implemented by keyring/
+```
+
+- **A primary port** says what can be asked of Ramure: a trait in Rust, an interface in TypeScript.
+  Only `compose` names a use case; an adapter knows its port.
+- **A secondary port** says what the domain needs, in the words of the domain:
+  `refs.switch(branch)`, not `run(["switch", …])`. That is why it lives in `domain`: in
+  `secondary`, the domain would depend on that folder.
+- **An adapter does not know the others.** `compose` gives it what it needs from them.
+
+## The contexts
+
+The domain is split into contexts, each with its `model/`, its `ports/` and its `use_cases/`. A
+context may use the model and the ports of another, never its use cases, and only in this
+direction:
+
+| Context | What it is about | May use |
+|---|---|---|
+| `git` | the repositories | |
+| `hosts` | the host book, the keys, the secrets | |
+| `sessions` | the terminals, their logs, the tunnels | `hosts` |
+| `files` | the file explorer, the transfers | `sessions`, `hosts` |
+| `compare` | the comparison of two texts | `git`, for the line diff they share |
+| `desktop` | the icon, the updates, the other programs | |
+| `settings` | what the user chose | |
+| `shared` | the clock, the identifiers, the events | |
+
+Every context may use `shared`.
+
+## What the domain may use
+
+- **In Rust:** the standard library except `std::fs`, `std::process`, `std::env` and `std::net`;
+  `serde`, for its derives; `async-trait`; and of `tokio`, only `sync`, `time`, `io` and the
+  macros, which touch no system.
+- **In TypeScript:** no package, not even Svelte. A file of the domain is plain TypeScript that
+  Node can read, so that `npm test` tests it.
+
+## The interface
+
+In `src/primary/`, each folder shows one context, and may use only the folders on its right:
+
+| Folder | What it shows | May use |
+|---|---|---|
+| `ui` | the shared components: they know no context, so they use no `domain` either | |
+| `app` | what the screens share about the application: the palette, the shortcuts, the modules, the updates | `ui` |
+| `settings` | the settings | `app`, `ui` |
+| `hosts` | the host book | `settings`, `app`, `ui` |
+| `sessions` | the terminals | `hosts`, `settings`, `app`, `ui` |
+| `files` | the file explorer | `sessions`, `hosts`, `settings`, `app`, `ui` |
+| `git` | the repositories | `sessions`, for the terminal under a repository; `settings`, `app`, `ui` |
+| `compare` | the comparator | `settings`, `app`, `ui` |
+
+Two technologies are each in one folder: `@tauri-apps/*` in `src/secondary/tauri/`, and
+`localStorage` in `src/secondary/storage/`.
+
+## Between Rust and the interface
+
+The two sides meet on the names of the commands and of the events, their arguments, and their JSON.
+All are frozen in `src-tauri/frozen/`, which `cargo test` compares with the code: either side can
+then move without the other noticing. A change that is wanted writes the files again (README,
+"Check").
+
+## Where to put new code
+
+- **Something the user can ask for:** a method of a primary port, its use case, and an adapter in
+  `primary` that calls the port.
+- **Something Ramure needs from outside** (a program, a file, a server): a method of a secondary
+  port, and an adapter in `secondary`.
+- **A decision:** in `domain`, with a test. If a component or a command holds an `if` that is about
+  Git, a host or a transfer rather than about the screen, it belongs there.
+- **A new file** goes to one of the three folders, even while its neighbors have not moved.
+
+## The check
+
+`npm run check` runs `scripts/check-architecture.mjs`. It reads every import of `src` and
+`src-tauri/src` and fails on one that this document forbids, on a file that is in none of the three
+folders, and on a context that is not listed above. Tests are free: it skips what `#[cfg(test)]`
+covers.
+
+It reads imports, not intentions. It does not see:
+
+- a path asked for its state (`path.exists()`), which reaches the disk without `std::fs`;
+- the current time (`SystemTime::now()`, `Date.now()`), which the domain takes from its clock;
+- the rest of the browser (`window`, `document`) in a file of `src/domain`;
+- a type exported again by a module that may use it.
+
+These are for the review.
+
+### What is left
+
+`scripts/architecture-exceptions.json` lists what was written before the rule:
+
+- **`toMove`**: by folder of the target, the files that are not there yet. Until it moves, a file
+  follows the rule of that folder. A file that mixes several is listed under the strictest one: a
+  Rust file that holds rules follows those of `domain`, and its imports show what has to leave it.
+- **`imports`**: by file, the forbidden imports that are left.
+
+**The list only gets shorter.** The check fails on a forbidden import that is not in it, and also on
+an entry that is no longer needed: removing the import means removing its entry. When a file moves,
+its entries follow it. Adding one is a decision that the pull request explains.
