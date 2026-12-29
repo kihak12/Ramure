@@ -1,10 +1,8 @@
 // Checks that the code follows docs/architecture.md: three folders, `primary`, `domain` and
 // `secondary`, in Rust as in TypeScript, and which one may use which.
 //
-// What does not follow it yet is listed in scripts/architecture-exceptions.json: the files that are
-// not in the three folders, with the folder they go to and whose rule they follow already, and the
-// forbidden imports that are left. The list only gets shorter: a new exception fails, and so does
-// one that is no longer needed.
+// The forbidden imports that are left are listed in scripts/architecture-exceptions.json. The list
+// only gets shorter: a new exception fails, and so does one that is no longer needed.
 // Run by `npm run check`. Exits with code 1 and the list of what it finds, if any.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
@@ -50,9 +48,9 @@ const SYSTEM = ['fs', 'process', 'env', 'net'];
 
 /** The side of a file, its layer (`primary`, `domain`, `secondary`, `compose` or `root`) and the
  *  folder it is in there. `null` when it is in none. */
-function place(path, homes) {
+function place(path) {
   const rust = path.startsWith(RUST);
-  const home = homes.get(path) ?? path.slice(rust ? RUST.length : INTERFACE.length);
+  const home = path.slice(rust ? RUST.length : INTERFACE.length);
   const [first, second = ''] = home.split('/');
   if (/^compose\.(rs|ts)$/.test(home)) return { rust, layer: 'compose', group: '' };
   if (['lib.rs', 'main.rs', 'main.ts', 'App.svelte'].includes(home)) return { rust, layer: 'root', group: '' };
@@ -280,25 +278,16 @@ function testModules(files) {
  *
  * - `files`: the text of each source file, by its path.
  * - `crates`: the crates that the core depends on.
- * - `toMove`: by folder of the target, the files that go there and are not there yet.
  * - `imports`: by file, the forbidden imports that are left.
  */
-export function check({ files, crates = new Set(), toMove = {}, imports = {} }) {
+export function check({ files, crates = new Set(), imports = {} }) {
   const problems = [];
-  const homes = new Map();
-  for (const [folder, list] of Object.entries(toMove)) {
-    for (const path of list) {
-      if (!files.has(path)) problems.push(`${path} has moved: remove it from “toMove”`);
-      else if (/^(primary|domain|secondary)\//.test(path.replace(RUST, '').replace(INTERFACE, ''))) problems.push(`${path} is in its folder: remove it from “toMove”`);
-      else homes.set(path, folder);
-    }
-  }
   const left = new Map(Object.entries(imports).map(([path, list]) => [path, new Set(list)]));
   const tests = testModules(files);
 
   for (const [path, text] of files) {
     if (tests.has(path)) continue;
-    const from = place(path, homes);
+    const from = place(path);
     if (!from) {
       problems.push(`${path} is in none of the three folders`);
       continue;
@@ -313,7 +302,7 @@ export function check({ files, crates = new Set(), toMove = {}, imports = {} }) 
     const allowed = left.get(path) ?? new Set();
     const needed = new Set();
     for (const { file, outside, index } of from.rust ? coreUses(path, text, files, crates) : interfaceUses(path, text, files)) {
-      const to = file && !tests.has(file) ? place(file, homes) : null;
+      const to = file && !tests.has(file) ? place(file) : null;
       const why = outside ? (from.rust ? whyNotCrate : whyNotOutside)(from, outside) : to && whyNot(from, to);
       const name = file ?? outside;
       if (!why || needed.has(name)) continue;
@@ -321,11 +310,11 @@ export function check({ files, crates = new Set(), toMove = {}, imports = {} }) 
       if (!allowed.has(name)) problems.push(`${path}:${text.slice(0, index).split('\n').length} uses ${name}: ${why}`);
     }
     for (const name of allowed) {
-      if (!needed.has(name)) problems.push(`${path} no longer uses ${name}: remove it from “imports”`);
+      if (!needed.has(name)) problems.push(`${path} no longer uses ${name}: remove it from the list`);
     }
   }
   for (const path of left.keys()) {
-    if (!files.has(path)) problems.push(`${path} is gone: remove it from “imports”`);
+    if (!files.has(path)) problems.push(`${path} is gone: remove it from the list`);
   }
   return problems;
 }
@@ -361,14 +350,13 @@ export function repository(root) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const { files, crates } = repository(root);
-  const { toMove, imports } = JSON.parse(readFileSync(join(root, LIST), 'utf8'));
-  const problems = check({ files, crates, toMove, imports });
+  const imports = JSON.parse(readFileSync(join(root, LIST), 'utf8'));
+  const problems = check({ files, crates, imports });
   if (problems.length > 0) {
     console.error(`Architecture: ${problems.length} problem(s).\n`);
     for (const problem of problems) console.error(`  ${problem}`);
     console.error(`\nThe rule is in docs/architecture.md. ${LIST} lists what is left from before it: it only gets shorter.`);
     process.exit(1);
   }
-  const count = (lists) => Object.values(lists).flat().length;
-  console.log(`Architecture: ${files.size} files, ${count(toMove)} still to move, ${count(imports)} forbidden imports left.`);
+  console.log(`Architecture: ${files.size} files, ${Object.values(imports).flat().length} forbidden imports left.`);
 }

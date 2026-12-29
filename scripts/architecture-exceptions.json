@@ -1,156 +1,153 @@
 {
-  "toMove": {},
-  "imports": {
-    "src/App.svelte": [
-      "@tauri-apps/api"
-    ],
-    "src/domain/files/model/opening.ts": [
-      "src/primary/settings/prefs.svelte.ts"
-    ],
-    "src/primary/app/keys.svelte.ts": [
-      "localStorage"
-    ],
-    "src/primary/app/modules.svelte.ts": [
-      "localStorage",
-      "src/primary/settings/prefs.svelte.ts",
-      "src/primary/settings/settings.svelte.ts"
-    ],
-    "src/primary/app/updates.svelte.ts": [
-      "@tauri-apps/api",
-      "src/primary/settings/prefs.svelte.ts"
-    ],
-    "src/primary/compare/compare.svelte.ts": [
-      "@tauri-apps/api",
-      "src/secondary/worker/compare.worker.ts"
-    ],
-    "src/primary/files/LocationPicker.svelte": [
-      "@tauri-apps/api"
-    ],
-    "src/primary/files/drop.ts": [
-      "@tauri-apps/api"
-    ],
-    "src/primary/files/files.svelte.ts": [
-      "@tauri-apps/api",
-      "localStorage"
-    ],
-    "src/primary/git/CloneDialog.svelte": [
-      "@tauri-apps/api",
-      "@tauri-apps/plugin-dialog",
-      "localStorage"
-    ],
-    "src/primary/git/ConflictWindow.svelte": [
-      "@tauri-apps/api"
-    ],
-    "src/primary/git/Sidebar.svelte": [
-      "localStorage"
-    ],
-    "src/primary/git/actions.ts": [
-      "@tauri-apps/api"
-    ],
-    "src/primary/git/editorWindow.svelte.ts": [
-      "@tauri-apps/api"
-    ],
-    "src/primary/git/layout.svelte.ts": [
-      "localStorage"
-    ],
-    "src/primary/git/repo.svelte.ts": [
-      "@tauri-apps/api"
-    ],
-    "src/primary/git/workspace.svelte.ts": [
-      "@tauri-apps/api",
-      "@tauri-apps/plugin-dialog",
-      "localStorage"
-    ],
-    "src/primary/hosts/ExportDialog.svelte": [
-      "@tauri-apps/api",
-      "src/primary/sessions/ssh.svelte.ts"
-    ],
-    "src/primary/hosts/ExportFileDialog.svelte": [
-      "@tauri-apps/api",
-      "@tauri-apps/plugin-dialog",
-      "src/primary/sessions/ssh.svelte.ts"
-    ],
-    "src/primary/hosts/HostDialog.svelte": [
-      "@tauri-apps/api",
-      "@tauri-apps/plugin-dialog",
-      "src/primary/files/files.svelte.ts",
-      "src/primary/sessions/ssh.svelte.ts"
-    ],
-    "src/primary/hosts/ImportDialog.svelte": [
-      "@tauri-apps/api",
-      "src/primary/sessions/ssh.svelte.ts"
-    ],
-    "src/primary/hosts/KeysDialog.svelte": [
-      "@tauri-apps/api",
-      "@tauri-apps/plugin-dialog",
-      "src/primary/sessions/ssh.svelte.ts"
-    ],
-    "src/primary/hosts/secrets.ts": [
-      "@tauri-apps/api"
-    ],
-    "src/primary/sessions/SshWorkspace.svelte": [
-      "src/primary/files/files.svelte.ts"
-    ],
-    "src/primary/sessions/Terminal.svelte": [
-      "@tauri-apps/api"
-    ],
-    "src/primary/sessions/guard.ts": [
-      "@tauri-apps/api"
-    ],
-    "src/primary/sessions/journal.ts": [
-      "@tauri-apps/api"
-    ],
-    "src/primary/sessions/ssh.svelte.ts": [
-      "@tauri-apps/api",
-      "@tauri-apps/plugin-dialog"
-    ],
-    "src/primary/settings/FilesSection.svelte": [
-      "@tauri-apps/api",
-      "@tauri-apps/plugin-dialog"
-    ],
-    "src/primary/settings/GeneralSection.svelte": [
-      "@tauri-apps/plugin-dialog"
-    ],
-    "src/primary/settings/GitSection.svelte": [
-      "src/primary/git/workspace.svelte.ts"
-    ],
-    "src/primary/settings/IdeGroup.svelte": [
-      "@tauri-apps/plugin-dialog"
-    ],
-    "src/primary/settings/SshSection.svelte": [
-      "@tauri-apps/api",
-      "@tauri-apps/plugin-dialog",
-      "src/primary/sessions/journal.ts"
-    ],
-    "src/primary/settings/UpdatesGroup.svelte": [
-      "src/primary/files/files.svelte.ts",
-      "src/primary/git/workspace.svelte.ts",
-      "src/primary/sessions/guard.ts",
-      "src/primary/sessions/ssh.svelte.ts"
-    ],
-    "src/primary/settings/appIcon.ts": [
-      "@tauri-apps/api"
-    ],
-    "src/primary/settings/ide.svelte.ts": [
-      "@tauri-apps/api"
-    ],
-    "src/primary/settings/prefs.svelte.ts": [
-      "localStorage"
-    ],
-    "src/primary/settings/theme.svelte.ts": [
-      "@tauri-apps/api"
-    ],
-    "src/primary/ui/ContextMenu.svelte": [
-      "src/primary/app/keys.svelte.ts"
-    ],
-    "src/primary/ui/Dialog.svelte": [
-      "@tauri-apps/plugin-dialog"
-    ],
-    "src/primary/ui/FileIcon.svelte": [
-      "src/primary/settings/prefs.svelte.ts"
-    ],
-    "src/primary/ui/dates.ts": [
-      "src/primary/settings/prefs.svelte.ts"
-    ]
-  }
+  "src/App.svelte": [
+    "@tauri-apps/api"
+  ],
+  "src/domain/files/model/opening.ts": [
+    "src/primary/settings/prefs.svelte.ts"
+  ],
+  "src/primary/app/keys.svelte.ts": [
+    "localStorage"
+  ],
+  "src/primary/app/modules.svelte.ts": [
+    "localStorage",
+    "src/primary/settings/prefs.svelte.ts",
+    "src/primary/settings/settings.svelte.ts"
+  ],
+  "src/primary/app/updates.svelte.ts": [
+    "@tauri-apps/api",
+    "src/primary/settings/prefs.svelte.ts"
+  ],
+  "src/primary/compare/compare.svelte.ts": [
+    "@tauri-apps/api",
+    "src/secondary/worker/compare.worker.ts"
+  ],
+  "src/primary/files/LocationPicker.svelte": [
+    "@tauri-apps/api"
+  ],
+  "src/primary/files/drop.ts": [
+    "@tauri-apps/api"
+  ],
+  "src/primary/files/files.svelte.ts": [
+    "@tauri-apps/api",
+    "localStorage"
+  ],
+  "src/primary/git/CloneDialog.svelte": [
+    "@tauri-apps/api",
+    "@tauri-apps/plugin-dialog",
+    "localStorage"
+  ],
+  "src/primary/git/ConflictWindow.svelte": [
+    "@tauri-apps/api"
+  ],
+  "src/primary/git/Sidebar.svelte": [
+    "localStorage"
+  ],
+  "src/primary/git/actions.ts": [
+    "@tauri-apps/api"
+  ],
+  "src/primary/git/editorWindow.svelte.ts": [
+    "@tauri-apps/api"
+  ],
+  "src/primary/git/layout.svelte.ts": [
+    "localStorage"
+  ],
+  "src/primary/git/repo.svelte.ts": [
+    "@tauri-apps/api"
+  ],
+  "src/primary/git/workspace.svelte.ts": [
+    "@tauri-apps/api",
+    "@tauri-apps/plugin-dialog",
+    "localStorage"
+  ],
+  "src/primary/hosts/ExportDialog.svelte": [
+    "@tauri-apps/api",
+    "src/primary/sessions/ssh.svelte.ts"
+  ],
+  "src/primary/hosts/ExportFileDialog.svelte": [
+    "@tauri-apps/api",
+    "@tauri-apps/plugin-dialog",
+    "src/primary/sessions/ssh.svelte.ts"
+  ],
+  "src/primary/hosts/HostDialog.svelte": [
+    "@tauri-apps/api",
+    "@tauri-apps/plugin-dialog",
+    "src/primary/files/files.svelte.ts",
+    "src/primary/sessions/ssh.svelte.ts"
+  ],
+  "src/primary/hosts/ImportDialog.svelte": [
+    "@tauri-apps/api",
+    "src/primary/sessions/ssh.svelte.ts"
+  ],
+  "src/primary/hosts/KeysDialog.svelte": [
+    "@tauri-apps/api",
+    "@tauri-apps/plugin-dialog",
+    "src/primary/sessions/ssh.svelte.ts"
+  ],
+  "src/primary/hosts/secrets.ts": [
+    "@tauri-apps/api"
+  ],
+  "src/primary/sessions/SshWorkspace.svelte": [
+    "src/primary/files/files.svelte.ts"
+  ],
+  "src/primary/sessions/Terminal.svelte": [
+    "@tauri-apps/api"
+  ],
+  "src/primary/sessions/guard.ts": [
+    "@tauri-apps/api"
+  ],
+  "src/primary/sessions/journal.ts": [
+    "@tauri-apps/api"
+  ],
+  "src/primary/sessions/ssh.svelte.ts": [
+    "@tauri-apps/api",
+    "@tauri-apps/plugin-dialog"
+  ],
+  "src/primary/settings/FilesSection.svelte": [
+    "@tauri-apps/api",
+    "@tauri-apps/plugin-dialog"
+  ],
+  "src/primary/settings/GeneralSection.svelte": [
+    "@tauri-apps/plugin-dialog"
+  ],
+  "src/primary/settings/GitSection.svelte": [
+    "src/primary/git/workspace.svelte.ts"
+  ],
+  "src/primary/settings/IdeGroup.svelte": [
+    "@tauri-apps/plugin-dialog"
+  ],
+  "src/primary/settings/SshSection.svelte": [
+    "@tauri-apps/api",
+    "@tauri-apps/plugin-dialog",
+    "src/primary/sessions/journal.ts"
+  ],
+  "src/primary/settings/UpdatesGroup.svelte": [
+    "src/primary/files/files.svelte.ts",
+    "src/primary/git/workspace.svelte.ts",
+    "src/primary/sessions/guard.ts",
+    "src/primary/sessions/ssh.svelte.ts"
+  ],
+  "src/primary/settings/appIcon.ts": [
+    "@tauri-apps/api"
+  ],
+  "src/primary/settings/ide.svelte.ts": [
+    "@tauri-apps/api"
+  ],
+  "src/primary/settings/prefs.svelte.ts": [
+    "localStorage"
+  ],
+  "src/primary/settings/theme.svelte.ts": [
+    "@tauri-apps/api"
+  ],
+  "src/primary/ui/ContextMenu.svelte": [
+    "src/primary/app/keys.svelte.ts"
+  ],
+  "src/primary/ui/Dialog.svelte": [
+    "@tauri-apps/plugin-dialog"
+  ],
+  "src/primary/ui/FileIcon.svelte": [
+    "src/primary/settings/prefs.svelte.ts"
+  ],
+  "src/primary/ui/dates.ts": [
+    "src/primary/settings/prefs.svelte.ts"
+  ]
 }
