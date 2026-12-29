@@ -1,7 +1,7 @@
 // Ramure's settings, shared by every open repository. They are changed on the settings page
-// (src/lib/settings/) and kept at once.
+// (src/primary/settings/) and kept at once.
 
-import type { Module } from '../ui/modules.svelte';
+import type { Module } from '../app/modules.svelte';
 
 const STORAGE_KEY = 'ramure.settings';
 
@@ -15,7 +15,7 @@ export type ChangesView = 'list' | 'tree';
 export type ThemeChoice = 'system' | 'light' | 'dark';
 /** Color theme (guidelines, section 2.5). */
 export type Palette = 'slate' | 'ink' | 'undergrowth' | 'ember';
-/** The order of a date, and the clock (guidelines, 9.18): see `src/lib/ui/dates.ts`. */
+/** The order of a date, and the clock (guidelines, 9.18): see `src/primary/ui/dates.ts`. */
 export type DateFormat = 'mdy' | 'dmy' | 'ymd' | 'text';
 export type Clock = '24' | '12';
 /** The style of the icons of the files (guidelines, 7 and 9.18): an outline, or filled. */

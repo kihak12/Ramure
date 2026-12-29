@@ -1,10 +1,10 @@
-// Tests of the text comparator (src/lib/compare/diff.ts and format.ts, guidelines 9.29). Run by
-// `npm test`: Node reads the TypeScript files as they are.
+// Tests of the text comparator (src/domain/compare/model/diff.ts and format.ts, guidelines 9.29).
+// Run by `npm test`: Node reads the TypeScript files as they are.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changedWords, compare } from '../src/lib/compare/diff.ts';
-import { formatJson, looksLikeJson } from '../src/lib/compare/format.ts';
-import { work } from '../src/lib/compare/work.ts';
+import { changedWords, compare } from '../src/domain/compare/model/diff.ts';
+import { formatJson, looksLikeJson } from '../src/domain/compare/model/format.ts';
+import { work } from '../src/domain/compare/model/work.ts';
 
 const lines = (text) => text.split('\n');
 /** The rows of the differences, as "left | right", a blank as "·". */

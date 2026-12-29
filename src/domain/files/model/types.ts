@@ -1,6 +1,6 @@
 // Mirror of the structures of the Files module (src-tauri/src/domain/files/model).
 
-import { date, dateTime, fullDateTime } from '../ui/dates';
+import { date, dateTime, fullDateTime } from '../../../primary/ui/dates';
 // The sizes, in their own module so that `npm test` reads them (scripts/speed.test.mjs).
 export { size, sizeOf } from './sizes.ts';
 

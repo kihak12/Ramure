@@ -560,7 +560,7 @@ The interface has four levels. Each is recognized by its background.
 
 ## 7. Icons
 
-- One set only, the application's own (`src/lib/ui/Icon.svelte`), but for the icons of the
+- One set only, the application's own (`src/primary/ui/Icon.svelte`), but for the icons of the
   files (below). No emoji, no icon from another library.
 - **The icon of an IDE** found on the computer (9.7) is the one exception: no other program takes
   its own icon, neither those of "Open with…" (9.24) nor the text editor (9.18). It is read
@@ -577,7 +577,7 @@ The interface has four levels. Each is recognized by its background.
   the user chose in its place (13.7).
 - **The icons of the files** are the one other set: in a list of files (the panes of the Files
   module, 9.24; the changed files of the Git module, 9.6; the items of a dialog, 9.10), a file shows
-  the icon of its type, from `src/lib/ui/file-icons/`, in one of its two styles, chosen in the
+  the icon of its type, from `src/primary/ui/file-icons/`, in one of its two styles, chosen in the
   settings (9.18, "File icons"): "Outline", the default, a sheet drawn in `--muted` with the
   stroke of the application's set (1.4 px at 16 px), and a picture in the color of its family, in
   a 1 px line; or "Solid", a sheet filled with that color, the picture in `--on-accent`. An
@@ -599,7 +599,7 @@ The interface has four levels. Each is recognized by its background.
   selection of a pane that is not the active one, and the colors stand apart from each other
   (2.4). A theme gives its own hues: the color of a family changes with it. A color may be near
   that of a state: beside the letter of a state (9.6), the letter carries the state, the icon the
-  type. The extensions and the colors are `src/lib/ui/fileKind.ts`.
+  type. The extensions and the colors are `src/primary/ui/fileKind.ts`.
 
   | Color | Family | Icons |
   |---|---|---|
@@ -698,7 +698,7 @@ The interface has four levels. Each is recognized by its background.
 | `--t-wait` | 1.1 s | One cycle of a waiting bar or dot. |
 | `--t-halo` | 2.4 s | One cycle of the halo of the current commit. |
 
-Transitions written in script read the same tokens, through `src/lib/ui/motion.ts`.
+Transitions written in script read the same tokens, through `src/primary/ui/motion.ts`.
 
 **What is animated.** Opacity, position (`transform`) and colors. An appearance comes from
 close by: an offset of 6 to 10 px at most. One width: the fill of a progress bar, which follows
@@ -1011,7 +1011,7 @@ its own buttons.
   do not jump while the next word is begun ("origin/" looks for "origin"), and a search of
   separators alone keeps every row; the sentence that says nothing matches quotes what was typed
   without the spaces at its ends. Every filter field reads it so, one helper for all
-  (`src/lib/ui/match.ts`). The search of a terminal (9.15), which looks for the text as it is,
+  (`src/primary/ui/match.ts`). The search of a terminal (9.15), which looks for the text as it is,
   and the palette (9.12), which ranks the commands by each word typed, follow their own rules;
   the palette ignores case and accents, and cuts what is typed into words at the same
   separators, with the same helper; in what it searches, it starts a word after any mark that is
@@ -2932,7 +2932,7 @@ The install takes two steps, so that the download never interrupts and only the 
     `.deb`, when the system did not install the package: "The update was not installed: Ubuntu
     did not get the administrator password, or refused the package. Ramure is unchanged."
 - The bar is the one of the clone: 6 px high, `--line` behind, `--accent` in front
-  (`src/lib/ui/ProgressBar.svelte`). The bar of a transfer that has ended takes the color of its
+  (`src/primary/ui/ProgressBar.svelte`). The bar of a transfer that has ended takes the color of its
   result (9.24); the accent is the bar of what runs.
 
 **"Restart and install…"** always opens a confirmation (9.10), since the restart closes what the
@@ -4512,8 +4512,8 @@ eye; during a scroll, the lanes that do not fit yet are cut as above.
   eye, never from the accessibility tree, which `visibility: hidden` or `display: none` would do.
 - **What is announced, and how.** A status created already filled is often not read: news a
   screen reader is told without the focus moving goes through the two regions kept in the page,
-  a status and an alert (`announcer.say`, `src/lib/ui/announce.svelte.ts`), or through a region of
-  the component kept in the page and filled. A modal dialog hides the rest of the page from a
+  a status and an alert (`announcer.say`, `src/primary/ui/announce.svelte.ts`), or through a region
+  of the component kept in the page and filled. A modal dialog hides the rest of the page from a
   screen reader: while one is open, `announcer.say` speaks through two regions of that dialog. An
   alert created with its text, the error under a field or in a dialog, is read at once, and may
   keep its `role="alert"`. Two news of the same
@@ -4658,14 +4658,14 @@ the curves of the graph (10).
 
 ### 13.6 In the code
 
-- `src/lib/ui/Logo.svelte` displays the symbol. It reads the files in `docs/logo`, which are the
+- `src/primary/ui/Logo.svelte` displays the symbol. It reads the files in `docs/logo`, which are the
   only source of the drawing.
 - The icons in `src-tauri/icons` are derived from the same files by
   `scripts/generate-icons.cjs`. That script only needs to be run again if the drawing changes.
 - `src-tauri/src/secondary/system/app_icon.rs` keeps the icon that the user chose (13.7), and on
   Linux gives it to the launcher; `src-tauri/src/primary/tauri/desktop.rs` gives it to the windows;
-  `src/lib/settings/appIcon.ts` fits the image in its square;
-  `src/lib/settings/appIconState.svelte.ts` holds the icon in use, which the settings change and
+  `src/primary/settings/appIcon.ts` fits the image in its square;
+  `src/primary/settings/appIconState.svelte.ts` holds the icon in use, which the settings change and
   the start page shows.
 
 ### 13.7 An icon chosen by the user

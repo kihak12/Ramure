@@ -1,7 +1,7 @@
 // The words that say what deleting a branch would lose, shared by the clean-up and the delete of
 // a single branch (guidelines, 9.30).
 
-import type { Audited } from './types';
+import type { Audited } from '../../domain/git/model/types';
 
 /** How long an undo can bring a deleted branch back (9.28). */
 export const UNDO_UNTIL = 'until you close the repository, pull, merge or rebase.';

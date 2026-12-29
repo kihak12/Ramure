@@ -4,11 +4,11 @@
   import { tick } from 'svelte';
   import Icon from '../ui/Icon.svelte';
   import { focusWithRing } from '../ui/focus';
-  import { keyringAvailable, NO_KEYRING } from '../ssh/secrets';
+  import { keyringAvailable, NO_KEYRING } from '../hosts/secrets';
   import { files, type Pane } from './files.svelte';
   import { announcer } from '../ui/announce.svelte';
   import { date } from '../ui/dates';
-  import { certificateReason } from './types';
+  import { certificateReason } from '../../domain/files/model/types';
 
   let { pane }: { pane: Pane } = $props();
 

@@ -1,8 +1,8 @@
-// Tests of the icon chosen in the settings (src/lib/settings/appIcon.ts, guidelines 13.7): how an
-// image goes in its square. Run by `npm test`: Node reads the TypeScript files as they are.
+// Tests of the icon chosen in the settings (src/primary/settings/appIcon.ts, guidelines 13.7): how
+// an image goes in its square. Run by `npm test`: Node reads the TypeScript files as they are.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EXTENSIONS, fileName, fit, SIZES } from '../src/lib/settings/appIcon.ts';
+import { EXTENSIONS, fileName, fit, SIZES } from '../src/primary/settings/appIcon.ts';
 
 test('a square image fills the square', () => {
   assert.deepEqual(fit(300, 300, 64), { x: 0, y: 0, w: 64, h: 64 });

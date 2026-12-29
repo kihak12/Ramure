@@ -1,7 +1,7 @@
 // Commands of the SSH module offered in the palette (Ctrl + K): actions on the terminal of the
 // current tab.
 
-import type { Command } from '../ui/palette.svelte';
+import type { Command } from '../app/palette.svelte';
 import { mayCloseTab } from './guard';
 import { ssh } from './ssh.svelte';
 

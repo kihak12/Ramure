@@ -1,10 +1,10 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
   import { open } from '@tauri-apps/plugin-dialog';
-  import { DEFAULTS, prefs, savePrefs, type TerminalColors } from '../git/prefs.svelte';
+  import { DEFAULTS, prefs, savePrefs, type TerminalColors } from './prefs.svelte';
   import Choice from '../ui/Choice.svelte';
   import Icon from '../ui/Icon.svelte';
-  import { journalDir } from '../ssh/journal';
+  import { journalDir } from '../sessions/journal';
   import Switch from '../ui/Switch.svelte';
   import SectionHeader from './SectionHeader.svelte';
   import SettingRow from './SettingRow.svelte';

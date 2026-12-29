@@ -4,8 +4,8 @@
   import { invoke } from '@tauri-apps/api/core';
   import { tick } from 'svelte';
   import { open as pick } from '@tauri-apps/plugin-dialog';
-  import { DEFAULTS, prefs, savePrefs, type OpenWith } from '../git/prefs.svelte';
-  import { normalMatch } from '../files/opening';
+  import { DEFAULTS, prefs, savePrefs, type OpenWith } from './prefs.svelte';
+  import { normalMatch } from '../../domain/files/model/opening';
   import Icon from '../ui/Icon.svelte';
   import { focusBack } from '../ui/focus';
   import SectionHeader from './SectionHeader.svelte';

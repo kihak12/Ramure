@@ -6,7 +6,7 @@
   import { onMount, tick } from 'svelte';
   import Icon from '../ui/Icon.svelte';
   import Select from '../ui/Select.svelte';
-  import { samePort, TUNNEL_KINDS, tunnelLabel, tunnelSentence, type Tunnel, type TunnelKind } from './types';
+  import { samePort, TUNNEL_KINDS, tunnelLabel, tunnelSentence, type Tunnel, type TunnelKind } from '../../domain/hosts/model/types';
 
   let {
     tunnel = null,

@@ -1,8 +1,8 @@
-// Tests of the XML formatter of the text comparator (src/lib/compare/xml.ts, guidelines 9.29).
-// Run by `npm test`: Node reads the TypeScript file as it is.
+// Tests of the XML formatter of the text comparator (src/domain/compare/model/xml.ts, guidelines
+// 9.29). Run by `npm test`: Node reads the TypeScript file as it is.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatXml, looksLikeXml } from '../src/lib/compare/xml.ts';
+import { formatXml, looksLikeXml } from '../src/domain/compare/model/xml.ts';
 
 /** The text formatted; the test fails when it cannot be. */
 const format = (text) => {

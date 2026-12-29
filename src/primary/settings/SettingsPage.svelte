@@ -5,7 +5,7 @@
   import GitSection from './GitSection.svelte';
   import KeysSection from './KeysSection.svelte';
   import SshSection from './SshSection.svelte';
-  import { updates } from '../ui/updates.svelte';
+  import { updates } from '../app/updates.svelte';
   import { SECTIONS, settingsPage } from './settings.svelte';
 
   // The settings page (guidelines, section 9.18): the navigation on the left, the section on the right.

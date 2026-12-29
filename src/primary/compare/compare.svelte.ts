@@ -6,13 +6,13 @@ import type { EditorState, StateEffect } from '@codemirror/state';
 import { invoke } from '@tauri-apps/api/core';
 import { announcer } from '../ui/announce.svelte';
 import { toasts } from '../ui/toasts.svelte';
-import type { Comparison, Difference, Options } from './diff';
-import { work, type Answer, type Question, type Sent } from './work';
-import CompareWorker from './compare.worker.ts?worker';
-import { formatJson, looksLikeJson, type Formatted } from './format';
-import { formatSql, looksLikeSql } from './sql';
-import { formatXml, looksLikeXml } from './xml';
-import { copyOf, type Copy } from './copy';
+import type { Comparison, Difference, Options } from '../../domain/compare/model/diff';
+import { work, type Answer, type Question, type Sent } from '../../domain/compare/model/work';
+import CompareWorker from '../../secondary/worker/compare.worker.ts?worker';
+import { formatJson, looksLikeJson, type Formatted } from '../../domain/compare/model/format';
+import { formatSql, looksLikeSql } from '../../domain/compare/model/sql';
+import { formatXml, looksLikeXml } from '../../domain/compare/model/xml';
+import { copyOf, type Copy } from '../../domain/compare/model/copy';
 import type { PaneInfo, Side } from './ComparePane.svelte';
 
 /** What the comparator asks of the editor of a text. */

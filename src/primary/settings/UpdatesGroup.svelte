@@ -6,16 +6,16 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { focusBack } from '../ui/focus';
-  import { prefs, savePrefs } from '../git/prefs.svelte';
+  import { prefs, savePrefs } from './prefs.svelte';
   import { workspace } from '../git/workspace.svelte';
-  import { mayRestart, restartLosses } from '../ssh/guard';
+  import { mayRestart, restartLosses } from '../sessions/guard';
   import { files } from '../files/files.svelte';
-  import { ssh } from '../ssh/ssh.svelte';
+  import { ssh } from '../sessions/ssh.svelte';
   import Switch from '../ui/Switch.svelte';
   import { ago as since, date } from '../ui/dates';
   import Icon from '../ui/Icon.svelte';
   import ProgressBar from '../ui/ProgressBar.svelte';
-  import { updates } from '../ui/updates.svelte';
+  import { updates } from '../app/updates.svelte';
   import SettingRow from './SettingRow.svelte';
   import { announcer } from '../ui/announce.svelte';
 

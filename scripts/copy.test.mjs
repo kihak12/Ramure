@@ -1,9 +1,9 @@
-// Tests of the copy of a difference from one text to the other (src/lib/compare/copy.ts,
+// Tests of the copy of a difference from one text to the other (src/domain/compare/model/copy.ts,
 // guidelines 9.29). Run by `npm test`: Node reads the TypeScript files as they are.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changesOf, copyOf } from '../src/lib/compare/copy.ts';
-import { compare } from '../src/lib/compare/diff.ts';
+import { changesOf, copyOf } from '../src/domain/compare/model/copy.ts';
+import { compare } from '../src/domain/compare/model/diff.ts';
 
 /** A text as CodeMirror's `Text` gives it: its lines, from 1, with where each starts and ends. */
 const docOf = (text) => {

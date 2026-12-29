@@ -1,7 +1,7 @@
 // Dates and times, in the format chosen in the settings, "Date and time" in "General"
 // (guidelines, 9.18 and 12): one format for the whole application.
 
-import { prefs, type Clock, type DateFormat } from '../git/prefs.svelte';
+import { prefs, type Clock, type DateFormat } from '../settings/prefs.svelte';
 
 const two = (n: number) => String(n).padStart(2, '0');
 const written = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });

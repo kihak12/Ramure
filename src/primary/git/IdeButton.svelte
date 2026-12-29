@@ -2,9 +2,9 @@
   // The IDE, at the right end of the tab row (guidelines, 9.7): the own icon of the IDE that a
   // click opens; from two IDEs shown, a chevron that lists them.
   import Icon from '../ui/Icon.svelte';
-  import { display, keys } from '../ui/keys.svelte';
+  import { display, keys } from '../app/keys.svelte';
   import { menu, type MenuItem } from '../ui/menu.svelte';
-  import { ides } from './ide.svelte';
+  import { ides } from '../settings/ide.svelte';
 
   let { folder }: { folder: string } = $props();
 

@@ -8,9 +8,9 @@
   import ChangesView from './ChangesView.svelte';
   import MessageField from './MessageField.svelte';
   import type { Repo } from './repo.svelte';
-  import type { FileChange } from './types';
+  import type { FileChange } from '../../domain/git/model/types';
   import { motion } from '../ui/motion';
-  import { prefs, savePrefs } from './prefs.svelte';
+  import { prefs, savePrefs } from '../settings/prefs.svelte';
   import { announcer } from '../ui/announce.svelte';
 
   let { repo }: { repo: Repo } = $props();

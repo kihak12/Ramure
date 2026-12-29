@@ -3,7 +3,7 @@
   import { flip } from 'svelte/animate';
   import { scale } from 'svelte/transition';
   import Icon from '../ui/Icon.svelte';
-  import { display, keys } from '../ui/keys.svelte';
+  import { display, keys } from '../app/keys.svelte';
   import CloneDialog from './CloneDialog.svelte';
   import IdeButton from './IdeButton.svelte';
   import RepoView from './RepoView.svelte';

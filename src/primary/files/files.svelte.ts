@@ -5,19 +5,19 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window';
 import { tick } from 'svelte';
-import { prefs, savePrefs } from '../git/prefs.svelte';
+import { prefs, savePrefs } from '../settings/prefs.svelte';
 import { dialogs, type Version } from '../ui/dialogs.svelte';
-import { exceptionFor, matchFor, normalMatch } from './opening';
-import { FIRST, Meter, type Pace } from './speed';
+import { exceptionFor, matchFor, normalMatch } from '../../domain/files/model/opening';
+import { FIRST, Meter, type Pace } from '../../domain/files/model/speed';
 import { dateTime } from '../ui/dates';
 import { countOnWindows, fromSystem, listenDrops } from './drop';
 import { focusBack, focusWithRing } from '../ui/focus';
 import { toasts } from '../ui/toasts.svelte';
 import { announcer } from '../ui/announce.svelte';
-import { explain } from '../ssh/reasons';
-import { ssh } from '../ssh/ssh.svelte';
-import { modules } from '../ui/modules.svelte';
-import { count, emptyHost, hostAddress, isFtp, usualPort, type Host, type SshError } from '../ssh/types';
+import { explain } from '../../domain/sessions/model/reasons';
+import { ssh } from '../sessions/ssh.svelte';
+import { modules } from '../app/modules.svelte';
+import { count, emptyHost, hostAddress, isFtp, usualPort, type Host, type SshError } from '../../domain/hosts/model/types';
 import {
   fsMessage,
   isLost,
@@ -37,7 +37,7 @@ import {
   type Unverified,
   type Summary,
   type Taken,
-} from './types';
+} from '../../domain/files/model/types';
 
 const STORAGE_KEY = 'ramure.files';
 /** Four panes at the most (guidelines, 9.24). */

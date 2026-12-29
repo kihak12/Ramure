@@ -6,14 +6,14 @@
   import Icon from '../ui/Icon.svelte';
   import Select from '../ui/Select.svelte';
   import Choice from '../ui/Choice.svelte';
-  import { ssh } from './ssh.svelte';
+  import { ssh } from '../sessions/ssh.svelte';
   import { files } from '../files/files.svelte';
-  import { modules } from '../ui/modules.svelte';
-  import { certificateReason, type FtpError, type Unverified } from '../files/types';
+  import { modules } from '../app/modules.svelte';
+  import { certificateReason, type FtpError, type Unverified } from '../../domain/files/model/types';
   import { closeDialog, focusWithRing } from '../ui/focus';
   import { announcer } from '../ui/announce.svelte';
   import { veil } from '../ui/veil';
-  import { explain } from './reasons';
+  import { explain } from '../../domain/sessions/model/reasons';
   import { forgetSecret, keyringAvailable, NO_KEYRING, secretsHeld, type SecretRef } from './secrets';
   import TunnelForm from './TunnelForm.svelte';
   import {
@@ -28,7 +28,7 @@
     type Protocol,
     type SshError,
     type Tunnel,
-  } from './types';
+  } from '../../domain/hosts/model/types';
 
   let element = $state<HTMLDialogElement>();
   let form = $state<Host | null>(null);

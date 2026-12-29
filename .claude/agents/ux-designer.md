@@ -145,5 +145,5 @@ Rules for the answer:
   guidelines, § N" with the section that would change.
 - A proposal is one change, not a list of options. If two ways are worth weighing, pick one
   and name the other in a sentence.
-- "Where" gives paths from the root of the repository (`src/lib/git/Graph.svelte`).
+- "Where" gives paths from the root of the repository (`src/primary/git/Graph.svelte`).
 - An empty part is written "None." Do not fill for the sake of filling.

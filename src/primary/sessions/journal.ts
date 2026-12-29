@@ -5,7 +5,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { join } from '@tauri-apps/api/path';
 import type { Terminal } from '@xterm/xterm';
-import { prefs } from '../git/prefs.svelte';
+import { prefs } from '../settings/prefs.svelte';
 
 /** What the core receives to open a log, or to resume one. */
 export interface JournalOpen {

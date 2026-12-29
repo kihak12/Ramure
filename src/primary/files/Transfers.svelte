@@ -13,10 +13,10 @@
   import { byKeyboard, focusBack } from '../ui/focus';
   import { announcer } from '../ui/announce.svelte';
   import ProgressBar from '../ui/ProgressBar.svelte';
-  import { count } from '../ssh/types';
+  import { count } from '../../domain/hosts/model/types';
   import { files, type Transfer } from './files.svelte';
-  import { sizeOf } from './types';
-  import { speed, spokenPace, spokenSpeed, timeLeft, took } from './speed';
+  import { sizeOf } from '../../domain/files/model/types';
+  import { speed, spokenPace, spokenSpeed, timeLeft, took } from '../../domain/files/model/speed';
 
   const WORDS: Record<Transfer['state'], string> = {
     waiting: 'To send',

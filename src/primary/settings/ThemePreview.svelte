@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Palette, ThemeChoice } from '../git/prefs.svelte';
+  import type { Palette, ThemeChoice } from './prefs.svelte';
 
   /**
    * Preview of a theme: a small window, drawn with the tokens of that color theme, in light or in

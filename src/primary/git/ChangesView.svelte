@@ -2,7 +2,7 @@
   // The changed files as a list or as a tree: one choice for every list, in the header of a list
   // (guidelines, 9.6 and 9.19).
   import Choice from '../ui/Choice.svelte';
-  import { prefs, savePrefs, type ChangesView } from './prefs.svelte';
+  import { prefs, savePrefs, type ChangesView } from '../settings/prefs.svelte';
 
   const uid = $props.id();
   const VIEWS = [

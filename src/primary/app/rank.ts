@@ -1,6 +1,6 @@
 // How the command palette finds and orders its commands (guidelines, 9.12). Pure, so that
 // `npm test` reads it as it is.
-import { fold, SEPARATORS } from './match.ts';
+import { fold, SEPARATORS } from '../ui/match.ts';
 
 /** What the palette reads of a command to find it. */
 export interface Findable {

@@ -7,9 +7,9 @@ import type { MenuItem } from '../ui/menu.svelte';
 import { toasts } from '../ui/toasts.svelte';
 import { UNDO_UNTIL, landedText, lostText } from './cleanup';
 import { refName } from './drag.svelte';
-import { bare, type Label } from './labels';
+import { bare, type Label } from '../../domain/git/model/labels';
 import { OPERATION, type Repo } from './repo.svelte';
-import type { Audited, CommitRow, FileChange, Relation, ResetMode, Stash } from './types';
+import type { Audited, CommitRow, FileChange, Relation, ResetMode, Stash } from '../../domain/git/model/types';
 
 const short = (sha: string) => sha.slice(0, 7);
 const commits = (count: number) => `${count} commit${count === 1 ? '' : 's'}`;

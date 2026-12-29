@@ -9,14 +9,14 @@
   import Dialog from '../ui/Dialog.svelte';
   import { dialogs } from '../ui/dialogs.svelte';
   import { focusWithRing, keepFocusInDialogs, keepFocusThroughDisabling } from '../ui/focus';
-  import { comboOf, keys } from '../ui/keys.svelte';
+  import { comboOf, keys } from '../app/keys.svelte';
   import Notifications from '../ui/Notifications.svelte';
   import ConflictEditor from './ConflictEditor.svelte';
   import { askedOf, EVENT, type EditorSnapshot } from './conflictWindow';
   import FileList from './FileList.svelte';
   import OperationBanner from './OperationBanner.svelte';
   import { OPERATION, Repo } from './repo.svelte';
-  import type { FileChange } from './types';
+  import type { FileChange } from '../../domain/git/model/types';
 
   const asked = askedOf(location.search);
   const window = getCurrentWindow();

@@ -9,16 +9,16 @@
   import '@xterm/xterm/css/xterm.css';
   import { onMount } from 'svelte';
   import Icon from '../ui/Icon.svelte';
-  import { prefs } from '../git/prefs.svelte';
+  import { prefs } from '../settings/prefs.svelte';
   import { ssh, STATUS, type Session } from './ssh.svelte';
   import TunnelStrip from './TunnelStrip.svelte';
   import { focusWithRing } from '../ui/focus';
   import { toasts } from '../ui/toasts.svelte';
-  import { keyringAvailable, NO_KEYRING } from './secrets';
-  import { explain } from './reasons';
+  import { keyringAvailable, NO_KEYRING } from '../hosts/secrets';
+  import { explain } from '../../domain/sessions/model/reasons';
   import { newJournal, resumed, shown, type JournalOpen } from './journal';
-  import { addressOf, tunnelLabel, type Closed, type Connected, type SshError } from './types';
-  import { firstCommands } from './cd';
+  import { addressOf, tunnelLabel, type Closed, type Connected, type SshError } from '../../domain/hosts/model/types';
+  import { firstCommands } from '../../domain/sessions/model/cd';
   import { mayEndSession } from './guard';
   import { announcer } from '../ui/announce.svelte';
 

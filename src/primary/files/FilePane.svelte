@@ -6,13 +6,13 @@
   import FileIcon from '../ui/FileIcon.svelte';
   import { menu, type MenuItem } from '../ui/menu.svelte';
   import { focusBack, focusWithRing } from '../ui/focus';
-  import { ssh, STATUS } from '../ssh/ssh.svelte';
-  import { count } from '../ssh/types';
+  import { ssh, STATUS } from '../sessions/ssh.svelte';
+  import { count } from '../../domain/hosts/model/types';
   import ConnectPanel from './ConnectPanel.svelte';
   import LocationPicker from './LocationPicker.svelte';
   import { files, MAX_PANES, SYSTEM, visible, type Dragged, type Pane, type SortBy } from './files.svelte';
   import { droppedPaths } from './drop';
-  import { fullDate, joinPath, nameOf, parentPath, segments, shortDate, size, type Entry } from './types';
+  import { fullDate, joinPath, nameOf, parentPath, segments, shortDate, size, type Entry } from '../../domain/files/model/types';
   import { announcer } from '../ui/announce.svelte';
 
   let { pane }: { pane: Pane } = $props();

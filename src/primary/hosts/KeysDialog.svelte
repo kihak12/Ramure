@@ -7,8 +7,8 @@
   import { closeDialog, focusBack } from '../ui/focus';
   import { tick } from 'svelte';
   import { forgetSecret, secretsHeld } from './secrets';
-  import { ssh } from './ssh.svelte';
-  import type { KeyInfo } from './types';
+  import { ssh } from '../sessions/ssh.svelte';
+  import type { KeyInfo } from '../../domain/hosts/model/types';
 
   let element = $state<HTMLDialogElement>();
   let creating = $state(false);

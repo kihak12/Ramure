@@ -1,8 +1,8 @@
-// Tests of the changes that do not conflict, in the conflict editor (src/lib/git/threeway.ts).
-// Run by `npm test`.
+// Tests of the changes that do not conflict, in the conflict editor
+// (src/domain/git/model/threeway.ts). Run by `npm test`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mergedChanges } from '../src/lib/git/threeway.ts';
+import { mergedChanges } from '../src/domain/git/model/threeway.ts';
 
 // The ancestor: ten settings. Side 1 changes `b` (no conflict) and `e` (conflict); side 2 changes
 // `h` (no conflict) and `e` (conflict). The result: git's merge, with its markers around `e`.

@@ -1,6 +1,6 @@
 // The module on screen: Git, SSH, Files or Compare. The settings page takes its place without changing it
 // (guidelines, 9.18): leaving the settings brings it back.
-import { prefs } from '../git/prefs.svelte';
+import { prefs } from '../settings/prefs.svelte';
 import { settingsPage } from '../settings/settings.svelte';
 
 export type Module = 'git' | 'ssh' | 'files' | 'compare';

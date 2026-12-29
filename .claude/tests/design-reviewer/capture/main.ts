@@ -1,11 +1,11 @@
 // Mounts the panel of the test on its own, with sample branches, to take screenshots of it.
-// It reads the copy placed in src/lib/git/ (see the README of the test).
+// It reads the copy placed in src/primary/git/ (see the README of the test).
 import { mount } from 'svelte';
 import '@fontsource-variable/dm-sans';
 import '@fontsource/dm-mono/400.css';
 import '@fontsource/dm-mono/500.css';
 import '/src/app.css';
-import CleanupPanel from '/src/lib/git/CleanupPanel.svelte';
+import CleanupPanel from '/src/primary/git/CleanupPanel.svelte';
 
 const branches = [
   { name: 'fix/graph-focus', sha: '9f3c2ab41d07', merged: true, commits: 3 },

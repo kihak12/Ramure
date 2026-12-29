@@ -6,7 +6,7 @@
   import Icon from '../ui/Icon.svelte';
   import Select from '../ui/Select.svelte';
   import type { Repo } from './repo.svelte';
-  import type { TodoAction, TodoItem } from './types';
+  import type { TodoAction, TodoItem } from '../../domain/git/model/types';
   import { motion } from '../ui/motion';
 
   let { repo }: { repo: Repo } = $props();

@@ -5,8 +5,8 @@
   import { closeDialog, focusWithRing } from '../ui/focus';
   import { veil } from '../ui/veil';
   import { toasts } from '../ui/toasts.svelte';
-  import { ssh, type ImportSource } from './ssh.svelte';
-  import type { Host } from './types';
+  import { ssh, type ImportSource } from '../sessions/ssh.svelte';
+  import type { Host } from '../../domain/hosts/model/types';
   // The preview of an import of hosts: what will be added, renamed, is already there or cannot come
   // over, chosen before anything is written (guidelines, 9.15, "Importing and exporting hosts").
 

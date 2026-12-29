@@ -1,6 +1,6 @@
 // The comparison of the text comparator, apart from the interface: the window never waits for it
 // (guidelines, 9.29). One question at a time; a newer one stops this worker and starts another.
-import { work, type Sent } from './work.ts';
+import { work, type Sent } from '../../domain/compare/model/work.ts';
 
 /** The scope of a worker, as much of it as is used: the DOM library names `self` a window. */
 const scope = self as unknown as {

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { veil } from './veil';
-  import { closeDialog } from './focus';
-  import Icon from './Icon.svelte';
+  import { veil } from '../ui/veil';
+  import { closeDialog } from '../ui/focus';
+  import Icon from '../ui/Icon.svelte';
   import { palette, type Command } from './palette.svelte';
   import { rank } from './rank';
 

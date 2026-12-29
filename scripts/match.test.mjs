@@ -1,9 +1,9 @@
-// Tests of what a filter field finds (src/lib/ui/match.ts, guidelines 9.3). Run by `npm test`:
+// Tests of what a filter field finds (src/primary/ui/match.ts, guidelines 9.3). Run by `npm test`:
 // Node reads the TypeScript file as it is.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fold, isSeparator, matches, needleOf } from '../src/lib/ui/match.ts';
-import { hostTexts } from '../src/lib/ssh/types.ts';
+import { fold, isSeparator, matches, needleOf } from '../src/primary/ui/match.ts';
+import { hostTexts } from '../src/domain/hosts/model/types.ts';
 
 const finds = (typed, ...texts) => matches(needleOf(typed), ...texts);
 

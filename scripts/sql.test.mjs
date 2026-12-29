@@ -1,8 +1,8 @@
-// Tests of the SQL formatter of the text comparator (src/lib/compare/sql.ts, guidelines 9.29).
-// Run by `npm test`: Node reads the TypeScript file as it is.
+// Tests of the SQL formatter of the text comparator (src/domain/compare/model/sql.ts, guidelines
+// 9.29). Run by `npm test`: Node reads the TypeScript file as it is.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatSql, looksLikeSql, tokens } from '../src/lib/compare/sql.ts';
+import { formatSql, looksLikeSql, tokens } from '../src/domain/compare/model/sql.ts';
 
 /** The text formatted; the test fails when it cannot be. */
 const format = (text) => {

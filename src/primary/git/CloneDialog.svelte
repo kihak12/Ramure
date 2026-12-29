@@ -7,7 +7,7 @@
   import Icon from '../ui/Icon.svelte';
   import ProgressBar from '../ui/ProgressBar.svelte';
   import { toasts } from '../ui/toasts.svelte';
-  import type { CommandLog, Done } from './types';
+  import type { CommandLog, Done } from '../../domain/git/model/types';
   import { workspace } from './workspace.svelte';
   import { announcer } from '../ui/announce.svelte';
 

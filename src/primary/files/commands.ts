@@ -1,6 +1,6 @@
 // Commands of the Files module offered in the palette (Ctrl + K).
 
-import type { Command } from '../ui/palette.svelte';
+import type { Command } from '../app/palette.svelte';
 import { files, MAX_PANES } from './files.svelte';
 
 export function filesCommands(): Command[] {

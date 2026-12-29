@@ -3,11 +3,11 @@
 
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
-import { mayCloseRepo } from '../ssh/guard';
+import { mayCloseRepo } from '../sessions/guard';
 import { closeEditorWindows } from './editorWindow.svelte';
 import { toasts } from '../ui/toasts.svelte';
 import { Repo } from './repo.svelte';
-import type { CommandLog, Done } from './types';
+import type { CommandLog, Done } from '../../domain/git/model/types';
 
 const STORAGE_TABS = 'ramure.tabs';
 const STORAGE_RECENTS = 'ramure.recents';

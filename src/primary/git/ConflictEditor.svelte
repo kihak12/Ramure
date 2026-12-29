@@ -27,10 +27,10 @@
     type ConflictBlock,
     type Pick,
     type Side,
-  } from './conflicts';
+  } from '../../domain/git/model/conflicts';
   import type { Repo } from './repo.svelte';
-  import { align, ancestorSpans, mergedChanges } from './threeway';
-  import type { ConflictFile, FileChange } from './types';
+  import { align, ancestorSpans, mergedChanges } from '../../domain/git/model/threeway';
+  import type { ConflictFile, FileChange } from '../../domain/git/model/types';
   import { motion } from '../ui/motion';
   import { isNotch } from '../ui/wheel';
 

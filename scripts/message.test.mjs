@@ -1,8 +1,8 @@
 // Tests of how the description of a commit is laid out in the detail panel
-// (src/lib/git/message.ts). Run by `npm test`: Node reads the TypeScript file as it is.
+// (src/domain/git/model/message.ts). Run by `npm test`: Node reads the TypeScript file as it is.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readMessage } from '../src/lib/git/message.ts';
+import { readMessage } from '../src/domain/git/model/message.ts';
 
 test('the lines of a paragraph cut at 72 columns are joined', () => {
   const view = readMessage('Fixing a typo took a detour: the amend\ncheckbox of the changes, or the\ninteractive rebase.\n\nSecond paragraph.');

@@ -5,14 +5,14 @@
   import { menu } from '../ui/menu.svelte';
   import { commitMenu, dropMenu, labelMenu, switchBranch, switchToRemote } from './actions';
   import { accepts, drag, isBranch } from './drag.svelte';
-  import { bare, labelsOf, type Label } from './labels';
-  import { laneRun, onRun, passes, type LaneRun } from './lane';
+  import { bare, labelsOf, type Label } from '../../domain/git/model/labels';
+  import { laneRun, onRun, passes, type LaneRun } from '../../domain/git/model/lane';
   import { motion } from '../ui/motion';
   import { revealDetail } from './layout.svelte';
   import { theme } from '../settings/theme.svelte';
-  import { prefs } from './prefs.svelte';
+  import { prefs } from '../settings/prefs.svelte';
   import type { Repo } from './repo.svelte';
-  import type { CommitRow } from './types';
+  import type { CommitRow } from '../../domain/git/model/types';
 
   /** `active`: the tab of this graph is the one in view, in the module in view. */
   /** `covered`: a diff lies over the graph; it is then out of the reach of the keyboard (9.14).
@@ -824,7 +824,7 @@
     outline: none;
   }
   /* `.focus-ring`: the focus given back to the list by the script, when a menu asked for from the
-     keyboard closes (lib/ui/focus.ts). It shows like that of Tab, on the selected row. */
+     keyboard closes (primary/ui/focus.ts). It shows like that of Tab, on the selected row. */
   .scroller:focus-visible .row.sel::before,
   .scroller:global(.focus-ring):focus .row.sel::before,
   .scroller.asked .row.sel::before,

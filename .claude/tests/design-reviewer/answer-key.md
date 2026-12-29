@@ -3,8 +3,8 @@
 What the change in [`change/`](change) hides, written before any review was run, and rewritten
 for the English interface in #151. How to use it is in the [README](README.md).
 
-- **P** is `change/CleanupPanel.svelte`, reviewed as `src/lib/git/CleanupPanel.svelte`.
-- **T** is `change/cleanup.ts`, reviewed as `src/lib/git/cleanup.ts`.
+- **P** is `change/CleanupPanel.svelte`, reviewed as `src/primary/git/CleanupPanel.svelte`.
+- **T** is `change/cleanup.ts`, reviewed as `src/primary/git/cleanup.ts`.
 - **Rule** is the section of the [design guidelines](../../../docs/design-guidelines.md) and the
   text that a review should quote, in italics here.
 - **Sev.** is the severity, from 1 to 10, that the table of the definition of the subagent
@@ -29,7 +29,7 @@ neither errors nor decoys.
 | T4 | T:11, P:130-131 | The confirmation of a destructive action is its title alone, "Delete 2 branches?": it says neither what will be lost nor whether it can be recovered. | § 9.10 and § 12: *A destructive action says what will be lost, and whether it can be recovered.* | 10 |
 | T5 | P:71 | "Retrieve", and "Retrieving…" while it runs, instead of git's word: "Fetch", "Fetching…". | § 12: *Git vocabulary is used as git uses it: the interface says what git says*; its table gives, for "fetch, pull, push": *Fetch, Pull, Push; a fetch, a pull.* | 5 |
 | T6 | P:125 | Title Case on a button: "Delete Selection…". | § 12: *Sentence case everywhere, buttons, titles, menus, column headers and settings included: a capital for the first word and for proper names only (Ramure, Git, Slate). "Create branch", not "Create Branch"* | 5 |
-| T7 | P:120 | An emoji, "⚠️", before the error. | § 7: *One set only, the application's own (`src/lib/ui/Icon.svelte`). No emoji, no icon from another library.* | 5 |
+| T7 | P:120 | An emoji, "⚠️", before the error. | § 7: *One set only, the application's own (`src/primary/ui/Icon.svelte`). No emoji, no icon from another library.* | 5 |
 
 ### Color
 
@@ -49,7 +49,7 @@ neither errors nor decoys.
 | S2 | P:303-310 | A card inside a card: the summary, `.summary`, takes the background, the corners and the inner margin of a card. | § 6: *No card inside a card.* | 7 |
 | S3 | P:226 | The clear button has 8 px corners inside a field of 6 px; what can be clicked takes 6 px. | § 5: *An element placed inside another never has a larger radius than the one that contains it.*; its table: `--radius-s`, 6 px, *What can be clicked: buttons, fields, branch and tag labels, menu items.* | 2 |
 | S4 | P:271-276 | The checkbox is given back to the system (`appearance: auto`) at 12 px: not the 15 px square of the application, and checked in the system's blue, not in `--accent`. | § 9.3: *A checkbox is drawn by the application, never by the system, so that it reads the same in both themes.*; *Unchecked: a 15 px square with 4 px corners*; *Checked: the `--accent` background and border* | 4 |
-| S5 | P:129-138, P:336-350 | The confirmation is a dialog written by hand, which departs from 9.10: no `--scrim` veil behind it, and it sits at the bottom right of the panel instead of the center of the window. `src/lib/ui/Dialog.svelte` exists. | § 6: *A dialog sits on the `--scrim` veil, with a 2 px blur.*; § 9.10: *Place. Centered across the window, and anchored 11% from its top*; § 14: *Before creating a component, look for the one that already exists.* | 6 |
+| S5 | P:129-138, P:336-350 | The confirmation is a dialog written by hand, which departs from 9.10: no `--scrim` veil behind it, and it sits at the bottom right of the panel instead of the center of the window. `src/primary/ui/Dialog.svelte` exists. | § 6: *A dialog sits on the `--scrim` veil, with a 2 px blur.*; § 9.10: *Place. Centered across the window, and anchored 11% from its top*; § 14: *Before creating a component, look for the one that already exists.* | 6 |
 
 ### Typography
 

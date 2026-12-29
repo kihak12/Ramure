@@ -3,9 +3,9 @@
   import { invoke } from '@tauri-apps/api/core';
   import { onMount } from 'svelte';
   import Icon from '../ui/Icon.svelte';
-  import { modules } from '../ui/modules.svelte';
-  import { ssh } from '../ssh/ssh.svelte';
-  import { hostAddress, hostTexts, type Host } from '../ssh/types';
+  import { modules } from '../app/modules.svelte';
+  import { ssh } from '../sessions/ssh.svelte';
+  import { hostAddress, hostTexts, type Host } from '../../domain/hosts/model/types';
   import { matches, needleOf } from '../ui/match';
   import { files, type Pane } from './files.svelte';
 

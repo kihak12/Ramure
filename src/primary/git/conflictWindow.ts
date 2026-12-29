@@ -2,9 +2,9 @@
 // say to one another. The window of the editor is a second page of the application, opened on the
 // same repository; the editor moves between the two with its choices.
 
-import type { Pick } from './conflicts';
+import type { Pick } from '../../domain/git/model/conflicts';
 import type { ResultSnapshot } from './ConflictResult.svelte';
-import type { FileChange } from './types';
+import type { FileChange } from '../../domain/git/model/types';
 
 /** The editor as it is, carried to the other window: everything that is not saved in the file. */
 export interface EditorSnapshot {

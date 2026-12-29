@@ -5,14 +5,14 @@
   import { focusBack } from '../ui/focus';
   import { chooseIcon, clearIcon, EXTENSIONS, restoreIcon, type InUse } from './appIcon';
   import { appIcon, readAppIcon } from './appIconState.svelte';
-  import { DEFAULTS, prefs, savePrefs, START_MODULES, type Clock, type DateFormat, type FileIcons, type Palette, type StartModule, type ThemeChoice } from '../git/prefs.svelte';
+  import { DEFAULTS, prefs, savePrefs, START_MODULES, type Clock, type DateFormat, type FileIcons, type Palette, type StartModule, type ThemeChoice } from './prefs.svelte';
   import Choice from '../ui/Choice.svelte';
   import FileIcon from '../ui/FileIcon.svelte';
   import { date, time } from '../ui/dates';
   import Select from '../ui/Select.svelte';
   import SectionHeader from './SectionHeader.svelte';
   import SettingRow from './SettingRow.svelte';
-  import { updates } from '../ui/updates.svelte';
+  import { updates } from '../app/updates.svelte';
   import { theme } from './theme.svelte';
   import ThemePreview from './ThemePreview.svelte';
   import UpdatesGroup from './UpdatesGroup.svelte';

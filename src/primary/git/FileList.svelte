@@ -5,8 +5,8 @@
   import { focusBack } from '../ui/focus';
   import FileIcon from '../ui/FileIcon.svelte';
   import { BRING_ROW, besideList, scroller, type BringRow } from './fileLists';
-  import { above, drawnPlaces, listRows, rowKey, treeRows, type TreeRow } from './fileTree';
-  import type { ChangeKind, FileChange } from './types';
+  import { above, drawnPlaces, listRows, rowKey, treeRows, type TreeRow } from '../../domain/git/model/fileTree';
+  import type { ChangeKind, FileChange } from '../../domain/git/model/types';
 
   interface Action {
     label: string;

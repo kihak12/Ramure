@@ -12,12 +12,12 @@
   import ChangesView from './ChangesView.svelte';
   import MessageField from './MessageField.svelte';
   import WipStrip from './WipStrip.svelte';
-  import { readMessage, type Item } from './message';
+  import { readMessage, type Item } from '../../domain/git/model/message';
   import type { Repo } from './repo.svelte';
-  import type { CommitRow } from './types';
+  import type { CommitRow } from '../../domain/git/model/types';
   import { dateTime, fullDateTime } from '../ui/dates';
   import { focusBack } from '../ui/focus';
-  import { prefs, savePrefs } from './prefs.svelte';
+  import { prefs, savePrefs } from '../settings/prefs.svelte';
 
   let { repo, commit }: { repo: Repo; commit: CommitRow } = $props();
   // Hidden tabs stay mounted: the ids belong to each panel.

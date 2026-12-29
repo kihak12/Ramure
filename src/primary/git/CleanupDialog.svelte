@@ -6,7 +6,7 @@
   import { veil } from '../ui/veil';
   import type { Repo } from './repo.svelte';
   import { UNDO_UNTIL, heldText, landedText, lostText } from './cleanup';
-  import type { Audit, Audited } from './types';
+  import type { Audit, Audited } from '../../domain/git/model/types';
   // Deleting in one go the local branches whose work has landed in main (guidelines, 9.30).
 
   let { repo }: { repo: Repo } = $props();

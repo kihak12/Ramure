@@ -5,19 +5,19 @@
   import { dialogs } from '../ui/dialogs.svelte';
   import Icon from '../ui/Icon.svelte';
   import { menu } from '../ui/menu.svelte';
-  import KeysDialog from './KeysDialog.svelte';
-  import ExportDialog from './ExportDialog.svelte';
-  import ExportFileDialog from './ExportFileDialog.svelte';
-  import ImportDialog from './ImportDialog.svelte';
+  import KeysDialog from '../hosts/KeysDialog.svelte';
+  import ExportDialog from '../hosts/ExportDialog.svelte';
+  import ExportFileDialog from '../hosts/ExportFileDialog.svelte';
+  import ImportDialog from '../hosts/ImportDialog.svelte';
   import type { MenuItem } from '../ui/menu.svelte';
-  import { display, keys } from '../ui/keys.svelte';
+  import { display, keys } from '../app/keys.svelte';
   import { mayCloseTab } from './guard';
   import { ssh, STATUS, type Session } from './ssh.svelte';
   import Terminal from './Terminal.svelte';
-  import { count, emptyHost, hostAddress, hostTexts, isFtp, type Host } from './types';
+  import { count, emptyHost, hostAddress, hostTexts, isFtp, type Host } from '../../domain/hosts/model/types';
   import { matches, needleOf } from '../ui/match';
   import { motion } from '../ui/motion';
-  import { modules } from '../ui/modules.svelte';
+  import { modules } from '../app/modules.svelte';
   import { files } from '../files/files.svelte';
 
   /** True when the SSH module is on screen. */

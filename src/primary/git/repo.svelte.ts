@@ -12,7 +12,7 @@ import { focusWithRing } from '../ui/focus';
 import { toasts } from '../ui/toasts.svelte';
 import { announcer } from '../ui/announce.svelte';
 import { revealDetail } from './layout.svelte';
-import { prefs, type Settings } from './prefs.svelte';
+import { prefs, type Settings } from '../settings/prefs.svelte';
 import { RepoTerminals } from './terminals.svelte';
 import { UndoHistory, short, subject, target, targetName, type Entry, type FileSnap, type Mark, type Undone } from './undo.svelte';
 import type {
@@ -37,7 +37,7 @@ import type {
   Reworded,
   Status,
   TodoItem,
-} from './types';
+} from '../../domain/git/model/types';
 
 const JOURNAL_MAX = 300; // commands kept in the command log
 

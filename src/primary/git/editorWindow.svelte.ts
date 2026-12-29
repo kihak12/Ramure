@@ -10,7 +10,7 @@ import { bringRow } from './fileLists';
 import { toasts } from '../ui/toasts.svelte';
 import { EVENT, labelOf, urlOf, type EditorSnapshot, type Moved } from './conflictWindow';
 import type { Repo } from './repo.svelte';
-import type { FileChange } from './types';
+import type { FileChange } from '../../domain/git/model/types';
 
 /** What the window is told first, once it listens. */
 const pending = new Map<string, Moved>();

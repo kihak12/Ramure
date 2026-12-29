@@ -2,7 +2,7 @@
 // exception of its extension or of its name, first match in the order of the settings; else the
 // text editor, which the core uses for a text file only; else the program of the system.
 
-import type { OpenWith } from '../git/prefs.svelte';
+import type { OpenWith } from '../../../primary/settings/prefs.svelte';
 
 /** The extension of a name, with its dot and in lower case: "" for "Dockerfile" or ".bashrc". */
 export function extensionOf(name: string): string {

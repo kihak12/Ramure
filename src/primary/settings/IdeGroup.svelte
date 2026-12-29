@@ -3,8 +3,8 @@
   // the tab row or not, the programs added by hand, "Look again" and "Add another…".
   import { tick } from 'svelte';
   import { open as pick } from '@tauri-apps/plugin-dialog';
-  import { ides } from '../git/ide.svelte';
-  import { prefs, type Ide } from '../git/prefs.svelte';
+  import { ides } from './ide.svelte';
+  import { prefs, type Ide } from './prefs.svelte';
   import { announcer } from '../ui/announce.svelte';
   import { focusBack } from '../ui/focus';
   import Switch from '../ui/Switch.svelte';

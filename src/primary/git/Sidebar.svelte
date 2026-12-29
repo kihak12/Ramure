@@ -6,7 +6,7 @@
   import { menu } from '../ui/menu.svelte';
   import { dropMenu, labelMenu, stashMenu, switchBranch, switchToRemote } from './actions';
   import { accepts, drag } from './drag.svelte';
-  import { bare, type Label } from './labels';
+  import { bare, type Label } from '../../domain/git/model/labels';
   import type { Repo } from './repo.svelte';
   import { motion } from '../ui/motion';
   import { matches, needleOf } from '../ui/match';
@@ -482,7 +482,7 @@
   }
   /* The focus stays on the list: the current row shows it, with an inner ring, never a frame
      around the list (guidelines, 9.6). `.focus-ring`: the focus given back by the script when a
-     menu asked for from the keyboard closes (lib/ui/focus.ts). */
+     menu asked for from the keyboard closes (primary/ui/focus.ts). */
   .scroll:focus-visible,
   .scroll:global(.focus-ring):focus {
     outline: none;

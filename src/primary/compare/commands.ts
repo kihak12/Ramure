@@ -1,6 +1,6 @@
 // Commands of the Compare module offered in the palette (guidelines, 9.29).
 
-import type { Command } from '../ui/palette.svelte';
+import type { Command } from '../app/palette.svelte';
 import { comparisons, MAX_TABS } from './compare.svelte';
 import type { Side } from './ComparePane.svelte';
 

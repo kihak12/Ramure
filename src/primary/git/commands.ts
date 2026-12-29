@@ -1,15 +1,15 @@
 // Git commands offered in the palette (Ctrl + K): actions on the repository of the current tab,
 // branches, tags, open tabs and recent repositories.
 
-import type { Command } from '../ui/palette.svelte';
+import type { Command } from '../app/palette.svelte';
 import { abortOperation, cleanUpBlocked, cleanUpBranches, createBranch, forcePush, openRepoFolder, push, stashChanges, switchBranch, switchToRemote } from './actions';
-import { bare } from './labels';
+import { bare } from '../../domain/git/model/labels';
 import { layout, toggleSide, toggleSides } from './layout.svelte';
 import { recallEditor, showEditorWindow } from './editorWindow.svelte';
 import { OPERATION } from './repo.svelte';
 import { workspace } from './workspace.svelte';
-import { prefs, savePrefs } from './prefs.svelte';
-import { ides } from './ide.svelte';
+import { prefs, savePrefs } from '../settings/prefs.svelte';
+import { ides } from '../settings/ide.svelte';
 
 const plural = (count: number, word: string) => `${count.toLocaleString('en-US')} ${word}${count === 1 ? '' : 's'}`;
 

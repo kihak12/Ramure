@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-  import { prefs } from '../git/prefs.svelte';
+  import { prefs } from '../settings/prefs.svelte';
   import { fileHue, fileIcon } from './fileKind';
 
   /** `name`: the name or the path of the file. */

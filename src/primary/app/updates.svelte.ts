@@ -2,7 +2,7 @@
 // steps of its install. The settings show this state; the rail shows that a version waits.
 
 import { Channel, invoke } from '@tauri-apps/api/core';
-import { prefs } from '../git/prefs.svelte';
+import { prefs } from '../settings/prefs.svelte';
 
 /** How this copy was installed. `null`: built from the sources. */
 export type Installer = 'deb' | 'appimage' | 'nsis';

@@ -3,7 +3,7 @@
   import { Decoration, type DecorationSet, EditorView, GutterMarker, WidgetType, gutter } from '@codemirror/view';
   import { iconMarkup } from '../ui/Icon.svelte';
   import { Spacer } from './spacer';
-  import { conflictKey, type Row, type Spacer as Blank } from './threeway';
+  import { conflictKey, type Row, type Spacer as Blank } from '../../domain/git/model/threeway';
   import { visibleText } from './visibleText';
 
   /** Where a conflict is in the result: from the start of its first line to the start of the line

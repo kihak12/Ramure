@@ -2,7 +2,7 @@
 // The tokens of src/app.css follow the `data-theme` and `data-palette` attributes of the root.
 
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { prefs } from '../git/prefs.svelte';
+import { prefs } from './prefs.svelte';
 
 const system = window.matchMedia('(prefers-color-scheme: dark)');
 

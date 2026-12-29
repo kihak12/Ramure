@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import Icon from '../ui/Icon.svelte';
   import { focusBack } from '../ui/focus';
-  import { comboOf, display, keys, refusal, SHORTCUTS } from '../ui/keys.svelte';
+  import { comboOf, display, keys, refusal, SHORTCUTS } from '../app/keys.svelte';
   import SectionHeader from './SectionHeader.svelte';
   import { settingsPage } from './settings.svelte';
   import { announcer } from '../ui/announce.svelte';

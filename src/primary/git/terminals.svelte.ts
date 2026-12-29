@@ -1,7 +1,7 @@
 // Terminals of a repository: local terminals opened in its folder, under the graph
 // (guidelines, section 9.20). Each repository has its own; they live as long as its tab is open.
 
-import { localSession, type Session } from '../ssh/ssh.svelte';
+import { localSession, type Session } from '../sessions/ssh.svelte';
 
 export class RepoTerminals {
   sessions = $state<Session[]>([]);

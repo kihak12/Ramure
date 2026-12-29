@@ -1,8 +1,8 @@
-// Tests of the changed files as a tree (src/lib/git/fileTree.ts, guidelines 9.6). Run by
+// Tests of the changed files as a tree (src/domain/git/model/fileTree.ts, guidelines 9.6). Run by
 // `npm test`: Node reads the TypeScript file as it is.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { above, drawnPlaces, listRows, rowKey, treeRows } from '../src/lib/git/fileTree.ts';
+import { above, drawnPlaces, listRows, rowKey, treeRows } from '../src/domain/git/model/fileTree.ts';
 
 const files = (...paths) => paths.map((path) => ({ path }));
 const shape = (rows) => rows.map((r) => `${'  '.repeat(r.depth)}${r.kind === 'folder' ? `${r.open ? 'v' : '>'} ${r.name}/ (${r.files.length})` : r.name}`);

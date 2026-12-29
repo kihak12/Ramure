@@ -1,8 +1,8 @@
-// Tests of the first commands of a terminal opened in a folder of a host (src/lib/ssh/cd.ts).
-// Run by `npm test`.
+// Tests of the first commands of a terminal opened in a folder of a host
+// (src/domain/sessions/model/cd.ts). Run by `npm test`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cdCommand, firstCommands, quoted } from '../src/lib/ssh/cd.ts';
+import { cdCommand, firstCommands, quoted } from '../src/domain/sessions/model/cd.ts';
 
 test('a folder is quoted, so that nothing in its name is expanded', () => {
   assert.equal(cdCommand('/var/www'), "cd -- '/var/www'");

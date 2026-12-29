@@ -5,7 +5,7 @@
   import { closeDialog, focusWithRing } from '../ui/focus';
   import { veil } from '../ui/veil';
   import { toasts } from '../ui/toasts.svelte';
-  import { ssh } from './ssh.svelte';
+  import { ssh } from '../sessions/ssh.svelte';
 
   // Writing hosts of the book into ~/.ssh/config, after showing what changes (guidelines, 9.15,
   // "Exporting to ~/.ssh/config").

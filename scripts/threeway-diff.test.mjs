@@ -1,7 +1,8 @@
-// Tests of the line diff of the conflict editor (src/lib/git/threeway.ts). Run by `npm test`.
+// Tests of the line diff of the conflict editor (src/domain/git/model/threeway.ts). Run by
+// `npm test`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { diffLines } from '../src/lib/git/threeway.ts';
+import { diffLines } from '../src/domain/git/model/threeway.ts';
 
 const L = (s) => (s ? s.split(' ') : []);
 

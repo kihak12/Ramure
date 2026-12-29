@@ -11,8 +11,8 @@
     gutter,
     gutterLineClass,
   } from '@codemirror/view';
-  import { changedWords, type Blank, type Options } from './diff';
-  import { changesOf, type Copy } from './copy';
+  import { changedWords, type Blank, type Options } from '../../domain/compare/model/diff';
+  import { changesOf, type Copy } from '../../domain/compare/model/copy';
 
   export type Side = 'left' | 'right';
 

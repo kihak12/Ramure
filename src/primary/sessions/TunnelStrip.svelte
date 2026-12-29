@@ -8,8 +8,8 @@
   import { focusBack } from '../ui/focus';
   import { toasts } from '../ui/toasts.svelte';
   import { ssh, type Session, type TunnelRuntime } from './ssh.svelte';
-  import TunnelForm from './TunnelForm.svelte';
-  import { count, tunnelAddress, tunnelLabel, tunnelSummary, tunnelTitle, type Tunnel } from './types';
+  import TunnelForm from '../hosts/TunnelForm.svelte';
+  import { count, tunnelAddress, tunnelLabel, tunnelSummary, tunnelTitle, type Tunnel } from '../../domain/hosts/model/types';
 
   let { session }: { session: Session } = $props();
 

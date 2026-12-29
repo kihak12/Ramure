@@ -2,10 +2,10 @@
   import { tick } from 'svelte';
   import Icon from '../ui/Icon.svelte';
   import { focusBack, focusLost, focusWithRing, usable } from '../ui/focus';
-  import { display, keys } from '../ui/keys.svelte';
-  import Terminal from '../ssh/Terminal.svelte';
-  import { mayCloseTerminal } from '../ssh/guard';
-  import type { Session } from '../ssh/ssh.svelte';
+  import { display, keys } from '../app/keys.svelte';
+  import Terminal from '../sessions/Terminal.svelte';
+  import { mayCloseTerminal } from '../sessions/guard';
+  import type { Session } from '../sessions/ssh.svelte';
   import type { Repo } from './repo.svelte';
 
   /**

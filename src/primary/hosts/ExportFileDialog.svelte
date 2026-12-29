@@ -6,8 +6,8 @@
   import { closeDialog, focusWithRing } from '../ui/focus';
   import { veil } from '../ui/veil';
   import { toasts } from '../ui/toasts.svelte';
-  import { ssh } from './ssh.svelte';
-  import { hostAddress, hostTexts, type Host } from './types';
+  import { ssh } from '../sessions/ssh.svelte';
+  import { hostAddress, hostTexts, type Host } from '../../domain/hosts/model/types';
   import { matches, needleOf } from '../ui/match';
   // Writing hosts of the book into a file of Ramure, to hand to someone: never a secret
   // (guidelines, 9.15, "Importing and exporting hosts").

@@ -1,6 +1,6 @@
 // Branch being dragged: dropping it on another offers to merge them or to rebase one onto the
 // other.
-import type { Label } from './labels';
+import type { Label } from '../../domain/git/model/labels';
 
 export const drag = $state<{ label: Label | null }>({ label: null });
 

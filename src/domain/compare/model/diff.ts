@@ -1,7 +1,7 @@
 // The comparison of two texts (guidelines, 9.29): the differences of their lines, the rows the two
 // panes line up, the blanks that keep them aligned, and the words that changed inside a line. Pure,
 // so that `npm test` reads it as it is.
-import { diffLines, type Hunk } from '../git/threeway.ts';
+import { diffLines, type Hunk } from '../../git/model/threeway.ts';
 
 /** A row of a difference: a line of each side facing the other, or a line facing a blank. */
 export interface Row {

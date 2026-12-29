@@ -1,6 +1,6 @@
 // Command palette: one search over the actions available (Ctrl + K). How it finds and orders
 // them is in `rank.ts`.
-import type { IconName } from './Icon.svelte';
+import type { IconName } from '../ui/Icon.svelte';
 
 export interface Command {
   id: string;
