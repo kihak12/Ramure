@@ -4,9 +4,11 @@
 pub mod ftp;
 pub mod keyring;
 pub mod local_fs;
+pub mod log_files;
 #[cfg(test)]
 pub mod memory;
 pub mod openssh;
+pub mod pty;
 pub mod russh;
 pub mod sqlite;
 pub mod system;

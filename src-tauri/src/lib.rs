@@ -7,11 +7,10 @@ mod compose;
 mod frozen;
 mod git;
 mod ide;
-mod journal;
-mod local;
 mod primary;
 mod secondary;
 mod shell;
+#[path = "domain/sessions/use_cases/run_ssh_session.rs"]
 mod ssh;
 mod system;
 mod update;
@@ -23,6 +22,8 @@ use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_window_state::StateFlags;
 
 pub use primary::sequence_editor::run as sequence_editor;
+use secondary::russh::tunnels;
+use secondary::{log_files as journal, pty as local};
 
 /// What the window keeps from one launch to the next: its size, its place and whether it is
 /// maximized (guidelines, 4.2). Not whether it is shown: it always opens.
@@ -138,9 +139,9 @@ pub fn run() {
             ssh::ssh_write,
             ssh::ssh_resize,
             ssh::ssh_close,
-            ssh::tunnels::tunnel_start,
-            ssh::tunnels::tunnel_stop,
-            ssh::tunnels::tunnels_close,
+            tunnels::tunnel_start,
+            tunnels::tunnel_stop,
+            tunnels::tunnels_close,
             local::local_open,
             journal::journal_start,
             journal::journal_stop,

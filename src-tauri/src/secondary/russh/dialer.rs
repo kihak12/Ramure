@@ -11,7 +11,7 @@ use russh::client::{self, Handle};
 use russh::keys::{self, HashAlg, PrivateKeyWithHashAlg, PublicKey, PublicKeyOrCertificate};
 use russh::{ChannelOpenFailure, Disconnect};
 
-use crate::ssh::tunnels::Tunnels;
+use super::tunnels::Tunnels;
 
 pub struct Dialer {
     /// Where the connections of the servers to a remote forward go.

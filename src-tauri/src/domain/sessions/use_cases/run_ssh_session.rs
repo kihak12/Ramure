@@ -4,9 +4,6 @@
 //! (`ssh_write`, `ssh_resize`, `ssh_close`) and receives the output of the terminal as raw bytes
 //! on a Tauri channel.
 
-pub mod socks;
-pub mod tunnels;
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -23,7 +20,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::mpsc;
 
 use crate::secondary::russh::dialer::Connection;
-use tunnels::Tunnels;
+use crate::secondary::russh::tunnels::Tunnels;
 
 enum Cmd {
     Data(Vec<u8>),

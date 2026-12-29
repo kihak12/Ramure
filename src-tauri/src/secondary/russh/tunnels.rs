@@ -31,7 +31,7 @@ use super::socks;
 use crate::secondary::russh::dialer::ClientHandler;
 
 /// The SSH connection a group is attached to.
-pub(super) type Link = Arc<Handle<ClientHandler>>;
+pub type Link = Arc<Handle<ClientHandler>>;
 
 /// How long a target of this machine has to answer a connection of a remote forward, a SOCKS
 /// client to send its request, and the server to forget a remote forward.
@@ -257,7 +257,7 @@ impl Tunnels {
 
     /// Attaches the connection of a session to its group, once the session is ready: the remote
     /// forwards ask the server again, and the other tunnels listen.
-    pub(super) fn attach(&self, group: &str, link: &Link) {
+    pub fn attach(&self, group: &str, link: &Link) {
         let mut requests = Vec::new();
         {
             let mut groups = self.lock();
@@ -286,7 +286,7 @@ impl Tunnels {
 
     /// Detaches the connection of a session whose pump has ended, for any reason. The listeners
     /// stay bound and the open connections are cut: the tunnels wait for the next connection.
-    pub(super) fn detach(&self, group: &str, link: &Link) {
+    pub fn detach(&self, group: &str, link: &Link) {
         let mut groups = self.lock();
         let Some(entry) = groups.get_mut(group).filter(|entry| same(&entry.link, link)) else {
             // Forgotten already, or another connection has taken its place.

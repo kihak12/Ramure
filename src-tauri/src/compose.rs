@@ -27,10 +27,10 @@ use crate::secondary::local_fs::LocalFs;
 use crate::secondary::openssh::OpenSsh;
 use crate::secondary::russh::dialer::{Connection, Dialer};
 use crate::secondary::russh::sftp::Subsystem;
+use crate::secondary::russh::tunnels::Tunnels;
 use crate::secondary::sqlite::Store;
 use crate::secondary::system::imports::SystemHostFiles;
 use crate::secondary::system::{self, System};
-use crate::ssh::tunnels::Tunnels;
 use crate::{appicon, config_folder, git, local, shell, ssh, update};
 
 /// What starts before the window and waits for nothing: the PATH of the login shell, for the hooks
