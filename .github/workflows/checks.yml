@@ -1,0 +1,78 @@
+# Checks and tests every pull request, on Windows and Ubuntu.
+#
+# It also runs on `main`, where it writes the cache of the Rust build: a pull request reads the
+# cache of `main`, never that of another pull request.
+#
+# `core.autocrlf` stays as Git for Windows sets it, on: the tests must pass on the machine of a
+# contributor, not only on one set up for them. `release.yml` turns it off, for the installers.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  interface:
+    name: Interface (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu
+            os: ubuntu-22.04
+          - name: Windows
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+
+  core:
+    name: Core (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Ubuntu supported, as in release.yml.
+          - name: Ubuntu
+            os: ubuntu-22.04
+          - name: Windows
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: System libraries, and the servers of the tests (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev \
+            openssh-server proftpd-core proftpd-mod-crypto openssl
+      # Without the variables this writes, the tests that need a server pass without testing
+      # anything: they do on Windows.
+      - name: Start an SSH and an FTP server (Ubuntu)
+        if: runner.os == 'Linux'
+        run: scripts/test-servers.sh start >> "$GITHUB_ENV"
+      - name: cargo test
+        working-directory: src-tauri
+        run: cargo test --locked
