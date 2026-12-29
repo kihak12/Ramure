@@ -16,7 +16,6 @@
     ],
     "domain/files": [
       "src-tauri/src/files/mod.rs",
-      "src-tauri/src/files/transfer.rs",
       "src/lib/files/opening.ts",
       "src/lib/files/speed.ts",
       "src/lib/files/types.ts"
@@ -184,9 +183,6 @@
       "src/lib/ui/veil.ts",
       "src/lib/ui/wheel.ts"
     ],
-    "secondary/ftp": [
-      "src-tauri/src/files/ftp.rs"
-    ],
     "secondary/russh": [
       "src-tauri/src/ssh/socks.rs"
     ],
@@ -206,14 +202,8 @@
       "tauri"
     ],
     "src-tauri/src/files/mod.rs": [
-      "russh",
-      "russh_sftp",
-      "src-tauri/src/files/ftp.rs",
-      "std::fs",
-      "tauri",
-      "tokio::fs"
-    ],
-    "src-tauri/src/files/transfer.rs": [
+      "src-tauri/src/secondary/ftp.rs",
+      "src-tauri/src/secondary/russh/sftp.rs",
       "tauri"
     ],
     "src-tauri/src/git/cleanup.rs": [

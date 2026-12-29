@@ -3,6 +3,58 @@
 
 use std::path::Path;
 
+/// How a place writes its paths.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Paths {
+    /// As the system of this machine does.
+    Local,
+    /// With "/", as every server does.
+    Remote,
+}
+
+impl Paths {
+    /// The path of `name` in the folder `dir`.
+    pub fn join(self, dir: &str, name: &str) -> String {
+        match self {
+            Paths::Local => local_join(dir, name),
+            Paths::Remote => remote_join(dir, name),
+        }
+    }
+
+    /// The last part of a path.
+    pub fn name_of(self, path: &str) -> String {
+        match self {
+            Paths::Local => local_name(path),
+            Paths::Remote => remote_name(path),
+        }
+    }
+
+    /// The folder that holds `path`; none at the root.
+    pub fn parent_of(self, path: &str) -> Option<String> {
+        match self {
+            Paths::Local => local_parent(path),
+            Paths::Remote => remote_parent(path),
+        }
+    }
+
+    /// True if `dest` is `source` or lies inside it: a folder cannot go into itself.
+    pub fn inside(self, source: &str, dest: &str) -> bool {
+        inside(source, dest, self == Paths::Local)
+    }
+
+    /// True if these two paths of a folder are the same file: on Windows, names that differ only by
+    /// case are.
+    pub fn same_file(self, one: &str, other: &str) -> bool {
+        self == Paths::Local && cfg!(windows) && one.to_lowercase() == other.to_lowercase()
+    }
+
+    /// True if a name that a server gave can be used here as it is. On this machine, it has to be one
+    /// name, and not a path.
+    pub fn accepts(self, name: &str) -> bool {
+        self == Paths::Remote || stays_in_folder(name, cfg!(windows))
+    }
+}
+
 /// A path of this machine as it is shown: without the `\\?\` prefix that Windows puts before
 /// a resolved path.
 pub fn local_display(path: &Path) -> String {
@@ -17,15 +69,15 @@ pub fn local_display(path: &Path) -> String {
 }
 
 /// The folder above `path` on this machine; none at the root of a disk.
-pub fn local_parent(path: &str) -> Option<String> {
+fn local_parent(path: &str) -> Option<String> {
     Path::new(path).parent().map(|parent| parent.to_string_lossy().to_string()).filter(|p| !p.is_empty())
 }
 
-pub fn local_join(dir: &str, name: &str) -> String {
+fn local_join(dir: &str, name: &str) -> String {
     Path::new(dir).join(name).to_string_lossy().to_string()
 }
 
-pub fn local_name(path: &str) -> String {
+fn local_name(path: &str) -> String {
     Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string())
 }
 
@@ -84,12 +136,11 @@ pub fn check_name(name: &str) -> Result<(), String> {
 /// True if a name a server gave is one name on this machine, and not a path. A server, or whoever
 /// stands on the way of plain FTP, may answer `..\\..\\x.exe` or `C:x.exe`: joined to a folder of
 /// Windows, such a name would write outside of it.
-pub fn stays_in_folder(name: &str, windows: bool) -> bool {
+fn stays_in_folder(name: &str, windows: bool) -> bool {
     !matches!(name, "" | "." | "..") && !name.contains(['/', '\0']) && !(windows && name.contains(['\\', ':']))
 }
 
-/// True if `dest` is `source` or lies inside it: a folder cannot go into itself.
-pub fn inside(source: &str, dest: &str, local: bool) -> bool {
+fn inside(source: &str, dest: &str, local: bool) -> bool {
     if local {
         if cfg!(windows) {
             return Path::new(&dest.to_lowercase()).starts_with(source.to_lowercase());
@@ -98,11 +149,6 @@ pub fn inside(source: &str, dest: &str, local: bool) -> bool {
     }
     let source = source.trim_end_matches('/');
     dest == source || dest.starts_with(&format!("{source}/")) || (source.is_empty() && dest.starts_with('/'))
-}
-
-/// The two paths of a rename are on two disks: the system cannot move one there.
-pub fn crosses_devices(e: &std::io::Error) -> bool {
-    e.kind() == std::io::ErrorKind::CrossesDevices
 }
 
 #[cfg(test)]

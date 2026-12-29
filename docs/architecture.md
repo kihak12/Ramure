@@ -84,11 +84,15 @@ What was settled there holds for the next contexts:
 - **An error is a sentence for the user,** until a rule or the interface has to tell one from
   another: it is then an enum, such as `Unread`, and the use case writes the sentence.
 - **A type that crosses to the interface is in `model/`,** with its `serde` derives.
+- **Adapters that differ say how, not who they are.** This machine, SFTP and FTP implement the same
+  port, `FileSystem`. A transfer never asks whether a place is local: it asks what changes its rule,
+  `replaces_in_one_step()` or `trusts_names()`.
 
 **The tests.** A use case is tested on the ports in memory of `secondary/memory/`, without a
-database, a keyring or a disk. They are adapters like the others, but the use cases are in the other
-crate, which cannot depend on `ramure`: `domain/lib.rs` therefore builds this folder too, for its
-tests only. An adapter keeps its own tests, on a real file or a real server.
+database, a keyring, a disk or a server: `MemoryFs` even cuts its connection in the middle of a
+file. They are adapters like the others, but the use cases are in the other crate, which cannot
+depend on `ramure`: `domain/lib.rs` therefore builds this folder too, for its tests only. An
+adapter keeps its own tests, on a real file or a real server.
 
 ## What the domain may use
 

@@ -18,7 +18,11 @@ use std::sync::{Arc, Mutex};
 use std::task::{ready, Context, Poll};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use ramure_domain::files::model::paths;
+use async_trait::async_trait;
+use ramure_domain::files::model::entry::{Entry, Kind, Listing, Meta, Stamp, seconds};
+use ramure_domain::files::model::error::FsError;
+use ramure_domain::files::model::paths::{self, Paths};
+use ramure_domain::files::ports::secondary::{FileSystem, Reader, Writer};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{CertificateError, DigitallySignedStruct, SignatureScheme};
@@ -29,8 +33,6 @@ use suppaftp::tokio::{AsyncRustlsConnector, AsyncRustlsStream, ImplAsyncFtpStrea
 use suppaftp::types::FileType;
 use suppaftp::{FtpError, Status};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-
-use super::{Entry, FsError, Kind, Listing, Meta};
 
 /// One FTP connection, plain or over TLS: the type of the TLS stream does not make it secure.
 type Client = ImplAsyncFtpStream<AsyncRustlsStream>;
@@ -274,6 +276,9 @@ fn dropped(e: &FtpError) -> bool {
     matches!(e, FtpError::ConnectionError(_) | FtpError::SecureError(_) | FtpError::BadResponse) || status_of(e) == Some(421)
 }
 
+/// The connections whose copy finished, that wait for the next one, and since when.
+type Spare = Arc<Mutex<Vec<(Client, Instant)>>>;
+
 /// The connection of a pane of an FTP host.
 pub struct Ftp {
     target: Target,
@@ -285,7 +290,7 @@ pub struct Ftp {
     /// The server gives the exact modified time of a file (MDTM).
     mdtm: bool,
     browse: tokio::sync::Mutex<Option<(Client, Instant)>>,
-    spare: Mutex<Vec<(Client, Instant)>>,
+    spare: Spare,
     /// The connection could not be opened again: the pane offers to connect.
     lost: AtomicBool,
 }
@@ -415,7 +420,7 @@ fn kind_of(file: &File) -> Kind {
 }
 
 fn modified_of(file: &File) -> Option<i64> {
-    super::seconds(file.modified()).filter(|s| *s > 0)
+    seconds(file.modified()).filter(|s| *s > 0)
 }
 
 fn meta_of(file: &File, mode: Option<u32>) -> Meta {
@@ -463,7 +468,7 @@ impl Ftp {
             tls,
             home: if home.is_empty() { "/".into() } else { home },
             browse: tokio::sync::Mutex::new(Some((client, Instant::now()))),
-            spare: Mutex::new(Vec::new()),
+            spare: Spare::default(),
             lost: AtomicBool::new(false),
         };
         Ok(ftp)
@@ -479,14 +484,6 @@ impl Ftp {
         let mut client = reach(target, Some(&config), Some(&verifier), false).await?;
         let _ = tokio::time::timeout(Duration::from_secs(5), client.quit()).await;
         Ok(())
-    }
-
-    pub fn home(&self) -> String {
-        self.home.clone()
-    }
-
-    pub fn is_lost(&self) -> bool {
-        self.lost.load(Ordering::Relaxed)
     }
 
     /// A connection that is still open, or none: a NOOP tells after a wait.
@@ -594,7 +591,7 @@ macro_rules! run {
 impl Ftp {
     /// The folder `path`, as the server names it: `~` is the home folder, a relative path starts
     /// there, and the server follows links and `..`.
-    pub async fn resolve(&self, path: &str) -> Result<String, FsError> {
+    async fn resolve(&self, path: &str) -> Result<String, FsError> {
         let path = path.trim();
         let wanted = match path {
             "" | "~" | "~/" => return Ok(self.home.clone()),
@@ -616,17 +613,47 @@ impl Ftp {
         Ok((lines, mlsd))
     }
 
-    /// The names of the folder `path`, with what each is, without following links.
-    pub async fn children(&self, path: &str) -> Result<Vec<(String, Meta)>, FsError> {
-        let (lines, mlsd) = self.lines(path).await?;
-        Ok(lines
-            .iter()
-            .filter_map(|line| parse_line(line, mlsd))
-            .map(|(file, mode)| (file.name().to_string(), meta_of(&file, mode)))
-            .collect())
+    /// A connection for a copy: one that waits, or a new one.
+    async fn spare_client(&self) -> Result<Client, FsError> {
+        loop {
+            let waiting = self.spare.lock().ok().and_then(|mut spare| spare.pop());
+            let Some((client, since)) = waiting else { break };
+            if let Some(client) = Self::alive(client, since).await {
+                return Ok(client);
+            }
+        }
+        match open(&self.target, self.tls.as_ref(), None).await {
+            Ok(client) => Ok(client),
+            Err(ConnectError::Other { message }) => Err(FsError::other(message)),
+            Err(_) => Err(FsError::Lost),
+        }
+    }
+}
+
+#[async_trait]
+impl FileSystem for Ftp {
+    fn paths(&self) -> Paths {
+        Paths::Remote
     }
 
-    pub async fn list(&self, path: &str) -> Result<Listing, FsError> {
+    fn trusts_names(&self) -> bool {
+        false
+    }
+
+    /// Some servers refuse to rename onto a file that exists.
+    fn replaces_in_one_step(&self) -> bool {
+        false
+    }
+
+    fn is_lost(&self) -> bool {
+        self.lost.load(Ordering::Relaxed)
+    }
+
+    async fn home(&self) -> Result<String, FsError> {
+        Ok(self.home.clone())
+    }
+
+    async fn list(&self, path: &str) -> Result<Listing, FsError> {
         let path = self.resolve(path).await?;
         let (lines, mlsd) = self.lines(&path).await?;
         let mut entries = Vec::new();
@@ -656,8 +683,17 @@ impl Ftp {
         Ok(Listing { path, parent, entries })
     }
 
+    async fn children(&self, path: &str) -> Result<Vec<(String, Meta)>, FsError> {
+        let (lines, mlsd) = self.lines(path).await?;
+        Ok(lines
+            .iter()
+            .filter_map(|line| parse_line(line, mlsd))
+            .map(|(file, mode)| (file.name().to_string(), meta_of(&file, mode)))
+            .collect())
+    }
+
     /// What is at `path`; none when nothing is there.
-    pub async fn lstat(&self, path: &str) -> Result<Option<Meta>, FsError> {
+    async fn lstat(&self, path: &str) -> Result<Option<Meta>, FsError> {
         let Some(parent) = paths::remote_parent(path) else {
             return Ok(Some(Meta { kind: Kind::Dir, size: 0, mode: None, modified: None }));
         };
@@ -687,7 +723,7 @@ impl Ftp {
     }
 
     /// What is at `path`, a link followed as far as the server says.
-    pub async fn stat(&self, path: &str) -> Result<Meta, FsError> {
+    async fn stat(&self, path: &str) -> Result<Meta, FsError> {
         let meta = self.lstat(path).await?.ok_or_else(|| FsError::other(format!("{path} does not exist, or no longer does.")))?;
         if meta.kind != Kind::Link {
             return Ok(meta);
@@ -699,11 +735,10 @@ impl Ftp {
         Ok(Meta { kind: if size.is_some() { Kind::File } else { Kind::Other }, size: size.unwrap_or(0) as u64, ..meta })
     }
 
-    /// "size:seconds" of a file, from the exact time the server gives; an error when it gives none
-    /// (guidelines, 9.24: a change is never sent over a file Ramure cannot check).
-    pub async fn stamp(&self, path: &str) -> Result<Option<String>, FsError> {
+    /// From the exact time the server gives; an error when it gives none.
+    async fn stamp(&self, path: &str) -> Result<Option<Stamp>, FsError> {
         if self.mlst {
-            return Ok(self.lstat(path).await?.map(|meta| format!("{}:{}", meta.size, meta.modified.unwrap_or(0))));
+            return Ok(self.lstat(path).await?.map(|meta| Stamp { size: meta.size, modified: meta.modified.unwrap_or(0) }));
         }
         if !self.mdtm {
             return Err(FsError::other(format!("The server does not say when {path} was changed.")));
@@ -718,88 +753,61 @@ impl Ftp {
                 Err(e) => Err(e),
             }
         })?;
-        Ok(found.map(|(seconds, size)| format!("{size}:{seconds}")))
+        Ok(found.map(|(modified, size)| Stamp { size: size as u64, modified }))
     }
 
-    pub async fn mkdir(&self, path: &str) -> Result<(), FsError> {
+    async fn mkdir(&self, path: &str) -> Result<(), FsError> {
         run!(self, path, |client| client.mkdir(path))
     }
 
-    /// Creates an empty file; refused if something of that name is there.
-    pub async fn create_file(&self, path: &str) -> Result<(), FsError> {
+    async fn create_file(&self, path: &str) -> Result<(), FsError> {
         if self.lstat(path).await?.is_some() {
             return Err(FsError::other(format!("{path} already exists.")));
         }
         run!(self, path, |client| async { client.put_file(path, &mut tokio::io::empty()).await.map(drop) })
     }
 
-    pub async fn rename(&self, from: &str, to: &str) -> Result<(), FsError> {
+    async fn rename(&self, from: &str, to: &str) -> Result<(), FsError> {
         run!(self, from, |client| client.rename(from, to))
     }
 
-    pub async fn remove_file(&self, path: &str) -> Result<(), FsError> {
+    async fn remove_file(&self, path: &str) -> Result<(), FsError> {
         run!(self, path, |client| client.rm(path))
     }
 
-    pub async fn remove_dir(&self, path: &str) -> Result<(), FsError> {
+    async fn remove_dir(&self, path: &str) -> Result<(), FsError> {
         run!(self, path, |client| client.rmdir(path))
     }
 
-    /// Best effort: a server without `SITE CHMOD` keeps its default permissions.
-    pub async fn set_mode(&self, path: &str, mode: u32) {
-        let command = format!("SITE CHMOD {mode:o} {path}");
-        let _: Result<_, FsError> = async { run!(self, path, |client| client.custom_command(command.as_str(), &[Status::CommandOk])) }.await;
-    }
-
-    /// A connection for a copy: one that waits, or a new one.
-    async fn spare_client(&self) -> Result<Client, FsError> {
-        loop {
-            let waiting = self.spare.lock().ok().and_then(|mut spare| spare.pop());
-            let Some((client, since)) = waiting else { break };
-            if let Some(client) = Self::alive(client, since).await {
-                return Ok(client);
-            }
-        }
-        match open(&self.target, self.tls.as_ref(), None).await {
-            Ok(client) => Ok(client),
-            Err(ConnectError::Other { message }) => Err(FsError::other(message)),
-            Err(_) => Err(FsError::Lost),
-        }
-    }
-
-    /// A connection whose copy finished: it waits for the next one.
-    fn give_back(&self, client: Client) {
-        if let Ok(mut spare) = self.spare.lock()
-            && spare.len() < SPARE
-        {
-            spare.push((client, Instant::now()));
-        }
-    }
-
     /// Opens a file to read it, on a connection of its own.
-    pub async fn reader(self: &Arc<Self>, path: &str) -> Result<Box<dyn AsyncRead + Send + Unpin>, FsError> {
+    async fn reader(&self, path: &str) -> Result<Reader, FsError> {
         let mut client = self.spare_client().await?;
         let stream = match tokio::time::timeout(ANSWER, client.retr_as_stream(path)).await {
             Ok(Ok(stream)) => stream,
             Ok(Err(e)) => return Err(self.error(&e, path)),
             Err(_) => return Err(FsError::other(format!("The server did not answer in time about {path}."))),
         };
-        Ok(Box::new(Copying { ftp: self.clone(), client: Some(client), stream: Some(stream), finishing: None }))
+        Ok(Box::new(Copying { spare: self.spare.clone(), client: Some(client), stream: Some(stream), finishing: None }))
     }
 
     /// Creates a file, or empties the one there, to write it, on a connection of its own.
-    pub async fn writer(self: &Arc<Self>, path: &str) -> Result<Box<dyn AsyncWrite + Send + Unpin>, FsError> {
+    async fn writer(&self, path: &str) -> Result<Writer, FsError> {
         let mut client = self.spare_client().await?;
         let stream = match tokio::time::timeout(ANSWER, client.put_with_stream(path)).await {
             Ok(Ok(stream)) => stream,
             Ok(Err(e)) => return Err(self.error(&e, path)),
             Err(_) => return Err(FsError::other(format!("The server did not answer in time about {path}."))),
         };
-        Ok(Box::new(Copying { ftp: self.clone(), client: Some(client), stream: Some(stream), finishing: None }))
+        Ok(Box::new(Copying { spare: self.spare.clone(), client: Some(client), stream: Some(stream), finishing: None }))
     }
 
-    /// Closes the connections: the pane chose another place.
-    pub async fn close(&self) {
+    /// Best effort: a server without `SITE CHMOD` keeps its default permissions.
+    async fn set_mode(&self, path: &str, mode: u32) {
+        let command = format!("SITE CHMOD {mode:o} {path}");
+        let _: Result<_, FsError> = async { run!(self, path, |client| client.custom_command(command.as_str(), &[Status::CommandOk])) }.await;
+    }
+
+    async fn close(&self) {
         if let Some((mut client, _)) = self.browse.lock().await.take() {
             let _ = tokio::time::timeout(Duration::from_secs(3), client.quit()).await;
         }
@@ -815,13 +823,23 @@ type Finishing = Pin<Box<dyn Future<Output = Result<(), FtpError>> + Send>>;
 /// of the writer, reads the reply of the server: only that reply says that the file is whole.
 /// The connection then waits for the next copy; one dropped before is closed.
 struct Copying {
-    ftp: Arc<Ftp>,
+    /// Where the connection goes once the file is whole.
+    spare: Spare,
     client: Option<Client>,
     stream: Option<TransferStream<AsyncRustlsStream>>,
     finishing: Option<Finishing>,
 }
 
 impl Copying {
+    /// A connection whose copy finished: it waits for the next one.
+    fn give_back(&self, client: Client) {
+        if let Ok(mut spare) = self.spare.lock()
+            && spare.len() < SPARE
+        {
+            spare.push((client, Instant::now()));
+        }
+    }
+
     /// Polls the end of the transfer, started the first time.
     fn poll_finish(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         if self.finishing.is_none() {
@@ -834,7 +852,7 @@ impl Copying {
         match result {
             Ok(()) => {
                 if let Some(client) = self.client.take() {
-                    self.ftp.give_back(client);
+                    self.give_back(client);
                 }
                 Poll::Ready(Ok(()))
             }
@@ -977,8 +995,8 @@ mod tests {
         assert!(Ftp::check_certificate(&blank, accepted.clone(), None).await.is_ok());
         let wrong = Target { password: "not-it".into(), ..target.clone() };
         assert!(matches!(Ftp::connect(wrong, accepted.clone(), None).await, Err(ConnectError::Auth { .. })));
-        let ftp = Arc::new(Ftp::connect(target, accepted, None).await.unwrap());
-        let base = paths::remote_join(&ftp.home(), &format!("ramure-ftp-{}", uuid::Uuid::new_v4()));
+        let ftp = Ftp::connect(target, accepted, None).await.unwrap();
+        let base = paths::remote_join(&ftp.home().await.unwrap(), &format!("ramure-ftp-{}", uuid::Uuid::new_v4()));
         ftp.mkdir(&base).await.unwrap();
         assert_eq!(ftp.resolve(&base).await.unwrap(), base);
 
@@ -996,7 +1014,7 @@ mod tests {
         let entry = listing.entries.iter().find(|e| e.name == "notes v2.txt").unwrap();
         assert_eq!((entry.kind, entry.size), (Kind::File, body.len() as u64));
         assert_eq!(ftp.lstat(&file).await.unwrap().map(|m| m.size), Some(body.len() as u64));
-        assert!(ftp.stamp(&file).await.unwrap().unwrap().starts_with(&format!("{}:", body.len())));
+        assert_eq!(ftp.stamp(&file).await.unwrap().map(|stamp| stamp.size), Some(body.len() as u64));
 
         // Read back byte for byte: binary, not ASCII.
         let mut back = Vec::new();
