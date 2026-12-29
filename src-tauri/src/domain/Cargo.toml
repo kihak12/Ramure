@@ -1,0 +1,14 @@
+# The rules of Ramure, apart from the technologies they are used with (docs/architecture.md).
+# What is not named here cannot be used here: neither Tauri, nor git, nor the network, nor SQLite.
+[package]
+name = "ramure-domain"
+# Never published nor shown: the version of Ramure is the one of the package `ramure`.
+version = "0.0.0"
+publish = false
+description = "The rules of Ramure"
+license = "MIT"
+edition = "2024"
+rust-version = "1.90"
+
+[lib]
+path = "lib.rs"

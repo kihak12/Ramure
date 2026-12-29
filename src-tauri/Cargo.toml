@@ -1,3 +1,9 @@
+# The domain is a crate of its own, inside `src`: what its Cargo.toml does not name cannot be used
+# there. `cargo test` and `cargo build` take both.
+[workspace]
+members = ["src/domain"]
+default-members = [".", "src/domain"]
+
 [package]
 name = "ramure"
 version = "0.7.0"
@@ -15,6 +21,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
+ramure-domain = { path = "src/domain" }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"

@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{ready, Context, Poll};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
+use ramure_domain::files::model::paths;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{CertificateError, DigitallySignedStruct, SignatureScheme};
@@ -29,7 +30,7 @@ use suppaftp::types::FileType;
 use suppaftp::{FtpError, Status};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
-use super::{paths, Entry, FsError, Kind, Listing, Meta};
+use super::{Entry, FsError, Kind, Listing, Meta};
 
 /// One FTP connection, plain or over TLS: the type of the TLS stream does not make it secure.
 type Client = ImplAsyncFtpStream<AsyncRustlsStream>;

@@ -1,5 +1,5 @@
 // Tests of the branch that a lane of the graph stands for (src/lib/git/lane.ts). The rows are
-// those that the core gives (src-tauri/src/git/graph.rs): for each row, the column of its commit
+// those that the core gives (src-tauri/src/domain/git/model/graph.rs): for each row, the column of its commit
 // and its segments toward the next row, [start column, end column, lane]. Run by `npm test`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

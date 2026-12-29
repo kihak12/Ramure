@@ -3925,6 +3925,7 @@ dependencies = [
  "log",
  "png",
  "portable-pty",
+ "ramure-domain",
  "rand",
  "roxmltree",
  "rusqlite",
@@ -3950,6 +3951,10 @@ dependencies = [
  "windows-core",
  "x509-cert",
 ]
+
+[[package]]
+name = "ramure-domain"
+version = "0.0.0"
 
 [[package]]
 name = "rand"

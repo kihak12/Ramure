@@ -9,12 +9,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use ramure_domain::files::model::paths;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::State;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use super::{paths, FilesState, Fs, FsError, Kind, Meta, Place};
+use super::{FilesState, Fs, FsError, Kind, Meta, Place};
 
 /// The size of a read: large enough for the parallel requests of SFTP to fill the network.
 const CHUNK: usize = 256 * 1024;
