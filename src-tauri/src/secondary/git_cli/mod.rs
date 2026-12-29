@@ -19,6 +19,8 @@ mod restoring;
 mod run;
 #[cfg(test)]
 pub mod scratch;
+#[cfg(unix)]
+mod session;
 pub mod shell;
 mod staging;
 mod working_tree;

@@ -12,6 +12,8 @@ use ramure_domain::git::ports::secondary::{Cloning, Found, NotCloned};
 #[cfg(windows)]
 use super::job::Job;
 use super::run::{command, text};
+#[cfg(unix)]
+use super::session;
 
 /// The clone in progress, if there is one. One at a time.
 #[derive(Default)]
@@ -24,7 +26,8 @@ pub struct Clones {
 struct Running {
     git: Child,
     /// With the programs it starts: the real git when this one is only its launcher, then
-    /// `git-remote-https` or `ssh`. `None` when Windows refused: git is then ended alone.
+    /// `git-remote-https` or `ssh`. `None` when Windows refused: git is then ended alone. Elsewhere,
+    /// they are the session that git leads.
     #[cfg(windows)]
     job: Option<Job>,
 }
@@ -43,6 +46,8 @@ impl Running {
         if let Some(job) = &self.job {
             job.end();
         }
+        #[cfg(unix)]
+        session::end(&self.git);
         let _ = self.git.kill();
     }
 }
@@ -87,6 +92,8 @@ impl Cloning for Clones {
         if let Some(parent) = dest.parent() {
             cmd.current_dir(parent);
         }
+        #[cfg(unix)]
+        session::apart(&mut cmd);
         let mut git = cmd.spawn().map_err(|e| failed(format!("Could not start git: {e}. Check that git is installed.")))?;
         let mut stderr = git.stderr.take().ok_or_else(|| failed("The output of git is unavailable. Try again."))?;
         self.stopped.store(false, Ordering::SeqCst);
@@ -232,7 +239,6 @@ mod tests {
     }
 
     /// Over HTTP and SSH, another program holds the connection: `git-remote-http`, `ssh`.
-    #[cfg(windows)]
     #[test]
     fn the_programs_that_git_starts_stop_with_it() {
         stop_a_clone_from("http");
