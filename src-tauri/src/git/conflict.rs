@@ -6,8 +6,7 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
 
-use super::work::{Status, status};
-use super::{CommandLog, Done, Failed, Opts, blocking, exec, step};
+use super::{CommandLog, Opts, Reply, Status, blocking, exec, status, step};
 
 /// Beyond this size, the file is not opened in the editor: it is resolved by keeping one side.
 const MAX_BYTES: usize = 2_000_000;
@@ -86,8 +85,6 @@ pub fn write(commands: &mut Vec<CommandLog>, repo: &Path, file: &str, content: &
     step(commands, repo, &["add", "--", file]).map(drop)
 }
 
-type Reply<T> = Result<Done<T>, Failed>;
-
 #[tauri::command]
 pub async fn git_conflict_read(repo: String, path: String) -> Reply<ConflictFile> {
     blocking(move |j| read(j, Path::new(&repo), &path)).await
@@ -108,7 +105,7 @@ mod tests {
     use super::*;
     use crate::frozen;
     use crate::git::ops::{HistoryOp, RefOp, history, operate, ref_op};
-    use crate::git::work::tests::Scratch;
+    use crate::secondary::git_cli::scratch::Scratch;
     use crate::git::work::{commit, stage as stage_files};
 
     #[test]

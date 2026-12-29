@@ -9,6 +9,8 @@ use ramure_domain::files::use_cases::Places;
 use ramure_domain::files::use_cases::browse_files::Browse;
 use ramure_domain::files::use_cases::connect_to_host::Connect;
 use ramure_domain::files::use_cases::transfer_files::Transfers;
+use ramure_domain::git::ports::primary::ReadRepository;
+use ramure_domain::git::use_cases::read_repository::Reading;
 use ramure_domain::hosts::ports::primary::{ExchangeHosts, ManageHosts, ManageKeys, ManageSecrets};
 use ramure_domain::hosts::use_cases::Book;
 use ramure_domain::hosts::use_cases::exchange_hosts::Exchange;
@@ -29,7 +31,7 @@ use tauri::{App, Builder, Manager, Wry};
 use crate::primary::tauri::dropped;
 use crate::primary::tauri::sessions::tunnel_changes;
 use crate::secondary::ftp::FtpClient;
-use crate::secondary::git_cli::shell;
+use crate::secondary::git_cli::{GitCli, shell};
 use crate::secondary::keyring::SystemKeyring;
 use crate::secondary::local_fs::LocalFs;
 use crate::secondary::log_files::LogFiles;
@@ -57,6 +59,7 @@ pub fn states(builder: Builder<Wry>) -> Builder<Wry> {
     let places = Arc::new(Places::of(Arc::new(LocalFs(user.clone()))));
     let browse = Browse { places: places.clone() };
     let transfers = Transfers::new(places.clone(), Arc::new(System));
+    let reading = Reading { git: Arc::new(GitCli), clock: Arc::new(System) };
     builder
         .manage(Arc::new(keys) as Arc<dyn ManageKeys>)
         .manage(Arc::new(secrets) as Arc<dyn ManageSecrets>)
@@ -64,6 +67,7 @@ pub fn states(builder: Builder<Wry>) -> Builder<Wry> {
         .manage(Arc::new(transfers) as Arc<dyn TransferFiles>)
         .manage(places)
         .manage(dropped::Dragged::default())
+        .manage(Arc::new(reading) as Arc<dyn ReadRepository>)
         .manage(git::clone::CloneState::default())
         .manage(update::Updates::default())
         .manage(appicon::AppIcon::default())

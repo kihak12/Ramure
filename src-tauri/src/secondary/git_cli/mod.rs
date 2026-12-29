@@ -1,5 +1,128 @@
-//! git, as the program installed on the machine.
+//! Git, as the program installed on the machine: its arguments, its output and its messages. What is
+//! read of a repository, and what it means, is in the domain.
 
 pub mod history;
+pub mod refs;
 pub mod run;
+#[cfg(test)]
+pub mod scratch;
 pub mod shell;
+pub mod working_tree;
+
+use std::cell::{OnceCell, RefCell};
+use std::path::{Path, PathBuf};
+use std::process::Output;
+
+use ramure_domain::git::model::changes::Diff;
+use ramure_domain::git::model::command_log::CommandLog;
+use ramure_domain::git::ports::secondary::{Git, Repository};
+
+use run::{Opts, quiet, run as unlogged, step, step_capped, step_with, text, utf8};
+
+/// Beyond this, the diff is cut: the interface would not show more anyway.
+const MAX_DIFF_BYTES: usize = 1_000_000;
+
+pub struct GitCli;
+
+impl Git for GitCli {
+    fn open(&self, folder: &str) -> Box<dyn Repository> {
+        Box::new(Repo { dir: folder.into(), log: RefCell::default(), has_head: OnceCell::new() })
+    }
+}
+
+/// A folder to run git in, and what was run there.
+struct Repo {
+    dir: PathBuf,
+    log: RefCell<Vec<CommandLog>>,
+    /// Whether HEAD has a commit: some commands fail when it is named and has none. Read once.
+    has_head: OnceCell<bool>,
+}
+
+impl Repository for Repo {
+    fn commands(&self) -> Vec<CommandLog> {
+        self.log.borrow().clone()
+    }
+}
+
+impl Repo {
+    fn step(&self, args: &[&str]) -> Result<Vec<u8>, String> {
+        step(&mut self.log.borrow_mut(), &self.dir, args)
+    }
+
+    fn step_with(&self, args: &[&str], opts: Opts) -> Result<Output, String> {
+        step_with(&mut self.log.borrow_mut(), &self.dir, args, opts)
+    }
+
+    /// Runs a git command that writes a diff, and reads it up to `MAX_DIFF_BYTES`: git is stopped
+    /// beyond.
+    fn diff(&self, args: &[&str], opts: Opts) -> Result<Diff, String> {
+        let (raw, truncated) = step_capped(&mut self.log.borrow_mut(), &self.dir, args, opts, MAX_DIFF_BYTES)?;
+        Ok(Diff { text: utf8(&raw), truncated })
+    }
+
+    fn has_head(&self) -> bool {
+        *self.has_head.get_or_init(|| quiet(&self.dir, &["rev-parse", "--verify", "-q", "HEAD"]).is_some())
+    }
+}
+
+pub fn git_dir(repo: &Path) -> Option<PathBuf> {
+    unlogged(repo, &["rev-parse", "--absolute-git-dir"]).ok().map(|out| PathBuf::from(text(&out)))
+}
+
+/// Operation in progress in the repository, from the files that git leaves in `.git`.
+pub fn operation(repo: &Path) -> Option<&'static str> {
+    let dir = git_dir(repo)?;
+    // A rebase stopped on a commit also leaves CHERRY_PICK_HEAD: it is tested first.
+    if dir.join("rebase-merge").is_dir() || dir.join("rebase-apply").is_dir() {
+        Some("rebase")
+    } else if dir.join("CHERRY_PICK_HEAD").exists() {
+        Some("cherry-pick")
+    } else if dir.join("REVERT_HEAD").exists() {
+        Some("revert")
+    } else if dir.join("MERGE_HEAD").exists() {
+        Some("merge")
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use ramure_domain::git::ports::primary::ReadRepository;
+
+    use super::run::ms;
+    use super::scratch::reading;
+
+    /// Measures a real repository: `RAMURE_TEST_REPO=/path cargo test real_repo -- --nocapture`.
+    #[test]
+    fn real_repo_loads() {
+        let Ok(path) = std::env::var("RAMURE_TEST_REPO") else { return };
+        let limit = std::env::var("RAMURE_TEST_LIMIT").ok().and_then(|v| v.parse().ok());
+        let start = Instant::now();
+        let result = reading().history(&path, limit).expect("loading the repository");
+        println!(
+            "{}: {} commits, {} lanes, truncated = {}, WIP = {} files",
+            result.name,
+            result.commits.len(),
+            result.max_lanes,
+            result.truncated,
+            result.wip_files
+        );
+        println!(
+            "git {:.0} ms, parse {:.0} ms, lanes {:.0} ms, total {:.0} ms",
+            result.timings.git_ms,
+            result.timings.parse_ms,
+            result.timings.layout_ms,
+            ms(start)
+        );
+        let json = serde_json::to_string(&result).unwrap();
+        println!("IPC payload: {:.1} MB", json.len() as f64 / 1_048_576.0);
+        // `RAMURE_TEST_DUMP=file.json`: writes the reply, to test the interface outside Tauri.
+        if let Ok(dump) = std::env::var("RAMURE_TEST_DUMP") {
+            std::fs::write(dump, &json).expect("writing the test file");
+        }
+        assert!(!result.commits.is_empty());
+    }
+}

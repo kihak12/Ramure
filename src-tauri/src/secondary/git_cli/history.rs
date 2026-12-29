@@ -1,77 +1,22 @@
-//! Reading the history: `git log` → parsed commits → rows of the graph.
+//! The history: `git log` → parsed commits, what a commit changes, and what tells two branches
+//! apart.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::Path;
 use std::time::Instant;
 
-use ramure_domain::git::model::graph;
-use serde::Serialize;
+use ramure_domain::git::model::changes::{Diff, FileChange, Lines};
+use ramure_domain::git::model::command_log::CommandLog;
+use ramure_domain::git::model::history::{Commit, RefLabel};
+use ramure_domain::git::model::refs::BranchRef;
+use ramure_domain::git::ports::secondary::{Commits, History};
 
-use super::run::{CommandLog, ms, step, text};
+use super::Repo;
+use super::run::{Opts, ms, run, step, text, utf8};
+use super::working_tree::kind_of;
 
 /// Fields separated by 0x1f, commits ended by 0x1e: neither of these bytes appears in a subject.
 const FORMAT: &str = "--format=%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1e";
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct RefLabel {
-    pub name: String,
-    /// `head` (current branch), `local`, `remote`, `tag` or `detached`.
-    pub kind: &'static str,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CommitRow {
-    pub sha: String,
-    pub parents: Vec<String>,
-    pub author: String,
-    /// Author date, in Unix seconds.
-    pub time: i64,
-    pub refs: Vec<RefLabel>,
-    pub subject: String,
-    pub lane: u16,
-    pub edges: Vec<[u16; 3]>,
-    /// The “work in progress” row, put at the top when the working tree is not clean.
-    pub wip: bool,
-    /// True if no remote branch can reach the commit: it has not been pushed.
-    /// Always false when the repository tracks no remote branch.
-    pub local_only: bool,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Timings {
-    pub git_ms: f64,
-    pub parse_ms: f64,
-    pub layout_ms: f64,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LogResult {
-    /// Root of the repository.
-    pub repo: String,
-    pub name: String,
-    pub branch: Option<String>,
-    pub commits: Vec<CommitRow>,
-    pub max_lanes: u16,
-    /// True if the history goes beyond the limit asked for.
-    pub truncated: bool,
-    pub wip_files: usize,
-    pub timings: Timings,
-    /// git commands run, for the command log.
-    pub commands: Vec<CommandLog>,
-}
-
-#[derive(Debug, PartialEq)]
-struct Meta {
-    sha: String,
-    parents: Vec<String>,
-    author: String,
-    time: i64,
-    refs: Vec<RefLabel>,
-    subject: String,
-}
 
 /// Decorations in the `--decorate=full` format:
 /// `HEAD -> refs/heads/main, tag: refs/tags/v1, refs/remotes/origin/main`.
@@ -103,7 +48,7 @@ fn parse_refs(decorations: &str) -> Vec<RefLabel> {
     refs
 }
 
-fn parse_log(raw: &str) -> Vec<Meta> {
+fn parse_log(raw: &str) -> Vec<Commit> {
     let mut commits = Vec::new();
     for record in raw.split('\x1e') {
         let record = record.trim_start_matches(['\n', '\r']);
@@ -121,7 +66,7 @@ fn parse_log(raw: &str) -> Vec<Meta> {
         ) else {
             continue;
         };
-        commits.push(Meta {
+        commits.push(Commit {
             sha: sha.to_string(),
             parents: parents.split_whitespace().map(str::to_string).collect(),
             author: author.to_string(),
@@ -133,168 +78,177 @@ fn parse_log(raw: &str) -> Vec<Meta> {
     commits
 }
 
-/// Finds the commits that no remote branch contains.
-/// `commits` is in topological order: each commit comes before its parents.
-fn find_local_only(commits: &[Meta]) -> Vec<bool> {
-    let is_remote = |meta: &Meta| meta.refs.iter().any(|r| r.kind == "remote");
-    if !commits.iter().any(is_remote) {
-        // No remote branch known: the distinction has no meaning.
-        return vec![false; commits.len()];
+/// Parses the output of `git diff --name-status -z`: `M\0path\0` or `R100\0old\0new\0`.
+fn parse_name_status(raw: &[u8]) -> Vec<FileChange> {
+    let mut files = Vec::new();
+    let mut entries = raw.split(|b| *b == 0).filter(|e| !e.is_empty());
+    while let Some(code) = entries.next() {
+        let code = code[0];
+        let Some(first) = entries.next() else { break };
+        if matches!(code, b'R' | b'C') {
+            let Some(new) = entries.next() else { break };
+            files.push(FileChange { path: utf8(new), old_path: Some(utf8(first)), kind: kind_of(code), lines: None });
+        } else {
+            files.push(FileChange { path: utf8(first), old_path: None, kind: kind_of(code), lines: None });
+        }
     }
-    let mut pushed: HashSet<&str> = HashSet::new();
-    commits
-        .iter()
-        .map(|meta| {
-            let on_remote = is_remote(meta) || pushed.contains(meta.sha.as_str());
-            if on_remote {
-                // Every ancestor of a pushed commit is pushed too.
-                pushed.extend(meta.parents.iter().map(String::as_str));
-            }
-            !on_remote
-        })
-        .collect()
+    files
 }
 
-/// Counts the changed files in the output of `git status --porcelain -z`.
-fn count_changes(status: &[u8]) -> usize {
-    let mut count = 0;
-    let mut skip_next = false;
-    for entry in status.split(|b| *b == 0) {
+/// Reads `git diff --numstat -z`: the lines added and removed, by path (the new path of a
+/// rename). A binary file gives `-` for both.
+fn parse_numstat(raw: &[u8]) -> HashMap<String, Lines> {
+    let mut counts = HashMap::new();
+    let mut entries = raw.split(|b| *b == 0);
+    while let Some(entry) = entries.next() {
         if entry.is_empty() {
             continue;
         }
-        if skip_next {
-            // Old path of a rename: it belongs to the previous entry.
-            skip_next = false;
+        let mut parts = entry.splitn(3, |b| *b == b'\t');
+        let (Some(added), Some(removed), Some(path)) = (parts.next(), parts.next(), parts.next()) else {
             continue;
-        }
-        count += 1;
-        if entry.len() > 2 && matches!(entry[0], b'R' | b'C') {
-            skip_next = true;
-        }
+        };
+        // A rename: the path is empty, the old and the new paths follow.
+        let path = if path.is_empty() {
+            let _old = entries.next();
+            let Some(new) = entries.next() else { break };
+            new
+        } else {
+            path
+        };
+        let number = |field: &[u8]| std::str::from_utf8(field).ok().and_then(|f| f.parse::<u32>().ok());
+        let lines = match (number(added), number(removed)) {
+            (Some(added), Some(removed)) => Lines { added, removed, binary: false },
+            _ => Lines { added: 0, removed: 0, binary: true },
+        };
+        counts.insert(utf8(path), lines);
     }
-    count
+    counts
 }
 
-pub fn load(dir: &Path, limit: Option<u32>) -> Result<LogResult, String> {
-    let mut commands = Vec::new();
+/// How many commits `branch` holds that `other` does not, then the reverse.
+pub fn apart(journal: &mut Vec<CommandLog>, repo: &Path, branch: &BranchRef, other: &BranchRef) -> Result<(u32, u32), String> {
+    let range = format!("{}...{}", branch.full(), other.full());
+    let out = text(&step(journal, repo, &["rev-list", "--left-right", "--count", &range])?);
+    let mut counts = out.split_whitespace().map(|n| n.parse::<u32>().unwrap_or(0));
+    Ok((counts.next().unwrap_or(0), counts.next().unwrap_or(0)))
+}
 
-    let top = step(&mut commands, dir, &["rev-parse", "--show-toplevel"])
-        .map_err(|e| format!("This folder is not a Git repository. {e}"))?;
-    let top = text(&top);
-    let root = Path::new(&top);
-    let name = root
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| top.clone());
-
-    let head = step(&mut commands, root, &["rev-parse", "--verify", "--quiet", "HEAD"])
-        .ok()
-        .map(|b| text(&b))
-        .filter(|s| !s.is_empty());
-    let branch = step(&mut commands, root, &["symbolic-ref", "--short", "--quiet", "HEAD"])
-        .ok()
-        .map(|b| text(&b))
-        .filter(|s| !s.is_empty());
-
-    // One commit more than the limit: that is what reveals a truncated history.
-    let limit = limit.filter(|n| *n > 0).map(|n| n as usize);
-    let max_count = limit.map(|n| format!("--max-count={}", n + 1));
-    let mut args = vec!["log", "--topo-order", "--decorate=full", FORMAT];
-    if let Some(max_count) = &max_count {
-        args.push(max_count);
-    }
-    // Neither the stash nor the backups Ramure creates before it rewrites history.
-    args.extend(["--exclude=refs/stash", "--exclude=refs/ramure/*", "--all"]);
-    if head.is_some() {
-        args.push("HEAD");
-    }
-
-    let start = Instant::now();
-    let raw = match step(&mut commands, root, &args) {
-        Ok(raw) => raw,
-        // A repository with no commit at all: git log fails, and the history is simply empty.
-        Err(_) if head.is_none() => Vec::new(),
-        Err(e) => return Err(e),
-    };
-    let git_ms = ms(start);
-
-    let start = Instant::now();
-    let mut metas = parse_log(&String::from_utf8_lossy(&raw));
-    let truncated = limit.is_some_and(|n| metas.len() > n);
-    if let Some(n) = limit {
-        metas.truncate(n);
-    }
-    let local_only = find_local_only(&metas);
-    let parse_ms = ms(start);
-
-    let wip_files = step(&mut commands, root, &["status", "--porcelain", "-z", "--untracked-files=all"])
-        .map(|out| count_changes(&out))
-        .unwrap_or(0);
-    let wip_parent = head.as_deref().filter(|_| wip_files > 0);
-
-    let start = Instant::now();
-    let mut input: Vec<(&str, Vec<&str>)> = Vec::with_capacity(metas.len() + 1);
-    if let Some(parent) = wip_parent {
-        input.push(("WIP", vec![parent]));
-    }
-    for meta in &metas {
-        input.push((meta.sha.as_str(), meta.parents.iter().map(String::as_str).collect()));
-    }
-    let (layout, max_lanes) = graph::assign_lanes(&input);
-    let layout_ms = ms(start);
-    drop(input);
-
-    let mut layout = layout.into_iter();
-    let mut commits = Vec::with_capacity(metas.len() + 1);
-    if let Some(parent) = wip_parent {
-        if let Some(row) = layout.next() {
-            commits.push(CommitRow {
-                sha: "WIP".into(),
-                parents: vec![parent.to_string()],
-                author: String::new(),
-                time: 0,
-                refs: Vec::new(),
-                subject: String::new(),
-                lane: row.lane,
-                edges: row.edges,
-                wip: true,
-                local_only: false,
-            });
+impl Repo {
+    /// What `sha` changes relative to `parent`, listed in `format`.
+    fn compare(&self, format: &str, sha: &str, parent: Option<&str>) -> Result<Vec<u8>, String> {
+        match parent {
+            Some(parent) => self.step(&["diff", format, "-z", "-M", parent, sha]),
+            // First commit: all of its content is an addition.
+            None => self.step(&["diff-tree", "--root", "--no-commit-id", "-r", format, "-z", "-M", sha]),
         }
     }
-    for ((meta, row), local_only) in metas.into_iter().zip(layout).zip(local_only) {
-        commits.push(CommitRow {
-            sha: meta.sha,
-            parents: meta.parents,
-            author: meta.author,
-            time: meta.time,
-            refs: meta.refs,
-            subject: meta.subject,
-            lane: row.lane,
-            edges: row.edges,
-            wip: false,
-            local_only,
-        });
+}
+
+impl History for Repo {
+    fn root(&self) -> Result<String, String> {
+        self.step(&["rev-parse", "--show-toplevel"]).map(|out| text(&out))
     }
 
-    Ok(LogResult {
-        repo: top,
-        name,
-        branch,
-        commits,
-        max_lanes,
-        truncated,
-        wip_files,
-        timings: Timings { git_ms, parse_ms, layout_ms },
-        commands,
-    })
+    fn head(&self) -> Option<String> {
+        let head = self.step(&["rev-parse", "--verify", "--quiet", "HEAD"]).ok().map(|out| text(&out)).filter(|s| !s.is_empty());
+        let _ = self.has_head.set(head.is_some());
+        head
+    }
+
+    fn branch(&self) -> Option<String> {
+        self.step(&["symbolic-ref", "--short", "--quiet", "HEAD"]).ok().map(|out| text(&out)).filter(|s| !s.is_empty())
+    }
+
+    fn commits(&self, most: Option<usize>) -> Result<Commits, String> {
+        let max_count = most.map(|n| format!("--max-count={n}"));
+        let mut args = vec!["log", "--topo-order", "--decorate=full", FORMAT];
+        args.extend(max_count.as_deref());
+        // Neither the stash nor the backups Ramure creates before it rewrites history.
+        args.extend(["--exclude=refs/stash", "--exclude=refs/ramure/*", "--all"]);
+        if self.has_head() {
+            args.push("HEAD");
+        }
+        let start = Instant::now();
+        let raw = match self.step(&args) {
+            Ok(raw) => raw,
+            // A repository with no commit at all: git log fails, and the history is simply empty.
+            Err(_) if !self.has_head() => Vec::new(),
+            Err(e) => return Err(e),
+        };
+        let git_ms = ms(start);
+        let start = Instant::now();
+        let list = parse_log(&String::from_utf8_lossy(&raw));
+        Ok(Commits { list, git_ms, parse_ms: ms(start) })
+    }
+
+    fn message(&self, sha: &str) -> Result<String, String> {
+        self.step(&["show", "-s", "--format=%B", sha]).map(|out| text(&out))
+    }
+
+    fn last_message(&self) -> Result<String, String> {
+        self.step(&["log", "-1", "--format=%B"]).map(|out| text(&out))
+    }
+
+    fn changes(&self, sha: &str, parent: Option<&str>) -> Result<Vec<FileChange>, String> {
+        self.compare("--name-status", sha, parent).map(|raw| parse_name_status(&raw))
+    }
+
+    fn line_counts(&self, sha: &str, parent: Option<&str>) -> Result<HashMap<String, Lines>, String> {
+        self.compare("--numstat", sha, parent).map(|raw| parse_numstat(&raw))
+    }
+
+    fn commit_diff(&self, sha: &str, parent: Option<&str>, path: &str, old_path: Option<&str>) -> Result<Diff, String> {
+        let mut args = match parent {
+            Some(parent) => vec!["diff", "--no-color", "--no-ext-diff", "-M", parent, sha, "--"],
+            None => vec!["diff-tree", "--root", "--no-commit-id", "-p", "--no-color", "--no-ext-diff", "-M", sha, "--"],
+        };
+        // Both paths are needed for git to recognize the rename.
+        args.extend(old_path);
+        args.push(path);
+        self.diff(&args, Opts::default())
+    }
+
+    fn apart(&self, branch: &BranchRef, other: &BranchRef) -> Result<(u32, u32), String> {
+        apart(&mut self.log.borrow_mut(), &self.dir, branch, other)
+    }
+
+    /// git 2.38 or later, which has `merge-tree --write-tree`.
+    fn merges_aside(&self) -> bool {
+        let Ok(out) = run(&self.dir, &["version"]) else { return false };
+        let version = text(&out);
+        let mut parts = version.split_whitespace().nth(2).unwrap_or("").split('.').map(|n| n.parse::<u32>().unwrap_or(0));
+        (parts.next().unwrap_or(0), parts.next().unwrap_or(0)) >= (2, 38)
+    }
+
+    fn merged_tree(&self, base: &str, sha: &str) -> Option<String> {
+        // Exit code 1: the merge has conflicts.
+        let opts = Opts { accepted: &[1], ..Opts::default() };
+        let out = self.step_with(&["merge-tree", "--write-tree", base, sha], opts).ok().filter(|out| out.status.success())?;
+        text(&out.stdout).lines().next().map(str::to_string)
+    }
+
+    fn only_on(&self, name: &str, sha: &str) -> Result<(u32, Option<String>), String> {
+        // `--exclude` takes the name without `refs/heads/`, and applies to the `--branches` after it.
+        let exclude = format!("--exclude={name}");
+        let mut args = vec![sha, "--not", exclude.as_str(), "--branches", "--remotes", "--tags"];
+        if self.has_head() {
+            args.push("HEAD");
+        }
+        let count = text(&self.step(&[&["rev-list", "--count"][..], &args].concat())?).parse().unwrap_or(0);
+        if count == 0 {
+            return Ok((0, None));
+        }
+        let last = text(&self.step(&[&["log", "-1", "--format=%s"][..], &args].concat())?);
+        Ok((count, Some(last)))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frozen;
+    use crate::secondary::git_cli::scratch::{Scratch, reading};
+    use ramure_domain::git::ports::primary::ReadRepository;
 
     #[test]
     fn refs_are_classified() {
@@ -333,89 +287,48 @@ mod tests {
     }
 
     #[test]
-    fn unpushed_commits_are_local_only() {
-        // d (main, local) → c (origin/main) → a; e (topic, local) → a.
-        let raw = "d\x1fc\x1fA\x1f4\x1fHEAD -> refs/heads/main\x1fd\x1e\
-e\x1fa\x1fA\x1f3\x1frefs/heads/topic\x1fe\x1e\
-c\x1fa\x1fA\x1f2\x1frefs/remotes/origin/main\x1fc\x1e\
-a\x1f\x1fA\x1f1\x1f\x1fa\x1e";
-        let commits = parse_log(raw);
-        assert_eq!(find_local_only(&commits), vec![true, true, false, false]);
+    fn name_status_is_parsed() {
+        let files = parse_name_status(b"M\0a.rs\0R087\0old.rs\0new.rs\0D\0gone.rs\0");
+        assert_eq!(files.len(), 3);
+        assert_eq!(files[1].kind, "renamed");
+        assert_eq!(files[1].path, "new.rs");
+        assert_eq!(files[1].old_path.as_deref(), Some("old.rs"));
+        assert_eq!(files[2].kind, "deleted");
     }
 
     #[test]
-    fn nothing_is_local_only_without_a_remote() {
-        let commits = parse_log("b\x1fa\x1fA\x1f2\x1fHEAD -> refs/heads/main\x1fb\x1e\na\x1f\x1fA\x1f1\x1f\x1fa\x1e");
-        assert_eq!(find_local_only(&commits), vec![false, false]);
+    fn numstat_is_parsed() {
+        let counts = parse_numstat(b"12\t3\ta.rs\0-\t-\tlogo.png\x000\t0\t\0old.rs\0new.rs\05\t0\tsp ace.md\0");
+        assert_eq!(counts.len(), 4);
+        assert_eq!(counts["a.rs"], Lines { added: 12, removed: 3, binary: false });
+        assert!(counts["logo.png"].binary, "a binary file has no count");
+        assert_eq!(counts["new.rs"], Lines { added: 0, removed: 0, binary: false }, "a rename counts under its new path");
+        assert!(!counts.contains_key("old.rs"));
+        assert_eq!(counts["sp ace.md"].added, 5);
     }
 
     #[test]
-    fn renames_count_once() {
-        assert_eq!(count_changes(b" M a.rs\0R  new.rs\0old.rs\0?? c.md\0"), 3);
-        assert_eq!(count_changes(b""), 0);
-    }
+    fn commit_detail_counts_the_lines_of_each_file() {
+        let repo = Scratch::new("counts");
+        let dir = repo.at();
+        repo.write("a.txt", "one\ntwo\nthree\n");
+        repo.git(&["add", "."]);
+        repo.git(&["commit", "-qm", "first"]);
+        let first = repo.git(&["rev-parse", "HEAD"]);
+        repo.write("a.txt", "one\nTWO\nthree\nfour\n");
+        repo.write("b.txt", "new\n");
+        repo.git(&["add", "."]);
+        repo.git(&["commit", "-qm", "second"]);
+        let second = repo.git(&["rev-parse", "HEAD"]);
 
-    /// Measures a real repository: `RAMURE_TEST_REPO=/path cargo test real_repo -- --nocapture`.
-    #[test]
-    fn real_repo_loads() {
-        let Ok(path) = std::env::var("RAMURE_TEST_REPO") else { return };
-        let limit = std::env::var("RAMURE_TEST_LIMIT").ok().and_then(|v| v.parse().ok());
-        let start = Instant::now();
-        let result = load(Path::new(&path), limit).expect("loading the repository");
-        println!(
-            "{}: {} commits, {} lanes, truncated = {}, WIP = {} files",
-            result.name,
-            result.commits.len(),
-            result.max_lanes,
-            result.truncated,
-            result.wip_files
-        );
-        println!(
-            "git {:.0} ms, parse {:.0} ms, lanes {:.0} ms, total {:.0} ms",
-            result.timings.git_ms,
-            result.timings.parse_ms,
-            result.timings.layout_ms,
-            ms(start)
-        );
-        let json = serde_json::to_string(&result).unwrap();
-        println!("IPC payload: {:.1} MB", json.len() as f64 / 1_048_576.0);
-        // `RAMURE_TEST_DUMP=file.json`: writes the reply, to test the interface outside Tauri.
-        if let Ok(dump) = std::env::var("RAMURE_TEST_DUMP") {
-            std::fs::write(dump, &json).expect("writing the test file");
-        }
-        assert!(!result.commits.is_empty());
-    }
+        let git = reading();
+        let detail = git.commit_detail(&dir, &second, Some(&first)).unwrap().data;
+        let lines = |path: &str| detail.files.iter().find(|f| f.path == path).and_then(|f| f.lines);
+        assert_eq!(lines("a.txt"), Some(Lines { added: 2, removed: 1, binary: false }));
+        assert_eq!(lines("b.txt"), Some(Lines { added: 1, removed: 0, binary: false }));
 
-    #[test]
-    fn the_json_is_frozen() {
-        let refs = || parse_refs("HEAD -> refs/heads/main, tag: refs/tags/v1, refs/remotes/origin/main");
-        frozen::sent("git", "RefLabel", &[refs(), parse_refs("HEAD, refs/heads/main")].concat());
-        let row = || CommitRow {
-            sha: "1de100d".into(),
-            parents: vec!["8918368".into()],
-            author: "Ada".into(),
-            time: 1_700_000_000,
-            refs: refs(),
-            subject: "Add a page".into(),
-            lane: 1,
-            edges: vec![[0, 1, 2]],
-            wip: false,
-            local_only: true,
-        };
-        frozen::sent("git", "CommitRow", &[row()]);
-        let timings = || Timings { git_ms: 12.5, parse_ms: 1.5, layout_ms: 0.5 };
-        frozen::sent("git", "Timings", &[timings()]);
-        let result = |branch: Option<&str>| LogResult {
-            repo: "/home/ada/shop".into(),
-            name: "shop".into(),
-            branch: branch.map(String::from),
-            commits: vec![row()],
-            max_lanes: 2,
-            truncated: true,
-            wip_files: 3,
-            timings: timings(),
-            commands: vec![CommandLog { command: "git log".into(), ms: 12.5, ok: true, read: true }],
-        };
-        frozen::sent("git", "LogResult", &[result(Some("main")), result(None)]);
+        // The first commit: counted against nothing.
+        let root = git.commit_detail(&dir, &first, None).unwrap().data;
+        assert_eq!(root.files[0].lines, Some(Lines { added: 3, removed: 0, binary: false }));
     }
 }

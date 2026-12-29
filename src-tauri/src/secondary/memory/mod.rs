@@ -6,6 +6,7 @@
 #![allow(dead_code)]
 
 pub mod files;
+pub mod git;
 pub mod hosts;
 pub mod sessions;
 pub mod shared;

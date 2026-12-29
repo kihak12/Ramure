@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use super::{CommandLog, Done, Failed, Opts, blocking, exec, run, step, text};
+use super::{CommandLog, Done, Failed, Opts, blocking, exec, quiet, run, step, text};
 
 /// The state of a repository around an action.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -103,10 +103,6 @@ pub struct Refusal {
 #[serde(rename_all = "camelCase")]
 pub struct Undone {
     pub refused: Option<Refusal>,
-}
-
-pub(super) fn quiet(repo: &Path, args: &[&str]) -> Option<String> {
-    run(repo, args).ok().map(|out| text(&out).trim().to_string()).filter(|s| !s.is_empty())
 }
 
 /// Whether the command succeeds, its output aside.
@@ -508,7 +504,7 @@ pub async fn git_undo(repo: String, step: Step, redo: bool) -> Result<Done<Undon
 mod tests {
     use super::*;
     use crate::frozen;
-    use crate::git::work::tests::Scratch;
+    use crate::secondary::git_cli::scratch::Scratch;
 
     fn sha(repo: &Scratch, rev: &str) -> String {
         repo.git(&["rev-parse", rev]).trim().to_string()

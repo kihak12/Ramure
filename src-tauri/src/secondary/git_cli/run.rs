@@ -6,21 +6,10 @@ use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::time::Instant;
 
-use serde::Serialize;
+use ramure_domain::git::model::command_log::CommandLog;
 
-use super::history;
-
-/// A git command run by Ramure, as it appears in the command log.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CommandLog {
-    pub command: String,
-    pub ms: f64,
-    pub ok: bool,
-    /// The command only reads: the status bar does not name it, the command log lists it
-    /// (guidelines, 9.13).
-    pub read: bool,
-}
+/// git's messages in English, for the few outputs that Ramure has to interpret.
+pub const ENGLISH: [(&str, &str); 1] = [("LC_ALL", "C")];
 
 /// Whether git, run with `args`, only reads: it changes no reference, no index and no working
 /// file. A command that is not known here changes something, and the status bar names it.
@@ -45,22 +34,6 @@ pub fn reads(args: &[&str]) -> bool {
     }
 }
 
-/// Result of an operation that succeeded, with the commands it ran.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Done<T> {
-    pub data: T,
-    pub commands: Vec<CommandLog>,
-}
-
-/// Failure of an operation: the message of git, and the commands run until then.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Failed {
-    pub message: String,
-    pub commands: Vec<CommandLog>,
-}
-
 /// Options of a git command. The default values suit most calls.
 #[derive(Default, Clone, Copy)]
 pub struct Opts<'a> {
@@ -74,6 +47,11 @@ pub struct Opts<'a> {
 
 pub fn ms(since: Instant) -> f64 {
     since.elapsed().as_secs_f64() * 1000.0
+}
+
+/// What git wrote, as it is: a path may start or end with a space.
+pub fn utf8(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
 }
 
 pub fn text(bytes: &[u8]) -> String {
@@ -192,6 +170,11 @@ pub fn run(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     if out.status.success() { Ok(out.stdout) } else { Err(failure(&out)) }
 }
 
+/// What git answers, without logging it; `None` when it fails or answers nothing.
+pub fn quiet(repo: &Path, args: &[&str]) -> Option<String> {
+    run(repo, args).ok().map(|out| text(&out)).filter(|s| !s.is_empty())
+}
+
 /// Runs git with options and records the command in the command log.
 pub fn step_with(
     journal: &mut Vec<CommandLog>,
@@ -264,47 +247,9 @@ pub fn step(journal: &mut Vec<CommandLog>, dir: &Path, args: &[&str]) -> Result<
     step_with(journal, dir, args, Opts::default()).map(|out| out.stdout)
 }
 
-/// A name given by the user (branch, tag, commit) must never be able to pass for an option of
-/// git.
-pub fn check_name(name: &str) -> Result<(), String> {
-    if name.is_empty() || name.starts_with('-') || name.chars().any(char::is_control) {
-        Err(format!("Invalid name: “{name}”. A name cannot be empty, start with “-” or contain control characters."))
-    } else {
-        Ok(())
-    }
-}
-
-/// Runs a git operation off the interface thread and attaches its command log to it.
-pub async fn blocking<T, F>(op: F) -> Result<Done<T>, Failed>
-where
-    T: Send + 'static,
-    F: FnOnce(&mut Vec<CommandLog>) -> Result<T, String> + Send + 'static,
-{
-    let joined = tauri::async_runtime::spawn_blocking(move || {
-        let mut commands = Vec::new();
-        let result = op(&mut commands);
-        (result, commands)
-    })
-    .await;
-    match joined {
-        Ok((Ok(data), commands)) => Ok(Done { data, commands }),
-        Ok((Err(message), commands)) => Err(Failed { message, commands }),
-        Err(e) => Err(Failed { message: e.to_string(), commands: Vec::new() }),
-    }
-}
-
-/// Loads the history of a repository, already laid out for the graph.
-#[tauri::command]
-pub async fn git_log(repo: String, limit: Option<u32>) -> Result<history::LogResult, String> {
-    tauri::async_runtime::spawn_blocking(move || history::load(Path::new(&repo), limit))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frozen;
 
     #[test]
     fn progress_lines_are_reduced_to_their_final_state() {
@@ -372,21 +317,5 @@ mod tests {
         assert_eq!((text(&out).as_str(), cut), ("true", false));
         assert!(step_capped(&mut journal, &dir, &["show", "nothing-here"], Opts::default(), 1024).is_err());
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn option_like_names_are_refused() {
-        assert!(check_name("feat/x").is_ok());
-        assert!(check_name("--force").is_err());
-        assert!(check_name("").is_err());
-        assert!(check_name("a\nb").is_err());
-    }
-
-    #[test]
-    fn the_json_is_frozen() {
-        let log = || CommandLog { command: "git status".into(), ms: 12.5, ok: true, read: true };
-        frozen::sent("git", "CommandLog", &[log()]);
-        frozen::sent("git", "Done", &[Done { data: "output", commands: vec![log()] }]);
-        frozen::sent("git", "Failed", &[Failed { message: "fatal: not a git repository".into(), commands: vec![log()] }]);
     }
 }
