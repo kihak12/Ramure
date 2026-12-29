@@ -38,7 +38,6 @@
       "src/lib/git/types.ts"
     ],
     "domain/hosts": [
-      "src-tauri/src/ssh/known_hosts.rs",
       "src/lib/ssh/types.ts"
     ],
     "domain/sessions": [
@@ -203,6 +202,7 @@
     ],
     "src-tauri/src/files/mod.rs": [
       "src-tauri/src/secondary/ftp.rs",
+      "src-tauri/src/secondary/russh/dialer.rs",
       "src-tauri/src/secondary/russh/sftp.rs",
       "tauri"
     ],
@@ -253,19 +253,14 @@
       "std::env",
       "tauri"
     ],
-    "src-tauri/src/ssh/known_hosts.rs": [
-      "data_encoding",
-      "hmac",
-      "russh",
-      "sha1",
-      "std::fs"
-    ],
     "src-tauri/src/ssh/mod.rs": [
       "russh",
+      "src-tauri/src/secondary/russh/dialer.rs",
       "tauri"
     ],
     "src-tauri/src/ssh/tunnels.rs": [
       "russh",
+      "src-tauri/src/secondary/russh/dialer.rs",
       "src-tauri/src/ssh/socks.rs",
       "std::net",
       "tauri",

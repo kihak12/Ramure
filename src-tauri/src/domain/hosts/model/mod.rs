@@ -2,6 +2,7 @@ pub mod filezilla;
 pub mod host;
 pub mod hostfile;
 pub mod key;
+pub mod known_host;
 pub mod putty;
 pub mod reports;
 pub mod secret;

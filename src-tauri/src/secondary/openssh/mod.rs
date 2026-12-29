@@ -1,6 +1,8 @@
-//! The files of OpenSSH, in `~/.ssh`: the keys, and the hosts of `config`.
+//! The files of OpenSSH, in `~/.ssh`: the keys, the hosts of `config`, and the servers of
+//! `known_hosts`.
 
 mod key_files;
+mod known_hosts;
 mod ssh_config;
 
 use std::path::PathBuf;

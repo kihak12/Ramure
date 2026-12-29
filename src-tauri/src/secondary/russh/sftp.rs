@@ -11,7 +11,7 @@ use russh_sftp::client::SftpSession;
 use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::protocol::{FileAttributes, FileType, OpenFlags, StatusCode};
 
-use crate::ssh::ClientHandler;
+use super::dialer::{ClientHandler, Connection};
 
 /// An SFTP connection: the session of the subsystem, and the SSH connection that carries it.
 pub struct Sftp {
@@ -21,7 +21,7 @@ pub struct Sftp {
 
 impl Sftp {
     /// Starts the `sftp` subsystem on an SSH connection, which is closed if the server has none.
-    pub async fn open(handle: Handle<ClientHandler>) -> Result<Self, String> {
+    pub async fn open(Connection(handle): Connection) -> Result<Self, String> {
         let opened = async {
             let channel = handle.channel_open_session().await.map_err(|e| e.to_string())?;
             channel.request_subsystem(true, "sftp").await.map_err(|e| e.to_string())?;
@@ -221,11 +221,17 @@ impl FileSystem for Sftp {
 mod tests {
     use super::*;
     use crate::secondary::local_fs::LocalFs;
-    use crate::ssh::{Access, Auth, SshError, Trust, open_authenticated};
+    use crate::secondary::memory::hosts::{MemoryKeys, MemoryKnownHosts, MemorySecrets};
+    use crate::secondary::russh::dialer::Dialer;
+    use crate::ssh::tunnels::Tunnels;
     use ramure_domain::files::model::transfer::Taken;
     use ramure_domain::files::use_cases::browse_files::remove_all;
     use ramure_domain::files::use_cases::transfer_files::{Job, run};
+    use ramure_domain::sessions::model::sign_in::{Auth, Login, SshError, Trust};
+    use ramure_domain::sessions::ports::primary::SignIn;
+    use ramure_domain::sessions::use_cases::sign_in::SshSignIn;
     use ramure_domain::shared::model::user::User;
+    use std::sync::Arc;
     use std::sync::atomic::AtomicBool;
 
     /// An SFTP connection for the tests that need a server: `RAMURE_SFTP_TEST` names it as
@@ -239,16 +245,26 @@ mod tests {
             Some((account, parts.next()?, parts.next()?.parse::<u16>().ok()?, parts.next()?))
         };
         let (account, host, port, key) = read().expect("RAMURE_SFTP_TEST is user@host:port:key");
-        let auth = || Auth::KeyFile { path: key.to_string(), passphrase: None };
-        let opened = match open_authenticated(&Access::for_tests(), host, port, account, &auth(), Trust::default(), None).await {
-            Ok(opened) => opened,
-            Err(SshError::HostKeyUnknown { fingerprint, .. }) => {
-                let trust = Trust { accept: Some(fingerprint), remember: false };
-                open_authenticated(&Access::for_tests(), host, port, account, &auth(), trust, None).await.unwrap()
-            }
-            Err(e) => panic!("{e:?}"),
+        let ssh = SshSignIn {
+            dialer: Arc::new(Dialer { tunnels: Tunnels::new(|_| {}) }),
+            known_hosts: Arc::new(MemoryKnownHosts::default()),
+            keys: Arc::new(MemoryKeys::default()),
+            secrets: Arc::new(MemorySecrets::default()),
+            user: User::default(),
         };
-        Some(Sftp::open(opened.handle).await.unwrap())
+        let login = |accept: Option<String>| Login {
+            host: host.into(),
+            port,
+            user: account.into(),
+            auth: Auth::KeyFile { path: key.into(), passphrase: None },
+            trust: Trust { accept, remember: false },
+            remember_secret: false,
+            tunnels: None,
+        };
+        // The server is new to this user: its key is shown, then accepted.
+        let Err(SshError::HostKeyUnknown { fingerprint, .. }) = ssh.sign_in(login(None)).await else { panic!("the server should be unknown") };
+        let signed = ssh.sign_in(login(Some(fingerprint))).await.map_err(|e| format!("{e:?}")).unwrap();
+        Some(Sftp::open(signed.connection).await.unwrap())
     }
 
     #[tokio::test]

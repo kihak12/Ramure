@@ -87,6 +87,12 @@ What was settled there holds for the next contexts:
 - **Adapters that differ say how, not who they are.** This machine, SFTP and FTP implement the same
   port, `FileSystem`. A transfer never asks whether a place is local: it asks what changes its rule,
   `replaces_in_one_step()` or `trusts_names()`.
+- **A decision taken in the middle of what an adapter does is a function the domain gives it.** The
+  key of a server is judged during the handshake: `SshDialer` receives a `TrustServer`, calls it, and
+  obeys.
+- **What only the adapters look into crosses the domain as a type parameter.** `SignIn<C>` opens and
+  authenticates a connection `C`. It knows the port `SshConnection`, and not that russh is behind it;
+  `compose` says what `C` is.
 
 **The tests.** A use case is tested on the ports in memory of `secondary/memory/`, without a
 database, a keyring, a disk or a server: `MemoryFs` even cuts its connection in the middle of a

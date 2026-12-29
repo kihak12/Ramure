@@ -8,6 +8,7 @@ use async_trait::async_trait;
 use crate::hosts::model::host::Host;
 use crate::hosts::model::hostfile::Found;
 use crate::hosts::model::key::KeyInfo;
+use crate::hosts::model::known_host::{Known, ServerKey};
 
 /// Where the hosts are kept. No secret is: neither a password nor a passphrase.
 pub trait HostBook: Send + Sync {
@@ -17,6 +18,13 @@ pub trait HostBook: Send + Sync {
     fn write(&self, host: &Host) -> Result<(), String>;
     /// Takes a host out of the book, at the date `at`.
     fn delete(&self, id: &str, at: i64) -> Result<(), String>;
+}
+
+/// The servers this user knows, by their keys: `~/.ssh/known_hosts`.
+pub trait KnownHosts: Send + Sync {
+    fn check(&self, host: &str, port: u16, key: &ServerKey) -> Known;
+    /// Adds the key of the server. A key already known is not added a second time.
+    fn learn(&self, host: &str, port: u16, key: &ServerKey) -> Result<(), String>;
 }
 
 /// The certificates of FTPS servers that the user trusted for good, though this machine could not

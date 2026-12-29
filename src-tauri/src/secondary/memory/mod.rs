@@ -7,4 +7,5 @@
 
 pub mod files;
 pub mod hosts;
+pub mod sessions;
 pub mod shared;
