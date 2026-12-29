@@ -1,10 +1,12 @@
 //! The files of a host, over SFTP.
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use ramure_domain::files::model::entry::{Entry, Kind, Listing, Meta, Stamp};
 use ramure_domain::files::model::error::FsError;
 use ramure_domain::files::model::paths::{self, Paths};
-use ramure_domain::files::ports::secondary::{FileSystem, Reader, Writer};
+use ramure_domain::files::ports::secondary::{FileSystem, Reader, SftpStarter, Writer};
 use russh::Disconnect;
 use russh::client::Handle;
 use russh_sftp::client::SftpSession;
@@ -19,9 +21,19 @@ pub struct Sftp {
     handle: Handle<ClientHandler>,
 }
 
+/// Starts the `sftp` subsystem of a server.
+pub struct Subsystem;
+
+#[async_trait]
+impl SftpStarter<Connection> for Subsystem {
+    async fn start(&self, connection: Connection) -> Result<Arc<dyn FileSystem>, String> {
+        Ok(Arc::new(Sftp::open(connection).await?))
+    }
+}
+
 impl Sftp {
-    /// Starts the `sftp` subsystem on an SSH connection, which is closed if the server has none.
-    pub async fn open(Connection(handle): Connection) -> Result<Self, String> {
+    /// Starts the subsystem on an SSH connection, which is closed if the server has none.
+    async fn open(Connection(handle): Connection) -> Result<Self, String> {
         let opened = async {
             let channel = handle.channel_open_session().await.map_err(|e| e.to_string())?;
             channel.request_subsystem(true, "sftp").await.map_err(|e| e.to_string())?;
@@ -231,7 +243,6 @@ mod tests {
     use ramure_domain::sessions::ports::primary::SignIn;
     use ramure_domain::sessions::use_cases::sign_in::SshSignIn;
     use ramure_domain::shared::model::user::User;
-    use std::sync::Arc;
     use std::sync::atomic::AtomicBool;
 
     /// An SFTP connection for the tests that need a server: `RAMURE_SFTP_TEST` names it as

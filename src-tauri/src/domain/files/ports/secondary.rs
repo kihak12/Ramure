@@ -1,8 +1,12 @@
-//! What the file explorer needs: the files of a place, wherever they are.
+//! What the file explorer needs: the files of a place, wherever they are, and the connections that
+//! lead to those of a server.
+
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use tokio::io::{AsyncRead, AsyncWrite};
 
+use crate::files::model::connection::{ConnectError, Security};
 use crate::files::model::entry::{Listing, Meta, Stamp};
 use crate::files::model::error::FsError;
 use crate::files::model::paths::Paths;
@@ -77,4 +81,39 @@ pub trait FileSystem: Send + Sync {
 
     /// Closes the connection. A transfer that still uses it fails, as it would on a lost one.
     async fn close(&self);
+}
+
+/// Starts SFTP on an SSH connection of the type `C`, which only the adapters look into.
+#[async_trait]
+pub trait SftpStarter<C>: Send + Sync {
+    /// The files of the server. A server without SFTP is an error, and closes the connection.
+    async fn start(&self, connection: C) -> Result<Arc<dyn FileSystem>, String>;
+}
+
+/// An FTP server, and who signs in to it.
+#[derive(Clone, PartialEq)]
+pub struct FtpTarget {
+    pub host: String,
+    pub port: u16,
+    pub security: Security,
+    /// `anonymous` for an anonymous login.
+    pub user: String,
+    pub password: String,
+}
+
+/// Says whether a certificate that this machine cannot verify is trusted, by its fingerprint. Asked
+/// during the handshake, before the user and the password go.
+pub type TrustCertificate = Box<dyn Fn(&str) -> bool + Send + Sync>;
+
+/// Opens FTP connections. Never fails with `NeedPassword`, and leaves `Unverified::previous` empty:
+/// it knows nothing of what was kept.
+#[async_trait]
+pub trait FtpDialer: Send + Sync {
+    /// Connects and signs in. A connection that the server closes opens again by itself, on the same
+    /// target and with the same trust.
+    async fn dial(&self, target: FtpTarget, trusts: TrustCertificate) -> Result<Arc<dyn FileSystem>, ConnectError>;
+
+    /// Checks the certificate of the server, then closes: neither the user nor the password goes
+    /// (guidelines, 9.24). Plain FTP has none to check.
+    async fn check_certificate(&self, target: &FtpTarget, trusts: TrustCertificate) -> Result<(), ConnectError>;
 }

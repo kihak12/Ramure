@@ -4,9 +4,10 @@
 
 use std::sync::Arc;
 
-use ramure_domain::files::ports::primary::{BrowseFiles, TransferFiles};
+use ramure_domain::files::ports::primary::{BrowseFiles, ConnectToHost, TransferFiles};
 use ramure_domain::files::use_cases::Places;
 use ramure_domain::files::use_cases::browse_files::Browse;
+use ramure_domain::files::use_cases::connect_to_host::Connect;
 use ramure_domain::files::use_cases::transfer_files::Transfers;
 use ramure_domain::hosts::ports::primary::{ExchangeHosts, ManageHosts, ManageKeys, ManageSecrets};
 use ramure_domain::hosts::use_cases::Book;
@@ -20,15 +21,17 @@ use ramure_domain::shared::model::user::User;
 use tauri::{App, Builder, Emitter, Manager, Wry};
 
 use crate::primary::tauri::dropped;
+use crate::secondary::ftp::FtpClient;
 use crate::secondary::keyring::SystemKeyring;
 use crate::secondary::local_fs::LocalFs;
 use crate::secondary::openssh::OpenSsh;
 use crate::secondary::russh::dialer::{Connection, Dialer};
+use crate::secondary::russh::sftp::Subsystem;
 use crate::secondary::sqlite::Store;
 use crate::secondary::system::imports::SystemHostFiles;
 use crate::secondary::system::{self, System};
 use crate::ssh::tunnels::Tunnels;
-use crate::{appicon, config_folder, files, git, local, shell, ssh, update};
+use crate::{appicon, config_folder, git, local, shell, ssh, update};
 
 /// What starts before the window and waits for nothing: the PATH of the login shell, for the hooks
 /// that git runs.
@@ -83,7 +86,7 @@ pub fn setup(app: &App) -> Result<(), String> {
 fn hosts(app: &App, store: Arc<Store>, tunnels: Tunnels) {
     let user = app.state::<User>().inner().clone();
     let (openssh, keyring, system) = (Arc::new(OpenSsh(user.clone())), Arc::new(SystemKeyring), Arc::new(System));
-    let book = Book { hosts: store.clone(), clock: system.clone(), ids: system };
+    let book = Book { hosts: store.clone(), clock: system.clone(), ids: system.clone() };
     app.manage(Arc::new(Hosts {
         book: book.clone(),
         certificates: store.clone(),
@@ -94,12 +97,21 @@ fn hosts(app: &App, store: Arc<Store>, tunnels: Tunnels) {
     }) as Arc<dyn ManageHosts>);
     let files = Arc::new(SystemHostFiles(user.clone()));
     app.manage(Arc::new(Exchange::new(book, openssh.clone(), openssh.clone(), files, keyring.clone(), user.clone())) as Arc<dyn ExchangeHosts>);
-    app.manage(files::Access { secrets: keyring.clone(), certificates: store });
-    app.manage(Arc::new(SshSignIn {
+    let ssh: Arc<dyn SignIn<Connection>> = Arc::new(SshSignIn {
         dialer: Arc::new(Dialer { tunnels }),
         known_hosts: openssh.clone(),
         keys: openssh,
-        secrets: keyring,
+        secrets: keyring.clone(),
         user,
-    }) as Arc<dyn SignIn<Connection>>);
+    });
+    app.manage(ssh.clone());
+    app.manage(Arc::new(Connect {
+        places: app.state::<Arc<Places>>().inner().clone(),
+        ssh,
+        sftp: Arc::new(Subsystem),
+        ftp: Arc::new(FtpClient),
+        secrets: keyring,
+        certificates: store,
+        clock: system,
+    }) as Arc<dyn ConnectToHost>);
 }

@@ -1,14 +1,55 @@
-//! The file explorer and its transfers. The connections of the panes are opened in `files`.
+//! The file explorer: the connections of its panes, their files, and the transfers.
 
 use std::sync::Arc;
 
+use ramure_domain::files::model::connection::{ConnectError, FtpParams, FtpTested, SftpOpened, SftpParams};
 use ramure_domain::files::model::entry::{Existing, Listing, Moved};
 use ramure_domain::files::model::error::FsError;
 use ramure_domain::files::model::place::Place;
 use ramure_domain::files::model::transfer::{Progress, Summary, TransferParams};
-use ramure_domain::files::ports::primary::{BrowseFiles, TransferFiles};
-use tauri::State;
+use ramure_domain::files::ports::primary::{BrowseFiles, ConnectToHost, TransferFiles};
+use ramure_domain::sessions::model::sign_in::SshError;
+use serde::Serialize;
 use tauri::ipc::Channel;
+use tauri::{AppHandle, Emitter, State};
+
+// --- Connections ---------------------------------------------------------------------------------
+
+/// The payload of the event `sftp-closed`.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SftpClosed {
+    id: u32,
+}
+
+/// Opens an SFTP connection, then watches it. One that drops while nobody uses it is said at once:
+/// the pane offers to connect again rather than waiting for the next click to fail.
+#[tauri::command]
+pub async fn sftp_connect(app: AppHandle, connections: State<'_, Arc<dyn ConnectToHost>>, params: SftpParams) -> Result<SftpOpened, SshError> {
+    let opened = connections.sftp(params).await?;
+    let (connections, id) = (connections.inner().clone(), opened.id);
+    tauri::async_runtime::spawn(async move {
+        if connections.until_lost(id).await {
+            let _ = app.emit("sftp-closed", SftpClosed { id });
+        }
+    });
+    Ok(opened)
+}
+
+#[tauri::command]
+pub async fn ftp_connect(connections: State<'_, Arc<dyn ConnectToHost>>, params: FtpParams) -> Result<SftpOpened, ConnectError> {
+    connections.ftp(params).await
+}
+
+#[tauri::command]
+pub async fn ftp_test(connections: State<'_, Arc<dyn ConnectToHost>>, params: FtpParams, folder: Option<String>) -> Result<FtpTested, ConnectError> {
+    connections.test_ftp(params, folder).await
+}
+
+#[tauri::command]
+pub async fn sftp_close(connections: State<'_, Arc<dyn ConnectToHost>>, id: u32) -> Result<(), String> {
+    connections.close(id).await
+}
 
 // --- Browsing ------------------------------------------------------------------------------------
 
@@ -80,8 +121,77 @@ pub fn transfer_cancel(transfers: State<'_, Arc<dyn TransferFiles>>, id: u32) {
 mod tests {
     use super::*;
     use crate::frozen;
+    use ramure_domain::files::model::connection::{Security, Unverified};
     use ramure_domain::files::model::entry::{Entry, Kind};
     use ramure_domain::files::model::transfer::{Failure, Taken};
+    use ramure_domain::sessions::model::sign_in::Auth;
+
+    #[test]
+    fn the_json_of_a_connection_is_frozen() {
+        let sftp = |auth: Auth| SftpParams {
+            host: "example.org".into(),
+            port: 22,
+            user: "ada".into(),
+            auth,
+            accept_fingerprint: Some("SHA256:abc".into()),
+            remember_host: true,
+            remember_secret: true,
+        };
+        frozen::received("files", "SftpParams", &[sftp(Auth::Auto), SftpParams { accept_fingerprint: None, ..sftp(Auth::Password { password: None }) }]);
+        let opened = |failed: Option<&str>| SftpOpened {
+            id: 3,
+            home: "/home/ada".into(),
+            known_host: true,
+            learn_failed: failed.map(String::from),
+            auth_method: "password".into(),
+            connect_ms: 12.5,
+            keep_failed: failed.map(String::from),
+        };
+        frozen::sent("files", "SftpOpened", &[opened(Some("The keyring is locked.")), opened(None)]);
+        frozen::sent("files", "SftpClosed", &[SftpClosed { id: 3 }]);
+        let ftp = |secret: Option<&str>| FtpParams {
+            host: "ftp.example.org".into(),
+            port: 21,
+            security: Security::Explicit,
+            user: "ada".into(),
+            anonymous: true,
+            password: secret.map(String::from),
+            accept_certificate: secret.map(String::from),
+            remember_certificate: true,
+            remember_secret: true,
+        };
+        frozen::received("files", "FtpParams", &[ftp(Some("typed")), ftp(None)]);
+        let tested = |failed: Option<&str>| FtpTested {
+            auth_method: "password".into(),
+            connect_ms: 12.5,
+            learn_failed: failed.map(String::from),
+            list_failed: failed.map(String::from),
+        };
+        frozen::sent("files", "FtpTested", &[tested(Some("The folder cannot be read.")), tested(None)]);
+    }
+
+    #[test]
+    fn the_json_of_a_refused_connection_is_frozen() {
+        frozen::received("files", "Security", &[Security::Explicit, Security::Implicit, Security::None]);
+        let unverified = Unverified {
+            fingerprint: "SHA256:AA:BB".into(),
+            reason: "selfSigned".into(),
+            names: vec!["ftp.example.org".into()],
+            detail: "unknown issuer".into(),
+            issued_by: "Example".into(),
+            valid_from: Some(1_700_000_000),
+            valid_until: Some(1_800_000_000),
+            previous: Some("SHA256:CC:DD".into()),
+        };
+        let bare = Unverified { names: vec![], valid_from: None, valid_until: None, previous: None, ..unverified.clone() };
+        frozen::sent("files", "ConnectError", &[
+            ConnectError::NeedPassword { refused: true },
+            ConnectError::Auth { message: "The server refused the password.".into() },
+            ConnectError::Certificate(Box::new(unverified.clone())),
+            ConnectError::Other { message: "The server does not answer.".into() },
+        ]);
+        frozen::sent("files", "Unverified", &[unverified, bare]);
+    }
 
     #[test]
     fn the_json_of_the_places_is_frozen() {

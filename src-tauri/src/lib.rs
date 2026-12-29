@@ -3,8 +3,6 @@
 
 mod appicon;
 mod compose;
-#[path = "domain/files/use_cases/connect_to_host.rs"]
-mod files;
 #[cfg(test)]
 mod frozen;
 mod git;
@@ -178,10 +176,10 @@ pub fn run() {
             primary::tauri::hosts::ssh_key_generate,
             primary::tauri::hosts::ssh_key_import,
             primary::tauri::dropped::files_dragged,
-            files::sftp_connect,
-            files::ftp_connect,
-            files::ftp_test,
-            files::sftp_close,
+            primary::tauri::files::sftp_connect,
+            primary::tauri::files::ftp_connect,
+            primary::tauri::files::ftp_test,
+            primary::tauri::files::sftp_close,
             primary::tauri::files::files_home,
             primary::tauri::files::files_list,
             primary::tauri::files::files_mkdir,
