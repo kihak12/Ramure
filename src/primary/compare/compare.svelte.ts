@@ -3,12 +3,11 @@
 // palette do. The comparison shown has the two editors (`ComparePane.svelte`); the others keep
 // their texts as editor states. All of it in memory only: never written to disk.
 import type { EditorState, StateEffect } from '@codemirror/state';
-import { invoke } from '@tauri-apps/api/core';
+import { ports } from '../app/ports';
 import { announcer } from '../ui/announce.svelte';
 import { toasts } from '../ui/toasts.svelte';
 import type { Comparison, Difference, Options } from '../../domain/compare/model/diff';
-import { work, type Answer, type Question, type Sent } from '../../domain/compare/model/work';
-import CompareWorker from '../../secondary/worker/compare.worker.ts?worker';
+import type { Question } from '../../domain/compare/model/work';
 import { formatJson, looksLikeJson, type Formatted } from '../../domain/compare/model/format';
 import { formatSql, looksLikeSql } from '../../domain/compare/model/sql';
 import { formatXml, looksLikeXml } from '../../domain/compare/model/xml';
@@ -94,64 +93,8 @@ interface TextState {
   language: Language | null;
 }
 
-// --- The worker, shared by the comparisons ------------------------------------------------
-
-let worker: Worker | null | undefined;
-/** The question the worker is on, if any: a newer one stops it. */
-let working = 0;
 /** The number of the last question asked, of any comparison: an answer says which it answers. */
 let asked = 0;
-/** Who waits for the answer to each question. */
-const waiting = new Map<number, { answer: (answer: Answer) => void; fail: (why: unknown) => void }>();
-
-/** Asks the worker; where none can start, compares at once. A question the worker is still on is
- *  dropped with the worker, which a new one replaces: its promise never settles. */
-function ask(question: Question): Promise<Answer> {
-  if (worker && working) {
-    worker.terminate();
-    worker = undefined;
-    waiting.clear();
-  }
-  if (worker === undefined) {
-    try {
-      const started = new CompareWorker();
-      started.onmessage = (event: MessageEvent<Answer>) => {
-        working = 0;
-        const wait = waiting.get(event.data.id);
-        waiting.delete(event.data.id);
-        wait?.answer(event.data);
-      };
-      // A comparison that fails gives no answer, and the next question starts a new worker.
-      started.onerror = (event) => {
-        event.preventDefault();
-        started.terminate();
-        if (worker === started) worker = undefined;
-        const wait = waiting.get(working);
-        working = 0;
-        waiting.clear();
-        wait?.fail(event.message);
-      };
-      worker = started;
-    } catch {
-      worker = null;
-    }
-  }
-  const running = worker;
-  if (!running) {
-    try {
-      return Promise.resolve(work(question));
-    } catch (e) {
-      return Promise.reject(e);
-    }
-  }
-  return new Promise((answer, fail) => {
-    waiting.set(question.id, { answer, fail });
-    working = question.id;
-    // Each text whole: one string is copied to the worker much faster than its lines one by one.
-    const sent: Sent = { ...question, left: question.left.join('\n'), right: question.right.join('\n') };
-    running.postMessage(sent);
-  });
-}
 
 // --- A comparison ---------------------------------------------------------------------------
 
@@ -324,7 +267,7 @@ export class CompareTab {
         if (this.#asked === question.id) this.comparing = true;
       }, SLOW_MS);
     }
-    return ask(question).then(
+    return ports.diff.compare(question).then(
       (answer) => {
         // Dropped: by a newer question, or because the comparison is no longer shown.
         if (answer.id !== this.#asked) return new Promise<void>(() => {});
@@ -664,7 +607,7 @@ export class CompareTab {
     let text: string;
     try {
       // From the core: the webview of Linux does not let a page read the clipboard.
-      text = await invoke<string>('clipboard_text');
+      text = await ports.desktop.clipboardText();
     } catch (e) {
       const why = typeof e === 'string' ? e : String(e);
       // Nothing to paste is not a failure to read: Ctrl + V would not help either.

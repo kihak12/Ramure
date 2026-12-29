@@ -214,6 +214,19 @@ export type RefOp =
   | { op: 'stash-apply'; index: number }
   | { op: 'stash-drop'; index: number };
 
+/** What is asked of the remote. */
+export type SyncAction = 'fetch' | 'pull' | 'push' | 'push-force';
+
+/** How a pull brings the remote commits into the branch. */
+export type PullMode = 'ff-only' | 'rebase' | 'merge';
+
+/** The last fetch of a repository, made by Ramure or not. */
+export interface LastFetch {
+  /** In milliseconds since the epoch. */
+  at: number;
+  ok: boolean;
+}
+
 export type ResetMode = 'soft' | 'mixed' | 'hard';
 
 export type HistoryOp =
@@ -253,4 +266,48 @@ export interface ConflictFile {
   merged: string | null;
   /** A version is not text, or is too large for the editor. */
   binary: boolean;
+}
+
+// --- Undo and redo (src-tauri/src/domain/git/model/undo.rs) --------------------------------
+
+/** Where HEAD is: on a branch, or detached on a commit. */
+export interface Target {
+  branch: string | null;
+  sha: string;
+}
+
+/** A file as it was before a discard. */
+export interface FileSnap {
+  path: string;
+  blob: string | null;
+  exec: boolean;
+  tracked: boolean;
+}
+
+/** What an undo runs back, and a redo forth. */
+export type Step =
+  | { kind: 'move'; branch: string; before: string; after: string }
+  | { kind: 'reset-mixed'; branch: string; before: string; after: string; index: string }
+  | { kind: 'reset-hard'; branch: string; before: string; after: string; snapshot: string | null }
+  | { kind: 'switch'; from: Target; to: Target }
+  | { kind: 'branch-create'; name: string; sha: string; from: Target | null }
+  | { kind: 'branch-delete'; name: string; sha: string; upstream: string | null }
+  | { kind: 'branches-delete'; branches: DeletedBranch[] }
+  | { kind: 'branch-rename'; from: string; to: string }
+  | { kind: 'discard'; files: FileSnap[] };
+
+/** The state of the repository around an action, as the core reads it. */
+export interface Mark {
+  head: string | null;
+  branch: string | null;
+  index: string | null;
+  snapshot: string | null;
+  named: string | null;
+  upstream: string | null;
+}
+
+/** Why a step was not run: the repository changed, the commit is on the remote, or local
+ *  changes would be overwritten. */
+export interface Undone {
+  refused: { why: 'moved' | 'pushed' | 'changes'; message: string } | null;
 }

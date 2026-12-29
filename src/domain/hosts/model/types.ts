@@ -181,3 +181,62 @@ export const emptyHost = (): Host => ({
   tunnels: [],
   updatedAt: 0,
 });
+
+/** A secret, named by what it belongs to: an account on a server, or a key. */
+export type SecretRef =
+  | { kind: 'password'; user: string; host: string; port: number }
+  /** `tls`: FTPS; a password of plain FTP is kept apart (guidelines, 9.15). */
+  | { kind: 'ftpPassword'; user: string; host: string; port: number; tls: boolean }
+  | { kind: 'passphrase'; path: string };
+
+// --- Importing and exporting hosts (guidelines, 9.15) -----------------------------------------
+
+/** Where an import of hosts comes from (src-tauri/src/domain/hosts/use_cases/exchange_hosts.rs). */
+export type ImportSource = 'ramure' | 'filezilla' | 'putty';
+
+/** A host of a file, and what the import would do with it. */
+export interface ImportRow {
+  index: number;
+  status: 'added' | 'renamed' | 'same' | 'refused';
+  alias: string;
+  detail: string;
+  checked: boolean;
+  /** Its key is converted into ~/.ssh. */
+  converts: boolean;
+}
+
+export interface ImportPreview {
+  rows: ImportRow[];
+  upToDate: number;
+  passwords: number;
+  keys: number;
+}
+
+/** What an import did. */
+export interface Imported {
+  added: number;
+  passwordsRefused: number;
+  keysConverted: number;
+  keysFailed: string[];
+}
+
+/** What the import of `~/.ssh/config` did. */
+export interface ImportReport {
+  added: number;
+  skipped: number;
+}
+
+/** A host, and what the export would change in `~/.ssh/config`. */
+export interface ExportRow {
+  id: string;
+  alias: string;
+  status: 'added' | 'modified' | 'current' | 'blocked';
+  detail: string;
+}
+
+/** What an export wrote; `backup`: where the file it replaced is, `null` when there was none. */
+export interface Exported {
+  count: number;
+  backup: string | null;
+  written: string;
+}

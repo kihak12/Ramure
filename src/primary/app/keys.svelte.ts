@@ -1,7 +1,7 @@
 // Configurable keyboard shortcuts. Each shortcut triggers a command of the palette, named by its
 // id; the user can replace it or remove it.
 
-const STORAGE_KEY = 'ramure.keys';
+import { ports } from './ports';
 
 /** Module where a shortcut acts; without a module, it acts everywhere (guidelines, section 11). */
 export type Scope = 'git' | 'ssh' | 'files' | 'compare';
@@ -157,13 +157,7 @@ export const display = (combo: string) =>
  */
 export const allowedInTerminal = (combo: string) => /Shift\+|Alt\+|(^|\+)F\d{1,2}$|^Ctrl\+Page(Up|Down)$/.test(combo);
 
-function read(): Record<string, string> {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-  } catch {
-    return {};
-  }
-}
+const read = () => (ports.storage.read('keys') as Record<string, string> | null) ?? {};
 
 class Keys {
   /** Shortcuts changed by the user; an empty value removes the shortcut. */
@@ -240,11 +234,7 @@ class Keys {
     // A value equal to the default is not a customization.
     for (const [id, combo] of Object.entries(next)) if (combo === DEFAULTS.get(id)) delete next[id];
     this.overrides = next;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      /* storage unavailable: the shortcuts hold for this session */
-    }
+    ports.storage.write('keys', next);
   }
 }
 

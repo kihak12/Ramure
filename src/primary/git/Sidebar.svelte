@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { slide } from 'svelte/transition';
+  import { ports } from '../app/ports';
   import Icon, { type IconName } from '../ui/Icon.svelte';
   import { focusWithRing } from '../ui/focus';
   import { menu } from '../ui/menu.svelte';
@@ -14,19 +15,10 @@
   let { repo }: { repo: Repo } = $props();
 
   type Section = 'local' | 'remote' | 'tags' | 'stashes';
-  const STORAGE_KEY = 'ramure.sidebar';
   // Beyond this, a section shows only the start of its list: the filter finds the rest.
   const MAX_ITEMS = 200;
 
-  function readClosed(): Section[] {
-    try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '["tags"]');
-    } catch {
-      return ['tags'];
-    }
-  }
-
-  let closed = $state<Section[]>(readClosed());
+  let closed = $state<Section[]>((ports.storage.read('sidebar') as Section[] | null) ?? ['tags']);
   let filter = $state('');
 
   const refs = $derived(repo.refs);
@@ -41,11 +33,7 @@
 
   function toggle(section: Section) {
     closed = closed.includes(section) ? closed.filter((s) => s !== section) : [...closed, section];
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(closed));
-    } catch {
-      /* storage unavailable */
-    }
+    ports.storage.write('sidebar', closed);
   }
   // During a search, every section is unfolded.
   const isOpen = (section: Section) => needle !== '' || !closed.includes(section);

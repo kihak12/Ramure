@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { AUTO_FETCH, DEFAULTS, prefs, savePrefs, type ChangesView, type DiffMode, type GraphStyle, type PullMode, type Settings } from './prefs.svelte';
+  import { AUTO_FETCH, DEFAULTS, prefs, savePrefs, type ChangesView, type DiffMode, type GraphStyle, type Settings } from './prefs.svelte';
+  import type { PullMode } from '../../domain/git/model/types';
   import { workspace } from '../git/workspace.svelte';
   import Choice from '../ui/Choice.svelte';
   import Select from '../ui/Select.svelte';

@@ -1,9 +1,10 @@
 // The IDEs that a repository opens in (guidelines, 9.7 and 9.18, "IDE"): those found on the
 // computer, at launch and on demand, and the programs added by hand; the tab row offers those that
 // are on, and a click opens the one used last.
-import { invoke } from '@tauri-apps/api/core';
+import { ports } from '../app/ports';
 import { toasts } from '../ui/toasts.svelte';
-import { prefs, savePrefs, type Ide } from './prefs.svelte';
+import { prefs, savePrefs } from './prefs.svelte';
+import type { Ide } from '../../domain/desktop/model/types';
 
 class Ides {
   /** The IDEs found, in the order of the known list; `null` until Ramure has looked. */
@@ -26,7 +27,7 @@ class Ides {
     this.looking = true;
     const before = new Set((this.found ?? []).map((ide) => ide.id));
     try {
-      this.found = await invoke<Ide[]>('ide_list');
+      this.found = await ports.desktop.ides();
     } catch {
       this.found ??= [];
     } finally {
@@ -38,7 +39,7 @@ class Ides {
   /** Opens `folder` in `ide`, which becomes the one a click opens. */
   async open(ide: Ide, folder: string) {
     try {
-      await invoke('ide_open', { command: ide.command, folder });
+      await ports.desktop.openInIde(ide.command, folder);
       if (prefs.ideLast !== ide.id) savePrefs({ ideLast: ide.id });
     } catch (e) {
       // What happened, then what to do, which depends on the cause (guidelines, 9.7 and 12).
@@ -54,7 +55,7 @@ class Ides {
 
   /** Adds a program chosen by hand, on; throws the reason when it cannot be run. */
   async add(path: string): Promise<Ide> {
-    const ide = await invoke<Ide>('ide_program', { path });
+    const ide = await ports.desktop.ideAt(path);
     if (!this.all.some((known) => known.id === ide.id)) savePrefs({ ideAdded: [...prefs.ideAdded, ide] });
     this.show(ide, true);
     return ide;

@@ -2,16 +2,13 @@
   import { tick } from 'svelte';
   import { closeDialog, focusBack } from '../ui/focus';
   import { veil } from '../ui/veil';
-  import { Channel, invoke } from '@tauri-apps/api/core';
-  import { open } from '@tauri-apps/plugin-dialog';
+  import { ports } from '../app/ports';
   import Icon from '../ui/Icon.svelte';
   import ProgressBar from '../ui/ProgressBar.svelte';
   import { toasts } from '../ui/toasts.svelte';
-  import type { CommandLog, Done } from '../../domain/git/model/types';
+  import type { CommandLog } from '../../domain/git/model/types';
   import { workspace } from './workspace.svelte';
   import { announcer } from '../ui/announce.svelte';
-
-  const STORAGE_KEY = 'ramure.cloneDir';
 
   let element = $state<HTMLDialogElement>();
   let url = $state('');
@@ -44,11 +41,7 @@
       nameEdited = false;
       progress = '';
       error = '';
-      try {
-        parent = localStorage.getItem(STORAGE_KEY) ?? '';
-      } catch {
-        parent = '';
-      }
+      parent = (ports.storage.read('cloneDir') as string | null) ?? '';
       element.showModal();
     } else if (!workspace.cloning && element.open) {
       closeDialog(element);
@@ -60,8 +53,8 @@
   });
 
   async function browse() {
-    const dir = await open({ directory: true, multiple: false, title: 'Folder to clone the repository into' });
-    if (typeof dir === 'string') parent = dir;
+    const dir = await ports.picker.folder({ title: 'Folder to clone the repository into' });
+    if (dir !== null) parent = dir;
   }
 
   async function run(event: SubmitEvent) {
@@ -70,15 +63,9 @@
     running = true;
     error = '';
     progress = 'Connecting to the remote repository…';
-    const onProgress = new Channel<string>();
-    onProgress.onmessage = (line) => (progress = line);
     try {
-      const reply = await invoke<Done<string>>('git_clone', { url: url.trim(), dest, onProgress });
-      try {
-        localStorage.setItem(STORAGE_KEY, parent);
-      } catch {
-        /* storage unavailable */
-      }
+      const reply = await ports.git.clone(url.trim(), dest, (line) => (progress = line));
+      ports.storage.write('cloneDir', parent);
       workspace.cloning = false;
       toasts.ok('Repository cloned', reply.data);
       await workspace.openCloned(reply.data, reply.commands);
@@ -98,7 +85,7 @@
   }
 
   function cancel() {
-    if (running) void invoke('git_clone_cancel');
+    if (running) void ports.git.cancelClone();
     else workspace.cloning = false;
   }
 

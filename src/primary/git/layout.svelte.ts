@@ -2,7 +2,7 @@
 // height of the terminal. These choices are shared by all the tabs and restored from one launch
 // to the next (guidelines, sections 9.16, 9.17 and 9.20).
 
-const STORAGE_KEY = 'ramure.layout';
+import { ports } from '../app/ports';
 
 /** Bounds of each card, in pixels. `initial` is the default width. */
 export const SIDES = {
@@ -33,28 +33,20 @@ export interface Layout {
 
 function read(): Layout {
   const layout: Layout = { sidebar: SIDES.sidebar.initial, detail: SIDES.detail.initial, sidebarHidden: false, detailHidden: false, terminal: null };
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<Layout>;
-    for (const side of ['sidebar', 'detail'] as const) {
-      const value = saved[side];
-      if (typeof value === 'number' && Number.isFinite(value)) layout[side] = value;
-      layout[`${side}Hidden`] = saved[`${side}Hidden`] === true;
-    }
-    if (typeof saved.terminal === 'number' && Number.isFinite(saved.terminal)) layout.terminal = saved.terminal;
-  } catch {
-    /* unreadable value: keep the default layout */
+  const saved = (ports.storage.read('layout') ?? {}) as Partial<Layout>;
+  for (const side of ['sidebar', 'detail'] as const) {
+    const value = saved[side];
+    if (typeof value === 'number' && Number.isFinite(value)) layout[side] = value;
+    layout[`${side}Hidden`] = saved[`${side}Hidden`] === true;
   }
+  if (typeof saved.terminal === 'number' && Number.isFinite(saved.terminal)) layout.terminal = saved.terminal;
   return layout;
 }
 
 export const layout = $state<Layout>(read());
 
 export function saveLayout() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
-  } catch {
-    /* storage unavailable: the layout holds for this session */
-  }
+  ports.storage.write('layout', layout);
 }
 
 export const isHidden = (side: Side) => layout[`${side}Hidden`];

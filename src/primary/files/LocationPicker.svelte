@@ -1,9 +1,9 @@
 <script lang="ts">
   // An empty pane chooses its location: this machine, or a host of the book (guidelines, 9.24).
-  import { invoke } from '@tauri-apps/api/core';
   import { onMount } from 'svelte';
   import Icon from '../ui/Icon.svelte';
   import { modules } from '../app/modules.svelte';
+  import { ports } from '../app/ports';
   import { ssh } from '../sessions/ssh.svelte';
   import { hostAddress, hostTexts, type Host } from '../../domain/hosts/model/types';
   import { matches, needleOf } from '../ui/match';
@@ -29,7 +29,7 @@
   const local = $derived(matches(needle, 'This machine'));
 
   onMount(() => {
-    invoke<string>('files_home', { place: { kind: 'local' } }).then((path) => (home = path)).catch(() => {});
+    ports.files.home({ kind: 'local' }).then((path) => (home = path)).catch(() => {});
   });
 
   /** ↑ and ↓ go from location to location, Home and End to the ends (guidelines, 9.6); from the

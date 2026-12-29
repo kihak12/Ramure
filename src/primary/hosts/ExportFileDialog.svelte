@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { invoke } from '@tauri-apps/api/core';
-  import { save } from '@tauri-apps/plugin-dialog';
+  import { ports } from '../app/ports';
   import { tick } from 'svelte';
   import Icon from '../ui/Icon.svelte';
   import { closeDialog, focusWithRing } from '../ui/focus';
@@ -102,7 +101,7 @@
     const chosen = hosts.filter((h) => checked[h.id]);
     let path: string | null;
     try {
-      path = await save({ title: 'Save the hosts', defaultPath: proposedName(chosen), filters: [{ name: 'Hosts of Ramure', extensions: ['json'] }] });
+      path = await ports.picker.save({ title: 'Save the hosts', name: proposedName(chosen), kind: { name: 'Hosts of Ramure', extensions: ['json'] } });
     } catch (err) {
       failure = `The file picker could not open: ${typeof err === 'string' ? err : String(err)}`;
       return;
@@ -110,7 +109,7 @@
     if (!path) return;
     busy = true;
     try {
-      const written = await invoke<number>('hosts_file_export', { ids: chosen.map((h) => h.id), path });
+      const written = await ports.hosts.exportFile(chosen.map((h) => h.id), path);
       close();
       toasts.ok(written === 1 ? `${chosen[0].alias} exported` : `${plural(written, 'host')} exported`, path);
     } catch (err) {

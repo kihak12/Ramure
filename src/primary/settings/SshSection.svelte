@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { invoke } from '@tauri-apps/api/core';
-  import { open } from '@tauri-apps/plugin-dialog';
+  import { ports } from '../app/ports';
   import { DEFAULTS, prefs, savePrefs, type TerminalColors } from './prefs.svelte';
   import Choice from '../ui/Choice.svelte';
   import Icon from '../ui/Icon.svelte';
@@ -30,8 +29,8 @@
   async function browse() {
     folderError = '';
     try {
-      const picked = await open({ title: 'Choose the log folder', directory: true, multiple: false, defaultPath: folder || undefined });
-      if (typeof picked === 'string') savePrefs({ journalDir: picked });
+      const picked = await ports.picker.folder({ title: 'Choose the log folder', startIn: folder || undefined });
+      if (picked !== null) savePrefs({ journalDir: picked });
     } catch (e) {
       folderError = `The folder picker could not open. Try again, or keep the default folder. (${e instanceof Error ? e.message : String(e)})`;
     }
@@ -40,7 +39,7 @@
   async function openFolder() {
     folderError = '';
     try {
-      await invoke('journal_open_dir', { path: folder });
+      await ports.sessions.openJournalFolder(folder);
     } catch (e) {
       folderError = typeof e === 'string' ? e : String(e);
     }

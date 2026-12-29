@@ -1,3 +1,5 @@
+// First: it gives the screens what they read as they load.
+import './compose';
 import { mount } from 'svelte';
 // The fonts of the guidelines, bundled with the application: nothing is loaded from the network.
 import '@fontsource-variable/dm-sans';

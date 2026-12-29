@@ -2,7 +2,7 @@
 // stops the shells, and with them a development server or a long build (guidelines, sections
 // 9.15 and 9.20).
 
-import { invoke } from '@tauri-apps/api/core';
+import { ports } from '../app/ports';
 import { dialogs } from '../ui/dialogs.svelte';
 import type { Session } from './ssh.svelte';
 
@@ -11,10 +11,10 @@ import type { Session } from './ssh.svelte';
  * `unknown`: those whose shell runs with no way to know more (on Windows).
  */
 async function running(sessions: Session[]) {
-  const open = sessions.filter((s) => s.kind === 'local' && s.localId !== undefined);
+  const open = sessions.flatMap((s) => (s.kind === 'local' && s.localId !== undefined ? [s.localId] : []));
   if (!open.length) return { programs: 0, unknown: 0 };
   try {
-    const busy = await invoke<(boolean | null)[]>('local_busy', { ids: open.map((s) => s.localId) });
+    const busy = await ports.sessions.busy(open);
     return { programs: busy.filter((b) => b === true).length, unknown: busy.filter((b) => b === null).length };
   } catch {
     // The core does not answer: there is no way to know. As on Windows, the repository and the

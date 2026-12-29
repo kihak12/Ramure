@@ -1,10 +1,8 @@
 // The conflict editor in its own window, seen from the main window (guidelines, 9.26, "Its own
 // window"): opening the window, sending it a file, and hearing it come back, close or write.
 
-import { emitTo, listen } from '@tauri-apps/api/event';
-import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import { tick } from 'svelte';
+import { ports } from '../app/ports';
 import { focusBack } from '../ui/focus';
 import { bringRow } from './fileLists';
 import { toasts } from '../ui/toasts.svelte';
@@ -24,68 +22,57 @@ export async function openInWindow(repo: Repo, file: FileChange, snapshot: Edito
   // Once in its window, the other files of the operation open there too (9.26).
   repo.preferWindow = true;
   repo.conflictFile = null;
-  const existing = await WebviewWindow.getByLabel(label);
+  const existing = await ports.window.find(label);
   if (existing) {
-    await emitTo(label, EVENT.open, { label, file, snapshot });
-    await existing.unminimize();
-    await existing.setFocus();
+    await ports.window.tell(label, EVENT.open, { label, file, snapshot });
+    await existing.bringForward();
     return;
   }
   pending.set(label, { file, snapshot });
   repo.editorWindow = { label, file: file.path, modified: !!snapshot };
-  const window = new WebviewWindow(label, {
-    url: urlOf(repo.path, file.path),
-    title: 'Conflict editor',
-    width: 1440,
-    height: 880,
-    minWidth: 1000,
-    minHeight: 600,
-    // It shows once its page has painted (guidelines, 4.2).
-    visible: false,
-  });
-  void window.once('tauri://error', (event) => {
+  const asked = { label, url: urlOf(repo.path, file.path), title: 'Conflict editor', width: 1440, height: 880, minWidth: 1000, minHeight: 600 };
+  ports.window.open(asked, (why) => {
     // The window could not open: the editor stays in the main window, with its choices.
     pending.delete(label);
     repo.editorWindow = null;
     repo.preferWindow = false;
     repo.restoreEditor = snapshot;
     repo.conflictFile = file;
-    toasts.err('Could not open the window', `The editor stays in the main window. ${String(event.payload)}`);
+    toasts.err('Could not open the window', `The editor stays in the main window. ${why}`);
   });
 }
 
 /** Asks the window to give the editor back to the main window, with its choices. */
 export function recallEditor(repo: Repo) {
-  if (repo.editorWindow) void emitTo(repo.editorWindow.label, EVENT.recall, { label: repo.editorWindow.label });
+  if (repo.editorWindow) void ports.window.tell(repo.editorWindow.label, EVENT.recall, { label: repo.editorWindow.label });
 }
 
 /** Brings the window of the editor forward. */
 export async function showEditorWindow(repo: Repo) {
   if (!repo.editorWindow) return;
-  const window = await WebviewWindow.getByLabel(repo.editorWindow.label);
-  await window?.unminimize();
-  await window?.setFocus();
+  const window = await ports.window.find(repo.editorWindow.label);
+  await window?.bringForward();
 }
 
 /** Closes the windows of the editors at once: the main window closes, or a repository tab. */
 export async function closeEditorWindows(repos: Repo[]) {
   for (const repo of repos) {
     if (!repo.editorWindow) continue;
-    const window = await WebviewWindow.getByLabel(repo.editorWindow.label);
+    const window = await ports.window.find(repo.editorWindow.label);
     repo.editorWindow = null;
-    await window?.destroy();
+    await window?.close();
   }
 }
 
 /** The operation is over in the main window: the window closes, or warns if choices are not saved. */
 export function operationEnded(repo: Repo) {
   repo.preferWindow = false;
-  if (repo.editorWindow) void emitTo(repo.editorWindow.label, EVENT.ended, { label: repo.editorWindow.label });
+  if (repo.editorWindow) void ports.window.tell(repo.editorWindow.label, EVENT.ended, { label: repo.editorWindow.label });
 }
 
 /** Gives the keyboard back to the main window, on the row of `path` in the list of the conflicts. */
 async function backToRow(path: string | null) {
-  await getCurrentWindow().setFocus();
+  await ports.window.focus();
   await tick();
   // The lists of the tab shown: those of the other tabs are inert.
   const lists = [...document.querySelectorAll<HTMLElement>('[data-file-lists] ul.files')].filter((l) => !l.closest('[inert], [hidden]'));
@@ -104,33 +91,32 @@ async function backToRow(path: string | null) {
 export function listenEditorWindows(repos: () => Repo[]): () => void {
   const repoOf = (label: string) => repos().find((repo) => repo.editorWindow?.label === label || labelOf(repo.path) === label);
   const stops = [
-    listen<{ label: string }>(EVENT.ready, (event) => {
-      const { label } = event.payload;
+    ports.window.hear<{ label: string }>(EVENT.ready, ({ label }) => {
       const moved = pending.get(label);
       pending.delete(label);
-      if (moved) void emitTo(label, EVENT.open, { label, ...moved });
+      if (moved) void ports.window.tell(label, EVENT.open, { label, ...moved });
     }),
-    listen<{ label: string; file: FileChange; snapshot: EditorSnapshot | null }>(EVENT.back, (event) => {
-      const repo = repoOf(event.payload.label);
+    ports.window.hear<{ label: string; file: FileChange; snapshot: EditorSnapshot | null }>(EVENT.back, ({ label, file, snapshot }) => {
+      const repo = repoOf(label);
       if (!repo) return;
       repo.editorWindow = null;
       repo.preferWindow = false;
-      repo.restoreEditor = event.payload.snapshot;
-      repo.conflictFile = event.payload.file;
-      void getCurrentWindow().setFocus();
+      repo.restoreEditor = snapshot;
+      repo.conflictFile = file;
+      void ports.window.focus();
     }),
-    listen<{ label: string; path: string | null }>(EVENT.closed, (event) => {
-      const repo = repoOf(event.payload.label);
+    ports.window.hear<{ label: string; path: string | null }>(EVENT.closed, ({ label, path }) => {
+      const repo = repoOf(label);
       if (!repo) return;
       repo.editorWindow = null;
-      void repo.refreshStatus().then(() => backToRow(event.payload.path));
+      void repo.refreshStatus().then(() => backToRow(path));
     }),
-    listen<{ label: string; path: string | null; modified: boolean }>(EVENT.state, (event) => {
-      const repo = repoOf(event.payload.label);
-      if (repo?.editorWindow) repo.editorWindow = { ...repo.editorWindow, file: event.payload.path, modified: event.payload.modified };
+    ports.window.hear<{ label: string; path: string | null; modified: boolean }>(EVENT.state, ({ label, path, modified }) => {
+      const repo = repoOf(label);
+      if (repo?.editorWindow) repo.editorWindow = { ...repo.editorWindow, file: path, modified };
     }),
-    listen<{ label: string }>(EVENT.changed, (event) => {
-      const repo = repoOf(event.payload.label);
+    ports.window.hear<{ label: string }>(EVENT.changed, ({ label }) => {
+      const repo = repoOf(label);
       if (!repo) return;
       void repo.refreshStatus();
       void repo.refreshRefs();

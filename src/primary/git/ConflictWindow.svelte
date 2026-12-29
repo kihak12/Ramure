@@ -2,14 +2,13 @@
   import Announcements from '../ui/Announcements.svelte';
   // The window of the conflict editor (guidelines, 9.26, "Its own window"): the banner of the
   // operation, the files in conflict, and the editor, for the repository of the main window.
-  import { emitTo, listen } from '@tauri-apps/api/event';
-  import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount, tick, untrack } from 'svelte';
   import ContextMenu from '../ui/ContextMenu.svelte';
   import Dialog from '../ui/Dialog.svelte';
   import { dialogs } from '../ui/dialogs.svelte';
   import { focusWithRing, keepFocusInDialogs, keepFocusThroughDisabling } from '../ui/focus';
   import { comboOf, keys } from '../app/keys.svelte';
+  import { ports } from '../app/ports';
   import Notifications from '../ui/Notifications.svelte';
   import ConflictEditor from './ConflictEditor.svelte';
   import { askedOf, EVENT, type EditorSnapshot } from './conflictWindow';
@@ -19,8 +18,8 @@
   import type { FileChange } from '../../domain/git/model/types';
 
   const asked = askedOf(location.search);
-  const window = getCurrentWindow();
-  const label = window.label;
+  const { window } = ports;
+  const { label } = window;
   const repo = new Repo();
   repo.holdConflictFile = true;
 
@@ -41,19 +40,18 @@
 
   /** The main window is told which file is open, and whether its choices are not saved. */
   function report() {
-    void emitTo('main', EVENT.state, { label, path: repo.conflictFile?.path ?? null, modified });
+    void window.tell('main', EVENT.state, { label, path: repo.conflictFile?.path ?? null, modified });
   }
 
   /** Opens `file`, with what was not saved of it when it comes from the main window (9.26, "One editor"). */
   async function openFile(file: FileChange, snapshot: EditorSnapshot | null) {
     const open = repo.conflictFile;
     if (open && open.path === file.path && !snapshot) {
-      await window.unminimize();
-      await window.setFocus();
+      await window.bringForward();
       return;
     }
     if (open && open.path !== file.path && modified) {
-      await window.setFocus();
+      await window.focus();
       const sure = await dialogs.confirm({
         title: `Leave ${open.path} without saving?`,
         body: 'The choices and corrections made in this editor will be lost for good. The file keeps its conflict markers.',
@@ -74,38 +72,38 @@
     const file = repo.conflictFile;
     if (!file) return close();
     leaving = true;
-    await emitTo('main', EVENT.back, { label, file, snapshot: editor?.snapshot() ?? null });
-    await window.destroy();
+    await window.tell('main', EVENT.back, { label, file, snapshot: editor?.snapshot() ?? null });
+    await window.close();
   }
 
   /** Closes the window, once nothing is to be lost: the main window takes the keyboard back. */
   async function close() {
     leaving = true;
-    await emitTo('main', EVENT.closed, { label, path: repo.conflictFile?.path ?? lastPath });
-    await window.destroy();
+    await window.tell('main', EVENT.closed, { label, path: repo.conflictFile?.path ?? lastPath });
+    await window.close();
   }
 
   onMount(() => {
     const stops = [
-      listen<{ label: string; file: FileChange; snapshot: EditorSnapshot | null }>(EVENT.open, (event) => {
-        if (event.payload.label === label) void openFile(event.payload.file, event.payload.snapshot);
+      window.hear<{ label: string; file: FileChange; snapshot: EditorSnapshot | null }>(EVENT.open, (said) => {
+        if (said.label === label) void openFile(said.file, said.snapshot);
       }),
-      listen<{ label: string }>(EVENT.recall, (event) => {
-        if (event.payload.label === label) void back();
+      window.hear<{ label: string }>(EVENT.recall, (said) => {
+        if (said.label === label) void back();
       }),
       // The status read again says the operation is over: the window closes, or keeps its strip.
-      listen<{ label: string }>(EVENT.ended, (event) => {
-        if (event.payload.label === label) void repo.refreshStatus();
+      window.hear<{ label: string }>(EVENT.ended, (said) => {
+        if (said.label === label) void repo.refreshStatus();
       }),
-      listen<{ label: string }>(EVENT.quit, (event) => {
-        if (event.payload.label !== label) return;
+      window.hear<{ label: string }>(EVENT.quit, (said) => {
+        if (said.label !== label) return;
         leaving = true;
-        void window.destroy();
+        void window.close();
       }),
     ];
     // The button of the system: with choices not saved, the question of "Close" (9.26, "Its ends").
-    const closing = window.onCloseRequested(async (event) => {
-      if (leaving) return;
+    const closing = window.onClosing(async () => {
+      if (leaving) return true;
       if (modified && !orphaned) {
         const sure = await dialogs.confirm({
           title: 'Close without saving?',
@@ -113,25 +111,23 @@
           confirmLabel: 'Close without saving',
           danger: true,
         });
-        if (!sure) {
-          event.preventDefault();
-          return;
-        }
+        if (!sure) return false;
       }
       leaving = true;
-      await emitTo('main', EVENT.closed, { label, path: repo.conflictFile?.path ?? lastPath });
+      await window.tell('main', EVENT.closed, { label, path: repo.conflictFile?.path ?? lastPath });
+      return true;
     });
     const trap = keepFocusInDialogs();
     const keeper = keepFocusThroughDisabling();
     // Its page is mounted, on the color of the window: it shows now, with no flash of an empty
     // page, before the repository is read (guidelines, 4.2). Not in a frame: a hidden view gets none.
-    void window.show().then(() => window.setFocus());
+    void window.show().then(() => window.focus());
     void (async () => {
       if (asked) await repo.open(asked.repo);
       loaded = true;
       // Listening: the main window sends the file, with its choices.
       await Promise.all(stops);
-      await emitTo('main', EVENT.ready, { label });
+      await window.tell('main', EVENT.ready, { label });
     })();
     return () => {
       keeper();
@@ -153,7 +149,7 @@
     void repo.status;
     untrack(() => {
       if (!repo.status) return;
-      if (statusSeen) void emitTo('main', EVENT.changed, { label });
+      if (statusSeen) void window.tell('main', EVENT.changed, { label });
       statusSeen = true;
     });
   });

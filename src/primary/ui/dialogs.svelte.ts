@@ -15,9 +15,9 @@ export interface Field {
   min?: number;
   max?: number;
   mono?: boolean;
-  /** A text field that takes a file of this machine: a "Browse…" button beside it opens the
-   *  picker of the system, under this title (guidelines, 9.10). */
-  browse?: string;
+  /** A text field that takes a file of this machine: a "Browse…" button beside it runs this, which
+   *  opens the picker of the system and gives the path chosen, or null (guidelines, 9.10). */
+  browse?: () => Promise<string | null>;
 }
 
 export interface DialogSpec {

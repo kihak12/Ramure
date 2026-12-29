@@ -1,8 +1,6 @@
 <script lang="ts">
-  import { invoke } from '@tauri-apps/api/core';
-  import { homeDir, join } from '@tauri-apps/api/path';
   import { tick, untrack } from 'svelte';
-  import { open } from '@tauri-apps/plugin-dialog';
+  import { ports } from '../app/ports';
   import Icon from '../ui/Icon.svelte';
   import Select from '../ui/Select.svelte';
   import Choice from '../ui/Choice.svelte';
@@ -15,7 +13,7 @@
   import { announcer } from '../ui/announce.svelte';
   import { veil } from '../ui/veil';
   import { explain } from '../../domain/sessions/model/reasons';
-  import { forgetSecret, keyringAvailable, NO_KEYRING, secretsHeld, type SecretRef } from './secrets';
+  import { forgetSecret, keyringAvailable, NO_KEYRING, secretsHeld } from './secrets';
   import TunnelForm from './TunnelForm.svelte';
   import {
     TUNNEL_KIND_SHORT,
@@ -27,9 +25,10 @@
     type Encryption,
     type Host,
     type Protocol,
+    type SecretRef,
     type Tunnel,
   } from '../../domain/hosts/model/types';
-  import type { SshError } from '../../domain/sessions/model/types';
+  import type { Auth, SshError } from '../../domain/sessions/model/types';
 
   let element = $state<HTMLDialogElement>();
   let form = $state<Host | null>(null);
@@ -178,14 +177,14 @@
     let home = '';
     let folder: string | undefined;
     try {
-      home = (await homeDir()).replace(/[\\/]+$/, '');
-      folder = await join(home, '.ssh');
+      home = (await ports.desktop.homeFolder()).replace(/[\\/]+$/, '');
+      folder = await ports.desktop.pathIn(home, '.ssh');
     } catch {
       folder = undefined; // home folder not found: the picker opens where the system decides
     }
     let picked: string | null;
     try {
-      picked = await open({ title: 'Choose a private key', multiple: false, directory: false, defaultPath: folder });
+      picked = await ports.picker.file({ title: 'Choose a private key', startIn: folder });
     } catch (e) {
       keyError = `The file picker could not open: ${e instanceof Error ? e.message : String(e)}`;
       return;
@@ -301,7 +300,7 @@
   async function readCertificate() {
     const mine = ++certificateRead;
     const at = certificateAt;
-    const trusted = at ? await invoke<boolean>('certificate_trusted', at).catch(() => false) : false;
+    const trusted = at ? await ports.hosts.certificateTrusted(at.host, at.port).catch(() => false) : false;
     if (mine === certificateRead) certificate.trusted = trusted;
   }
   $effect(() => {
@@ -315,7 +314,7 @@
     if (!at) return;
     certificate.error = '';
     try {
-      await invoke('certificate_forget', at);
+      await ports.hosts.forgetCertificate(at.host, at.port);
       certificate.trusted = false;
       focusWithRing(encryptionEl);
     } catch (e) {
@@ -412,8 +411,8 @@
     const mine = ++run;
     test = { step: 'running' };
     try {
-      const done = await invoke<{ authMethod: string; connectMs: number; learnFailed?: string | null; listFailed?: string | null }>('ftp_test', {
-        params: {
+      const done = await ports.files.testFtp(
+        {
           host: host.hostname.trim(),
           port: host.port,
           security: host.encryption,
@@ -424,8 +423,8 @@
           rememberCertificate: attempt.remember ?? false,
           rememberSecret: false,
         },
-        folder: host.defaultFolder ?? '',
-      });
+        host.defaultFolder ?? '',
+      );
       if (mine !== run) return;
       // The line of a trusted certificate follows the fields, not the test: nothing above the
       // result moves (9.21).
@@ -469,7 +468,7 @@
       return;
     }
     const keyPath = attempt.keyPath ?? (host.auth === 'keyFile' ? host.keyPath : '');
-    const auth =
+    const auth: Auth =
       host.auth === 'password'
         ? // Without a typed password, the test takes the one the keyring keeps, as a connection does.
           { kind: 'password', password: attempt.password ?? null }
@@ -479,15 +478,13 @@
     const mine = ++run;
     test = { step: 'running' };
     try {
-      const done = await invoke<{ knownHost: boolean; learnFailed?: string | null; authMethod: string; connectMs: number }>('ssh_test', {
-        params: {
-          host: host.hostname.trim(),
-          port: host.port || 22,
-          user,
-          auth,
-          acceptFingerprint: attempt.accept ?? null,
-          rememberHost: attempt.remember ?? false,
-        },
+      const done = await ports.sessions.test({
+        host: host.hostname.trim(),
+        port: host.port || 22,
+        user,
+        auth,
+        acceptFingerprint: attempt.accept ?? null,
+        rememberHost: attempt.remember ?? false,
       });
       if (mine !== run) return;
       attempt = {};

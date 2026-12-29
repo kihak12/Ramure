@@ -1,7 +1,7 @@
 // Light or dark theme, the system's or the one chosen, and color theme (guidelines, section 2.5).
 // The tokens of src/app.css follow the `data-theme` and `data-palette` attributes of the root.
 
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { ports } from '../app/ports';
 import { prefs } from './prefs.svelte';
 
 const system = window.matchMedia('(prefers-color-scheme: dark)');
@@ -26,15 +26,7 @@ class Theme {
     if (choice === 'system') delete root.dataset.theme;
     else root.dataset.theme = choice;
     root.dataset.palette = prefs.palette;
-    try {
-      void getCurrentWindow()
-        .setTheme(choice === 'system' ? null : choice)
-        .catch(() => {
-          /* a system without a window theme: the page itself has already changed */
-        });
-    } catch {
-      /* outside Tauri (a preview in a browser): there is no window to set */
-    }
+    ports.window.setTheme(choice === 'system' ? null : choice);
   }
 }
 

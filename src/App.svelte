@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount, tick } from 'svelte';
   import { gitCommands } from './primary/git/commands';
   import { workspace } from './primary/git/workspace.svelte';
@@ -16,6 +15,7 @@
   import CompareWorkspace from './primary/compare/CompareWorkspace.svelte';
   import { compareCommands } from './primary/compare/commands';
   import { modules, type Module } from './primary/app/modules.svelte';
+  import { ports } from './primary/app/ports';
   import ContextMenu from './primary/ui/ContextMenu.svelte';
   import Dialog from './primary/ui/Dialog.svelte';
   import Icon from './primary/ui/Icon.svelte';
@@ -34,18 +34,17 @@
   // Closing the window stops every local terminal: if a program runs in one, ask first.
   // An error must never prevent quitting: when in doubt, the window closes.
   onMount(() => {
-    const stop = getCurrentWindow().onCloseRequested(async (event) => {
+    const stop = ports.window.onClosing(async () => {
       try {
         const locals = [...ssh.sessions, ...workspace.tabs.flatMap((tab) => tab.repo.terminals.sessions)];
         const editors = workspace.tabs.flatMap((tab) => (tab.repo.editorWindow?.modified && tab.repo.editorWindow.file ? [tab.repo.editorWindow.file] : []));
-        if (!(await mayQuit(locals, files.running, editors, files.unsent, ssh.carrying()))) event.preventDefault();
-        else {
-          await closeEditorWindows(workspace.tabs.map((tab) => tab.repo));
-          await files.cleanCopies();
-        }
+        if (!(await mayQuit(locals, files.running, editors, files.unsent, ssh.carrying()))) return false;
+        await closeEditorWindows(workspace.tabs.map((tab) => tab.repo));
+        await files.cleanCopies();
       } catch {
         /* let it close */
       }
+      return true;
     });
     return () => void stop.then((off) => off());
   });
