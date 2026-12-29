@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
 use ramure_domain::sessions::model::render::Render;
+use ramure_domain::shared::model::user::User;
 use serde::Deserialize;
 
 /// What it takes to open or resume a log.
@@ -145,10 +146,10 @@ pub fn default_dir(documents: Option<&Path>, home: Option<&Path>) -> Option<Path
 
 /// The log folder when the setting is empty.
 #[tauri::command]
-pub fn journal_default_dir(app: tauri::AppHandle) -> Option<String> {
+pub fn journal_default_dir(app: tauri::AppHandle, user: tauri::State<'_, User>) -> Option<String> {
     use tauri::Manager;
     let documents = app.path().document_dir().ok();
-    default_dir(documents.as_deref(), crate::ssh::config::home().as_deref()).map(|dir| dir.display().to_string())
+    default_dir(documents.as_deref(), user.home.as_deref()).map(|dir| dir.display().to_string())
 }
 
 /// Opens the log folder in the file manager of the system, creating it if needed.

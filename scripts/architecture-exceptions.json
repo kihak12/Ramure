@@ -39,13 +39,7 @@
       "src/lib/git/types.ts"
     ],
     "domain/hosts": [
-      "src-tauri/src/ssh/config.rs",
-      "src-tauri/src/ssh/export.rs",
-      "src-tauri/src/ssh/hostfile.rs",
-      "src-tauri/src/ssh/keyfiles.rs",
       "src-tauri/src/ssh/known_hosts.rs",
-      "src-tauri/src/ssh/secrets.rs",
-      "src-tauri/src/ssh/store.rs",
       "src/lib/ssh/types.ts"
     ],
     "domain/sessions": [
@@ -269,22 +263,6 @@
       "std::env",
       "tauri"
     ],
-    "src-tauri/src/ssh/config.rs": [
-      "std::env"
-    ],
-    "src-tauri/src/ssh/export.rs": [
-      "std::fs",
-      "tauri"
-    ],
-    "src-tauri/src/ssh/hostfile.rs": [
-      "tauri"
-    ],
-    "src-tauri/src/ssh/keyfiles.rs": [
-      "rand",
-      "russh",
-      "std::fs",
-      "tauri"
-    ],
     "src-tauri/src/ssh/known_hosts.rs": [
       "data_encoding",
       "hmac",
@@ -294,21 +272,7 @@
     ],
     "src-tauri/src/ssh/mod.rs": [
       "russh",
-      "std::env",
-      "std::fs",
       "tauri"
-    ],
-    "src-tauri/src/ssh/secrets.rs": [
-      "keyring",
-      "tauri"
-    ],
-    "src-tauri/src/ssh/store.rs": [
-      "log",
-      "rusqlite",
-      "src-tauri/src/ssh/mod.rs",
-      "std::fs",
-      "tauri",
-      "uuid"
     ],
     "src-tauri/src/ssh/tunnels.rs": [
       "russh",

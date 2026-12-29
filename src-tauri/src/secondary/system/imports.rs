@@ -6,11 +6,10 @@ use std::path::Path;
 
 use ramure_domain::hosts::model::hostfile::{Found, plan_key};
 use ramure_domain::hosts::ports::secondary::HostFiles;
+use ramure_domain::shared::model::user::User;
 
-use crate::ssh::config::expand;
-
-/// The disk of this machine.
-pub struct SystemHostFiles;
+/// The disk of this machine, as this user names its files.
+pub struct SystemHostFiles(pub User);
 
 /// The hosts found that open with a key.
 fn with_key(found: &mut [Found]) -> impl Iterator<Item = &mut Found> {
@@ -55,16 +54,16 @@ impl HostFiles for SystemHostFiles {
 
     fn find_keys(&self, found: &mut [Found]) {
         for item in with_key(found) {
-            item.key_here = expand(item.host.key_path.trim()).exists();
+            item.key_here = self.0.expand(item.host.key_path.trim()).exists();
         }
     }
 
     fn plan_keys(&self, found: &mut [Found]) {
         for item in with_key(found) {
             let path = item.host.key_path.trim();
-            let full = expand(path);
+            let full = self.0.expand(path);
             let text = std::fs::read_to_string(&full).ok();
-            item.key = plan_key(path, &full, text.as_deref(), |other| expand(other).exists());
+            item.key = plan_key(path, &full, text.as_deref(), |other| self.0.expand(other).exists());
         }
     }
 }
@@ -109,8 +108,8 @@ mod tests {
         let locked = dir.file("id_locked.ppk", "PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: aes256-cbc\n");
         let plain = dir.file("id_plain", "-----BEGIN OPENSSH PRIVATE KEY-----\n");
         let mut found: Vec<Found> = [&open, &locked, &plain, "/nowhere/id.ppk", " "].into_iter().map(with).collect();
-        SystemHostFiles.find_keys(&mut found);
-        SystemHostFiles.plan_keys(&mut found);
+        SystemHostFiles(User::default()).find_keys(&mut found);
+        SystemHostFiles(User::default()).plan_keys(&mut found);
         assert_eq!(found.iter().map(|f| f.key_here).collect::<Vec<_>>(), [true, true, true, false, false]);
         assert_eq!(found[0].key, Some(KeyPlan::Convert { source: open.into(), into: "~/.ssh/id_open_test_key".into() }));
         assert_eq!(found[1].key, Some(KeyPlan::Protected { name: "id_locked.ppk".into() }));
@@ -119,7 +118,7 @@ mod tests {
         assert_eq!(found[4].key, None);
         // A host that opens without a key: nothing to look for.
         let mut agent = [Found { host: Host { auth: "auto".into(), ..with("/nowhere/id.ppk").host }, ..with("") }];
-        SystemHostFiles.plan_keys(&mut agent);
+        SystemHostFiles(User::default()).plan_keys(&mut agent);
         assert_eq!(agent[0].key, None);
     }
 
@@ -131,17 +130,17 @@ mod tests {
         dir.file("binary", [0xFF, 0xFE, 0x00, 0xD8]);
         std::fs::create_dir(dir.0.join("folder")).unwrap();
         let path = dir.0.to_string_lossy().to_string();
-        assert!(SystemHostFiles.is_folder(&path));
-        assert_eq!(SystemHostFiles.texts_of(&path).unwrap(), [("db%20server".to_string(), "HostName=10.0.0.7\n".to_string())]);
+        assert!(SystemHostFiles(User::default()).is_folder(&path));
+        assert_eq!(SystemHostFiles(User::default()).texts_of(&path).unwrap(), [("db%20server".to_string(), "HostName=10.0.0.7\n".to_string())]);
         drop(dir);
-        assert!(!SystemHostFiles.is_folder(&path));
-        assert!(SystemHostFiles.texts_of(&path).unwrap_err().starts_with("This folder could not be read"));
+        assert!(!SystemHostFiles(User::default()).is_folder(&path));
+        assert!(SystemHostFiles(User::default()).texts_of(&path).unwrap_err().starts_with("This folder could not be read"));
     }
 
     #[test]
     fn a_file_that_cannot_be_read_says_why() {
         let dir = Folder::new();
-        assert_eq!(SystemHostFiles.read_text("/nowhere/hosts.json").unwrap_err(), "This file was not found: choose it again.");
-        assert_eq!(SystemHostFiles.read_text(&dir.file("binary", [0xFF, 0xFE, 0x00, 0xD8])).unwrap_err(), "This file is not a text file.");
+        assert_eq!(SystemHostFiles(User::default()).read_text("/nowhere/hosts.json").unwrap_err(), "This file was not found: choose it again.");
+        assert_eq!(SystemHostFiles(User::default()).read_text(&dir.file("binary", [0xFF, 0xFE, 0x00, 0xD8])).unwrap_err(), "This file is not a text file.");
     }
 }

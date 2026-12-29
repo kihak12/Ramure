@@ -2,34 +2,31 @@
 //! keys stay in `~/.ssh`, which is the reference; Ramure keeps no copy of them.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use ramure_domain::hosts::model::key::KeyInfo;
+use ramure_domain::hosts::ports::secondary::KeyFiles;
 use russh::keys::ssh_key::LineEnding;
 use russh::keys::{Algorithm, HashAlg, PrivateKey, PublicKey, decode_secret_key};
-use serde::Serialize;
 
-use super::config;
+use super::OpenSsh;
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct KeyInfo {
-    pub name: String,
-    /// Path of the private key, as it is written in a host: `~/.ssh/id_ed25519`.
-    pub path: String,
-    /// Full line of the public key, to paste on a server or a Git host.
-    pub public: String,
-    pub algorithm: String,
-    pub fingerprint: String,
-    pub comment: String,
-    /// The private key is protected by a passphrase.
-    pub encrypted: bool,
-}
+impl KeyFiles for OpenSsh {
+    fn list(&self) -> Result<Vec<KeyInfo>, String> {
+        Ok(list_in(&self.folder()?))
+    }
 
-fn ssh_dir() -> Result<PathBuf, String> {
-    config::home().map(|home| home.join(".ssh")).ok_or_else(|| {
-        "Home folder not found: neither USERPROFILE (Windows) nor HOME (Linux) is set. Set one, then restart Ramure."
-            .to_string()
-    })
+    fn holds(&self, name: &str) -> bool {
+        self.folder().is_ok_and(|dir| dir.join(name).is_file())
+    }
+
+    fn generate(&self, name: &str, passphrase: &str, comment: &str) -> Result<KeyInfo, String> {
+        generate_in(&self.folder()?, name, passphrase, comment)
+    }
+
+    fn import(&self, source: &Path, name: &str) -> Result<KeyInfo, String> {
+        import_in(&self.folder()?, source, name)
+    }
 }
 
 fn describe(dir: &Path, name: &str) -> Option<KeyInfo> {
@@ -56,7 +53,7 @@ fn describe(dir: &Path, name: &str) -> Option<KeyInfo> {
 }
 
 /// Keys of `dir`: the files that have their `.pub` beside them.
-pub fn list_in(dir: &Path) -> Vec<KeyInfo> {
+fn list_in(dir: &Path) -> Vec<KeyInfo> {
     let Ok(entries) = fs::read_dir(dir) else { return Vec::new() };
     let mut names: Vec<String> = entries
         .flatten()
@@ -67,11 +64,7 @@ pub fn list_in(dir: &Path) -> Vec<KeyInfo> {
 }
 
 /// Generates an ed25519 key in `dir`. Refuses to overwrite an existing file.
-pub fn generate_in(dir: &Path, name: &str, passphrase: &str, comment: &str) -> Result<KeyInfo, String> {
-    let name = name.trim();
-    if !plain_name(name) {
-        return Err("Use only letters, digits, “_”, “-” and “.” in the name of the key.".into());
-    }
+fn generate_in(dir: &Path, name: &str, passphrase: &str, comment: &str) -> Result<KeyInfo, String> {
     let private = dir.join(name);
     let public = dir.join(format!("{name}.pub"));
     if private.exists() || public.exists() {
@@ -89,7 +82,7 @@ pub fn generate_in(dir: &Path, name: &str, passphrase: &str, comment: &str) -> R
 
     let mut rng = rand::rng();
     let mut key = PrivateKey::random(&mut rng, Algorithm::Ed25519).map_err(|e| failed(&e))?;
-    key.set_comment(comment.trim());
+    key.set_comment(comment);
     let stored = if passphrase.is_empty() { key } else { key.encrypt(&mut rng, passphrase).map_err(|e| failed(&e))? };
     // The library creates the private file readable and writable by its owner only.
     stored.write_openssh_file(&private, LineEnding::LF).map_err(|e| failed(&e))?;
@@ -99,13 +92,6 @@ pub fn generate_in(dir: &Path, name: &str, passphrase: &str, comment: &str) -> R
     }
     describe(dir, name)
         .ok_or_else(|| "The key was created but could not be read back: close the dialog and open it again.".to_string())
-}
-
-/// A key file name without surprises: no path, no space, no hidden file.
-fn plain_name(name: &str) -> bool {
-    !name.is_empty()
-        && !name.starts_with('.')
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
 }
 
 /// A private key read from a file, ready to be copied into `~/.ssh`.
@@ -165,17 +151,10 @@ fn unreadable() -> String {
     "This file is not a private key that Ramure can read (OpenSSH, PEM or PuTTY).".into()
 }
 
-/// Copies the private key `source` into `dir`, under the same name, with its public key: the
-/// `.pub` beside it, or the one the key carries. Never overwrites anything.
-pub fn import_in(dir: &Path, source: &Path) -> Result<KeyInfo, String> {
+/// Copies the private key `source` into `dir`, under `name`, with its public key: the `.pub` beside
+/// it, or the one the key carries. Never overwrites anything.
+fn import_in(dir: &Path, source: &Path, name: &str) -> Result<KeyInfo, String> {
     let file_name = source.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    // A converted PuTTY key loses its extension: it is no longer a .ppk file.
-    let name = file_name.strip_suffix(".ppk").unwrap_or(file_name);
-    if !plain_name(name) {
-        return Err("Rename the file before importing it: the name of a key can only contain letters, digits, \
-             “_”, “-” and “.”, with no spaces."
-            .into());
-    }
     let size = fs::metadata(source).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => "This file was not found: choose it again.".to_string(),
         std::io::ErrorKind::PermissionDenied => {
@@ -257,32 +236,20 @@ fn write_new(path: &Path, bytes: &[u8], secret: bool) -> std::io::Result<()> {
     file.sync_all()
 }
 
-#[tauri::command]
-pub fn ssh_keys_list() -> Result<Vec<KeyInfo>, String> {
-    Ok(list_in(&ssh_dir()?))
-}
-
-#[tauri::command]
-pub async fn ssh_key_generate(name: String, passphrase: String, comment: String) -> Result<KeyInfo, String> {
-    let dir = ssh_dir()?;
-    // Encrypting a key with a passphrase takes a moment: off the thread of the interface.
-    tauri::async_runtime::spawn_blocking(move || generate_in(&dir, &name, &passphrase, &comment))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-pub async fn ssh_key_import(path: String) -> Result<KeyInfo, String> {
-    let dir = ssh_dir()?;
-    tauri::async_runtime::spawn_blocking(move || import_in(&dir, Path::new(&path)))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frozen;
+    use ramure_domain::hosts::model::key;
+    use std::path::PathBuf;
+
+    /// With the name checked as the domain does.
+    fn generate_in(dir: &Path, name: &str, passphrase: &str, comment: &str) -> Result<KeyInfo, String> {
+        super::generate_in(dir, key::name_typed(name)?, passphrase, comment)
+    }
+
+    fn import_in(dir: &Path, source: &Path) -> Result<KeyInfo, String> {
+        super::import_in(dir, source, key::name_of(source)?)
+    }
 
     #[test]
     fn keys_are_generated_listed_and_never_overwritten() {
@@ -443,18 +410,5 @@ Private-MAC: 94140d0344fad6aa1bf7b71e9c93db11ccac8a232f8a51e11c024869d608c82d
         assert_ne!(made.fingerprint, other.fingerprint);
         // Nothing was written.
         assert!(list_in(&ssh).is_empty());
-    }
-
-    #[test]
-    fn the_json_is_frozen() {
-        frozen::sent("hosts", "KeyInfo", &[KeyInfo {
-            name: "id_ed25519".into(),
-            path: "/home/ada/.ssh/id_ed25519".into(),
-            public: "ssh-ed25519 AAAA ada".into(),
-            algorithm: "ED25519".into(),
-            fingerprint: "SHA256:abc".into(),
-            comment: "ada".into(),
-            encrypted: true,
-        }]);
     }
 }

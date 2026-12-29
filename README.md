@@ -430,10 +430,10 @@ cd src-tauri && RAMURE_TEST_REPO=/path/to/repository cargo test real_repo -- --n
 | `scripts/` | Checks run by `npm run check`, the script that sets the version, the tool that derives the application icons from the logo, the one that runs the servers of the tests, and the one that takes screenshots of the application on Linux |
 | `.github/workflows/` | The checks of every pull request, and the release workflow, which builds the installers on Windows and Ubuntu |
 | `src-tauri/frozen/` | What the interface relies on, compared by the tests: the commands and the events, the JSON of the types, the command log |
-| `src-tauri/src/domain/` | The rules, in a crate of their own, `ramure-domain`: lane computation, partial patches, reading `~/.ssh/config` and the hosts of PuTTY and FileZilla, the text of the session logs |
-| `src-tauri/src/primary/`, `src-tauri/src/secondary/` | What drives the core, and what it drives; `compose.rs` connects them to the domain |
+| `src-tauri/src/domain/` | The rules, in a crate of their own, `ramure-domain`: the host book and its imports, lane computation, partial patches, the text of the session logs |
+| `src-tauri/src/primary/`, `src-tauri/src/secondary/` | What drives the core, such as the commands of the host book, and what it drives, such as SQLite, the system keyring and the files of OpenSSH; `compose.rs` connects them to the domain |
 | `src-tauri/src/git/` | Running git, the log parser |
-| `src-tauri/src/ssh/` | russh sessions, the host book and keys |
+| `src-tauri/src/ssh/` | russh sessions and tunnels |
 | `src-tauri/src/files/` | The file explorer: folders of this machine and of the hosts over SFTP or FTP, transfers between them |
 | `.claude/` | For Claude Code: the `design-reviewer` subagent, which reviews interface changes against the design guidelines, the `ux-designer` subagent, which proposes improvements to a screen, and the trials that measure them |
 

@@ -54,9 +54,41 @@ direction:
 | `compare` | the comparison of two texts | `git`, for the line diff they share |
 | `desktop` | the icon, the updates, the other programs | |
 | `settings` | what the user chose | |
-| `shared` | the clock, the identifiers, the events | |
+| `shared` | the user of this machine, the clock, the identifiers, the events | |
 
 Every context may use `shared`.
+
+## One context, from end to end
+
+`hosts` is the first context to have its three parts in Rust: the others follow it. Deleting a host
+goes through these files:
+
+| File | What it does |
+|---|---|
+| `primary/tauri/hosts.rs` | the command `host_delete` calls the port `ManageHosts`. No rule here: only the thread the work is done on |
+| `domain/hosts/ports/primary.rs` | `ManageHosts` says what can be asked, and what the answer means |
+| `domain/hosts/use_cases/manage_hosts.rs` | deletes the host, then forgets its password if no other host uses it: the rule |
+| `domain/hosts/model/` | what a host is, the name its password is kept under: what is true without asking anything outside |
+| `domain/hosts/ports/secondary.rs` | `HostBook` and `SecretStore` say what the use case needs |
+| `secondary/sqlite.rs`, `secondary/keyring.rs` | do it |
+| `compose.rs` | builds the adapters, gives them to the use case, and gives the use case to Tauri as `Arc<dyn ManageHosts>` |
+
+What was settled there holds for the next contexts:
+
+- **A use case is a struct that holds its ports,** as `Arc<dyn …>`. What several use cases of a
+  context share is in the `mod.rs` of `use_cases/`.
+- **A port is async only when it waits:** the keyring may ask to be unlocked, a server may take its
+  time. SQLite and small files do not. An adapter that blocks for long moves off the executor itself.
+- **What does not change while Ramure runs is a value, not a port:** `User`, its name and its home
+  folder, is read once, as it starts.
+- **An error is a sentence for the user,** until a rule or the interface has to tell one from
+  another: it is then an enum, such as `Unread`, and the use case writes the sentence.
+- **A type that crosses to the interface is in `model/`,** with its `serde` derives.
+
+**The tests.** A use case is tested on the ports in memory of `secondary/memory/`, without a
+database, a keyring or a disk. They are adapters like the others, but the use cases are in the other
+crate, which cannot depend on `ramure`: `domain/lib.rs` therefore builds this folder too, for its
+tests only. An adapter keeps its own tests, on a real file or a real server.
 
 ## What the domain may use
 

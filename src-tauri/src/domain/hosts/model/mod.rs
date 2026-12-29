@@ -1,6 +1,9 @@
 pub mod filezilla;
 pub mod host;
 pub mod hostfile;
+pub mod key;
 pub mod putty;
+pub mod reports;
+pub mod secret;
 pub mod ssh_config;
 pub mod ssh_config_export;

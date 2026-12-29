@@ -3917,6 +3917,7 @@ name = "ramure"
 version = "0.7.0"
 dependencies = [
  "arboard",
+ "async-trait",
  "base64 0.23.1",
  "data-encoding",
  "gtk",
@@ -3955,10 +3956,12 @@ dependencies = [
 name = "ramure-domain"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "base64 0.23.1",
  "roxmltree",
  "serde",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]

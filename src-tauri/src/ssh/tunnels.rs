@@ -912,6 +912,7 @@ mod tests {
             let _ = session.await;
         });
         let handler = ClientHandler {
+            user: crate::secondary::system::user(),
             host: "127.0.0.1".into(),
             port: address.port(),
             accepted: Some(fingerprint),

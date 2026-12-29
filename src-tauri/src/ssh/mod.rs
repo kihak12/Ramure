@@ -4,19 +4,8 @@
 //! (`ssh_write`, `ssh_resize`, `ssh_close`) and receives the output of the terminal as raw bytes
 //! on a Tauri channel.
 
-pub mod config;
-#[path = "../secondary/openssh/ssh_config.rs"]
-pub mod export;
-#[path = "../domain/hosts/use_cases/exchange_hosts.rs"]
-pub mod hostfile;
-#[path = "../secondary/openssh/key_files.rs"]
-pub mod keyfiles;
 pub mod known_hosts;
-#[path = "../secondary/keyring.rs"]
-pub mod secrets;
 pub mod socks;
-#[path = "../secondary/sqlite.rs"]
-pub mod store;
 pub mod tunnels;
 
 use std::collections::HashMap;
@@ -25,7 +14,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use ramure_domain::hosts::model::ssh_config::{self, HostEntry};
+use ramure_domain::hosts::model::key::DEFAULT_KEYS;
+use ramure_domain::hosts::model::secret::{passphrase_account, password_account};
+use ramure_domain::hosts::ports::secondary::{SecretStore, TrustedCertificates};
+use ramure_domain::shared::model::user::User;
 use russh::client::{self, Handle};
 use russh::keys::{self, HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh::{ChannelMsg, ChannelOpenFailure, Disconnect};
@@ -37,8 +29,26 @@ use tokio::sync::mpsc;
 use known_hosts::Known;
 use tunnels::Tunnels;
 
-/// Keys tried in automatic mode, in the order of OpenSSH.
-const DEFAULT_KEYS: [&str; 3] = ["id_ed25519", "id_ecdsa", "id_rsa"];
+/// What a connection needs besides its server: who connects, and what is kept for them. Given by
+/// `compose`.
+pub struct Access {
+    pub user: User,
+    pub secrets: Arc<dyn SecretStore>,
+    pub certificates: Arc<dyn TrustedCertificates>,
+}
+
+#[cfg(test)]
+impl Access {
+    /// That of a test: the user of this machine, whose keyring is never touched.
+    pub fn for_tests() -> Self {
+        use crate::secondary::memory::hosts::{MemoryCertificates, MemorySecrets};
+        Access {
+            user: crate::secondary::system::user(),
+            secrets: Arc::new(MemorySecrets::default()),
+            certificates: Arc::new(MemoryCertificates::default()),
+        }
+    }
+}
 
 enum Cmd {
     Data(Vec<u8>),
@@ -182,14 +192,6 @@ struct Closed {
     ending: Ending,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Defaults {
-    user: String,
-    hosts: Vec<HostEntry>,
-    key_files: Vec<String>,
-}
-
 enum HostVerdict {
     Trusted(String),
     /// Accepted for this session. `learn_failed`: it was to be remembered, and was not.
@@ -199,6 +201,8 @@ enum HostVerdict {
 }
 
 pub(crate) struct ClientHandler {
+    /// Whose `known_hosts` recognizes the server.
+    user: User,
     host: String,
     port: u16,
     accepted: Option<String>,
@@ -220,13 +224,13 @@ impl client::Handler for ClientHandler {
         let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
         let algorithm = key.algorithm().as_str().to_string();
 
-        let verdict = match known_hosts::check(&self.host, self.port, &key) {
+        let verdict = match known_hosts::check(&self.user, &self.host, self.port, &key) {
             Known::Trusted => HostVerdict::Trusted(fingerprint),
             Known::Changed { line } => HostVerdict::Changed { fingerprint, line },
             Known::Unknown if self.accepted.as_deref() == Some(fingerprint.as_str()) => {
                 // The user trusts this server: it is added to known_hosts, as OpenSSH does. If the
                 // write fails, the trust is good for the session.
-                match self.remember.then(|| known_hosts::learn(&self.host, self.port, &key)) {
+                match self.remember.then(|| known_hosts::learn(&self.user, &self.host, self.port, &key)) {
                     Some(Ok(())) => HostVerdict::Trusted(fingerprint),
                     Some(Err(reason)) => HostVerdict::AcceptedOnce { fingerprint, learn_failed: Some(reason) },
                     None => HostVerdict::AcceptedOnce { fingerprint, learn_failed: None },
@@ -271,6 +275,7 @@ struct KeyTried {
 
 async fn auth_key_file(
     handle: &mut Handle<ClientHandler>,
+    secrets: &dyn SecretStore,
     user: &str,
     path: &Path,
     passphrase: Option<&str>,
@@ -281,11 +286,11 @@ async fn auth_key_file(
     let key = match keys::load_secret_key(path, None) {
         Ok(key) => key,
         Err(keys::Error::KeyIsEncrypted) => {
-            let account = secrets::passphrase_account(path);
+            let account = passphrase_account(path);
             // The typed passphrase first; otherwise the one the keyring keeps for this key.
             let (candidate, from_keyring) = match passphrase {
                 Some(given) => (given.to_string(), false),
-                None => match secrets::held(account.clone()).await {
+                None => match secrets.held(&account).await {
                     Some(kept) => (kept, true),
                     None => return Err(SshError::NeedPassphrase { path: shown, refused: None }),
                 },
@@ -301,7 +306,7 @@ async fn auth_key_file(
                 }
                 Err(_) if from_keyring => {
                     // The kept passphrase no longer unlocks the key: it is forgotten, and asked for again.
-                    let _ = secrets::forget(account).await;
+                    let _ = secrets.forget(&account).await;
                     return Err(SshError::NeedPassphrase { path: shown, refused: Some(Refused::Retained) });
                 }
                 Err(_) => return Err(SshError::NeedPassphrase { path: shown, refused: Some(Refused::Typed) }),
@@ -363,6 +368,7 @@ fn key_method(name: &str, retained: bool) -> String {
 
 async fn authenticate(
     handle: &mut Handle<ClientHandler>,
+    access: &Access,
     user: &str,
     auth: &Auth,
     password: Option<Password>,
@@ -385,21 +391,21 @@ async fn authenticate(
                 })
             } else if password.retained {
                 // The kept password is no longer the right one: it is forgotten, and asked for again.
-                let _ = secrets::forget(password_account).await;
+                let _ = access.secrets.forget(&password_account).await;
                 Err(SshError::NeedPassword { refused: true })
             } else {
                 Err(SshError::Auth { message: "The server refused this password.".into() })
             }
         }
         Auth::KeyFile { path, passphrase } => {
-            let path = config::expand(path);
+            let path = access.user.expand(path);
             let passphrase = passphrase.as_deref().filter(|p| !p.is_empty());
-            let tried = auth_key_file(handle, user, &path, passphrase).await?;
+            let tried = auth_key_file(handle, &*access.secrets, user, &path, passphrase).await?;
             let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             if tried.accepted {
                 Ok(Authenticated {
                     method: key_method(&name, tried.retained),
-                    typed: tried.typed.map(|passphrase| (secrets::passphrase_account(&path), passphrase)),
+                    typed: tried.typed.map(|passphrase| (passphrase_account(&path), passphrase)),
                 })
             } else {
                 Err(SshError::Auth {
@@ -416,13 +422,13 @@ async fn authenticate(
             }
             // First encrypted key met: its passphrase is asked for if nothing else gets through.
             let mut encrypted = None;
-            if let Some(dir) = config::home().map(|home| home.join(".ssh")) {
+            if let Ok(dir) = access.user.ssh_folder() {
                 for name in DEFAULT_KEYS {
                     let path = dir.join(name);
                     if !path.is_file() {
                         continue;
                     }
-                    match auth_key_file(handle, user, &path, None).await {
+                    match auth_key_file(handle, &*access.secrets, user, &path, None).await {
                         Ok(tried) if tried.accepted => {
                             return Ok(Authenticated { method: key_method(name, tried.retained), typed: None });
                         }
@@ -516,32 +522,6 @@ fn ending_without_close(ended_by_server: bool) -> Ending {
     if ended_by_server { Ending::Exit } else { Ending::Lost }
 }
 
-/// The user of this machine: the user of a host that names none.
-pub fn current_user() -> String {
-    std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default()
-}
-
-/// Values the form offers: the current user, the hosts of `~/.ssh/config`, the keys present.
-#[tauri::command]
-pub fn ssh_defaults() -> Defaults {
-    let user = current_user();
-    let ssh_dir = config::home().map(|home| home.join(".ssh"));
-    let hosts = ssh_dir
-        .as_ref()
-        .and_then(|dir| std::fs::read_to_string(dir.join("config")).ok())
-        .map(|text| ssh_config::parse(&text))
-        .unwrap_or_default();
-    let key_files = match &ssh_dir {
-        Some(dir) => DEFAULT_KEYS
-            .iter()
-            .filter(|name| dir.join(name).is_file())
-            .map(|name| format!("~/.ssh/{name}"))
-            .collect(),
-        None => Vec::new(),
-    };
-    Defaults { user, hosts, key_files }
-}
-
 /// A connection open and authenticated, ready to receive a channel.
 pub(crate) struct Opened {
     pub(crate) handle: Handle<ClientHandler>,
@@ -553,25 +533,34 @@ pub(crate) struct Opened {
     pub(crate) typed: Option<(String, String)>,
 }
 
+/// What the user answered about the key of the server, when it is not known yet.
+#[derive(Default)]
+pub(crate) struct Trust {
+    /// The fingerprint accepted.
+    pub(crate) accept: Option<String>,
+    /// True to write the key in `known_hosts`.
+    pub(crate) remember: bool,
+}
+
 /// Connects to `host:port`, checks the fingerprint of the server and authenticates `user`. Shared
 /// by a session and the test of a host. `forwards`: where the connections of the remote forwards
 /// of a session go; none for a test.
 pub(crate) async fn open_authenticated(
+    access: &Access,
     host: &str,
     port: u16,
     user: &str,
     auth: &Auth,
-    accept_fingerprint: Option<String>,
-    remember_host: bool,
+    trust: Trust,
     forwards: Option<(Tunnels, String)>,
 ) -> Result<Opened, SshError> {
     let host = host.trim();
     // The password is found before connecting: without it, there is no point bothering the server.
-    let password_account = secrets::password_account(user, host, port);
+    let password_account = password_account(user, host, port);
     let password = match auth {
         Auth::Password { password } => match password.as_deref().filter(|p| !p.is_empty()) {
             Some(given) => Some(Password { value: given.to_string(), retained: false }),
-            None => match secrets::held(password_account.clone()).await {
+            None => match access.secrets.held(&password_account).await {
                 Some(kept) => Some(Password { value: kept, retained: true }),
                 None => return Err(SshError::NeedPassword { refused: false }),
             },
@@ -587,10 +576,11 @@ pub(crate) async fn open_authenticated(
         ..Default::default()
     });
     let handler = ClientHandler {
+        user: access.user.clone(),
         host: host.to_string(),
         port,
-        accepted: accept_fingerprint,
-        remember: remember_host,
+        accepted: trust.accept,
+        remember: trust.remember,
         verdict: verdict.clone(),
         forwards,
     };
@@ -620,7 +610,7 @@ pub(crate) async fn open_authenticated(
         _ => (String::new(), false, None),
     };
 
-    match authenticate(&mut handle, user, auth, password, password_account).await {
+    match authenticate(&mut handle, access, user, auth, password, password_account).await {
         Ok(Authenticated { method, typed }) => {
             Ok(Opened { handle, fingerprint, known_host, learn_failed, auth_method: method, typed })
         }
@@ -634,15 +624,15 @@ pub(crate) async fn open_authenticated(
 /// Tests a host: connection, fingerprint and authentication, then disconnects at once.
 /// No terminal is opened, nothing is saved, except the fingerprint the user asks to remember.
 #[tauri::command]
-pub async fn ssh_test(params: TestParams) -> Result<Tested, SshError> {
+pub async fn ssh_test(access: State<'_, Access>, params: TestParams) -> Result<Tested, SshError> {
     let started = Instant::now();
     let opened = open_authenticated(
+        &access,
         &params.host,
         params.port,
         &params.user,
         &params.auth,
-        params.accept_fingerprint,
-        params.remember_host,
+        Trust { accept: params.accept_fingerprint, remember: params.remember_host },
         None,
     )
     .await?;
@@ -660,6 +650,7 @@ pub async fn ssh_connect(
     app: AppHandle,
     state: State<'_, SshState>,
     tunnels: State<'_, Tunnels>,
+    access: State<'_, Access>,
     params: ConnectParams,
     on_data: Channel,
 ) -> Result<Connected, SshError> {
@@ -667,12 +658,12 @@ pub async fn ssh_connect(
     let group = params.group.clone();
     let forwards = (!group.is_empty()).then(|| (tunnels.inner().clone(), group.clone()));
     let Opened { handle, fingerprint, known_host, learn_failed, auth_method, typed } = open_authenticated(
+        &access,
         &params.host,
         params.port,
         &params.user,
         &params.auth,
-        params.accept_fingerprint.clone(),
-        params.remember_host,
+        Trust { accept: params.accept_fingerprint.clone(), remember: params.remember_host },
         forwards,
     )
     .await?;
@@ -682,7 +673,7 @@ pub async fn ssh_connect(
     let mut keep_failed = None;
     if params.remember_secret {
         if let Some((account, secret)) = typed {
-            keep_failed = secrets::keep(account, secret).await.err();
+            keep_failed = access.secrets.keep(&account, &secret).await.err();
         }
     }
 
@@ -829,9 +820,5 @@ mod tests {
             Closed { id: 1, exit_status: Some(0), reason: some("Connection reset."), ending: Ending::Lost },
             Closed { id: 1, exit_status: None, reason: None, ending: Ending::User },
         ]);
-        let entry = HostEntry { alias: "web".into(), hostname: "example.org".into(), user: Some("ada".into()), port: 22, identity_file: Some("~/.ssh/id_ed25519".into()), proxy_jump: true };
-        frozen::sent("hosts", "HostEntry", &[entry.clone(), HostEntry { user: None, identity_file: None, ..entry }]);
-        let host = HostEntry { alias: "web".into(), hostname: "example.org".into(), port: 22, ..Default::default() };
-        frozen::sent("sessions", "Defaults", &[Defaults { user: "ada".into(), hosts: vec![host], key_files: vec!["~/.ssh/id_ed25519".into()] }]);
     }
 }

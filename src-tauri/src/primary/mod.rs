@@ -2,3 +2,4 @@
 //! domain and nothing of `secondary`.
 
 pub mod sequence_editor;
+pub mod tauri;

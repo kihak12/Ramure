@@ -1,11 +1,23 @@
 //! Connects the three folders (docs/architecture.md): the only file that knows `primary`, `domain`
-//! and `secondary`, and gives the commands what they work with.
+//! and `secondary`. It builds the adapters, gives them to the use cases, and gives those to the
+//! commands as the ports they ask for.
 
-use ramure_domain::hosts::ports::secondary::HostFiles;
+use std::sync::Arc;
+
+use ramure_domain::hosts::ports::primary::{ExchangeHosts, ManageHosts, ManageKeys, ManageSecrets};
+use ramure_domain::hosts::use_cases::Book;
+use ramure_domain::hosts::use_cases::exchange_hosts::Exchange;
+use ramure_domain::hosts::use_cases::manage_hosts::Hosts;
+use ramure_domain::hosts::use_cases::manage_keys::Keys;
+use ramure_domain::hosts::use_cases::manage_secrets::Secrets;
+use ramure_domain::shared::model::user::User;
 use tauri::{App, Builder, Emitter, Manager, Wry};
 
+use crate::secondary::keyring::SystemKeyring;
+use crate::secondary::openssh::OpenSsh;
+use crate::secondary::sqlite::Store;
 use crate::secondary::system::imports::SystemHostFiles;
-use crate::ssh::store::Store;
+use crate::secondary::system::{self, System};
 use crate::ssh::tunnels::Tunnels;
 use crate::{appicon, config_folder, files, git, local, shell, ssh, update};
 
@@ -17,16 +29,20 @@ pub fn start() {
 
 /// What the commands share, ready before the window opens.
 pub fn states(builder: Builder<Wry>) -> Builder<Wry> {
+    let user = system::user();
+    let keys = Keys { files: Arc::new(OpenSsh(user.clone())) };
+    let secrets = Secrets { store: Arc::new(SystemKeyring), user: user.clone() };
     builder
-        .manage(Box::new(SystemHostFiles) as Box<dyn HostFiles>)
+        .manage(Arc::new(keys) as Arc<dyn ManageKeys>)
+        .manage(Arc::new(secrets) as Arc<dyn ManageSecrets>)
         .manage(ssh::SshState::default())
-        .manage(ssh::hostfile::Pending::default())
-        .manage(files::FilesState::default())
+        .manage(files::FilesState::of(user.clone()))
         .manage(files::dropped::Dragged::default())
         .manage(local::LocalState::default())
         .manage(git::clone::CloneState::default())
         .manage(update::Updates::default())
         .manage(appicon::AppIcon::default())
+        .manage(user)
 }
 
 /// What needs the application to be there: its config folder, and its events.
@@ -39,11 +55,29 @@ pub fn setup(app: &App) -> Result<(), String> {
             log::warn!("host book not saved: {e}");
             Store::in_memory()
         })?;
-    app.manage(store);
+    hosts(app, Arc::new(store));
     // Every change of a tunnel goes to the interface.
     let events = app.handle().clone();
     app.manage(Tunnels::new(move |state| {
         let _ = events.emit("tunnel-state", state);
     }));
     Ok(())
+}
+
+/// The host book, and what a connection takes from it.
+fn hosts(app: &App, store: Arc<Store>) {
+    let user = app.state::<User>().inner().clone();
+    let (openssh, keyring, system) = (Arc::new(OpenSsh(user.clone())), Arc::new(SystemKeyring), Arc::new(System));
+    let book = Book { hosts: store.clone(), clock: system.clone(), ids: system };
+    app.manage(Arc::new(Hosts {
+        book: book.clone(),
+        certificates: store.clone(),
+        secrets: keyring.clone(),
+        keys: openssh.clone(),
+        ssh_config: openssh.clone(),
+        user: user.clone(),
+    }) as Arc<dyn ManageHosts>);
+    let files = Arc::new(SystemHostFiles(user.clone()));
+    app.manage(Arc::new(Exchange::new(book, openssh.clone(), openssh, files, keyring.clone(), user.clone())) as Arc<dyn ExchangeHosts>);
+    app.manage(ssh::Access { user, secrets: keyring, certificates: store });
 }
