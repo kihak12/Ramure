@@ -58,12 +58,8 @@ fn find_program(program: &str) -> Option<PathBuf> {
 /// none: File Explorer on Windows, `open` on macOS, `xdg-open` elsewhere.
 fn launch(file: &Path, program: Option<&Path>) -> std::io::Result<()> {
     let mut command = match program {
-        // A batch file runs through the command interpreter on Windows.
-        Some(found) if cfg!(windows) && found.extension().is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat")) => {
-            let mut c = Command::new("cmd");
-            c.arg("/C").arg(found);
-            c
-        }
+        // A batch file of Windows too, never through a `cmd /C` of our own: the standard library
+        // quotes its arguments for `cmd`, and refuses those it cannot quote.
         Some(found) => Command::new(found),
         None if cfg!(windows) => Command::new("explorer"),
         None if cfg!(target_os = "macos") => Command::new("open"),
@@ -91,6 +87,46 @@ mod tests {
     fn a_program_that_is_not_there_is_not_started() {
         assert!(System.start("ramure-no-such-program-8f3a", &[]).is_err());
         assert!(System.open(Path::new("file"), Some(Path::new("/nowhere/ramure-8f3a"))).is_err());
+    }
+
+    /// What a batch file, written in `folder`, receives as its first two arguments.
+    #[cfg(windows)]
+    fn received(folder: &Path, batch: &str, file: &Path) -> String {
+        use std::fs;
+
+        fs::create_dir_all(folder).unwrap();
+        let (batch, out) = (folder.join(batch), folder.join("received.txt"));
+        fs::write(&batch, "@set \"received=%~1|%~2\"\r\n@set received> \"%~dp0received.txt\"\r\n").unwrap();
+        System.open(file, Some(&batch)).unwrap();
+        for _ in 0..500 {
+            let written = fs::read(&out).unwrap_or_default();
+            if written.ends_with(b"\n") {
+                return String::from_utf8_lossy(&written).trim_end().to_string();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("{} never received {}", batch.display(), file.display());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_batch_file_receives_the_path_of_the_file_and_nothing_else() {
+        let dir = std::env::temp_dir().join(format!("ramure-batch-{}", std::process::id()));
+        let names = ["plain.txt", "two words.txt", "a&b.txt", "a & b.txt", "%OS%.txt", "100% %OS%.txt", "a^b.txt", "a ^& b.txt", "(a),b;c=d!e!.txt"];
+        for (case, name) in names.iter().enumerate() {
+            for (folder, batch) in [("plain", "editor.cmd"), ("with spaces", "editor.cmd"), ("with spaces", "editor.BAT")] {
+                // A folder for each case: `cmd` may still hold the files of the last one.
+                let (file, folder) = (dir.join(name), dir.join(format!("{case}{folder}{batch}")));
+                assert_eq!(received(&folder, batch, &file), format!("received={}|", file.display()), "{name} in {}", folder.display());
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_name_that_a_batch_file_cannot_receive_is_refused() {
+        assert!(System.open(Path::new("C:\\a\nb.txt"), Some(Path::new("C:\\editor.cmd"))).is_err());
     }
 
     #[cfg(unix)]
