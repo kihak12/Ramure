@@ -1,6 +1,5 @@
 // Mirror of the structures of the Files module (src-tauri/src/domain/files/model).
 
-import { date, dateTime, fullDateTime } from '../../../primary/ui/dates';
 // The sizes, in their own module so that `npm test` reads them (scripts/speed.test.mjs).
 export { size, sizeOf } from './sizes.ts';
 
@@ -56,24 +55,6 @@ export type FtpError =
   | { kind: 'auth'; message: string }
   | ({ kind: 'certificate' } & Unverified)
   | { kind: 'other'; message: string };
-
-/** Why a certificate could not be verified, in one sentence (guidelines, 9.24). */
-export function certificateReason(c: Unverified, host: string): string {
-  switch (c.reason) {
-    case 'selfSigned':
-      return 'It is self-signed.';
-    case 'otherName':
-      return `It is issued for ${c.names.length ? c.names.join(', ') : 'another name'}, not for ${host}.`;
-    case 'expired':
-      return c.validUntil ? `It expired on ${date(c.validUntil * 1000)}.` : 'It has expired.';
-    case 'notYetValid':
-      return c.validFrom ? `It is valid only from ${date(c.validFrom * 1000)}.` : 'It is not valid yet.';
-    case 'unknownIssuer':
-      return c.issuedBy ? `It is issued by ${c.issuedBy}, an authority this machine does not trust.` : 'It is issued by an authority this machine does not trust.';
-    default:
-      return `It could not be verified: ${c.detail}`;
-  }
-}
 
 export interface SftpOpened {
   id: number;
@@ -131,13 +112,6 @@ export function fsMessage(e: unknown): string {
 }
 
 export const isLost = (e: unknown) => !!e && typeof e === 'object' && 'kind' in e && (e as FsError).kind === 'lost';
-
-/**
- * "Nov 9, 2026, 11:35 PM", and its tooltip "Monday, November 9, 2026 at 11:35:12 PM": two versions
- * of the same day are told apart (guidelines, 9.24 and 12).
- */
-export const shortDate = (seconds: number | null) => (seconds === null ? '' : dateTime(seconds * 1000));
-export const fullDate = (seconds: number | null) => (seconds === null ? '' : fullDateTime(seconds * 1000));
 
 /** The separator of a path: "/" on a server and on Linux, "\" on Windows. */
 const separator = (path: string) => (path.includes('\\') && !path.includes('/') ? '\\' : '/');

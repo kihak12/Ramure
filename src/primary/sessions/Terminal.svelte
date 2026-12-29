@@ -17,7 +17,8 @@
   import { keyringAvailable, NO_KEYRING } from '../hosts/secrets';
   import { explain } from '../../domain/sessions/model/reasons';
   import { newJournal, resumed, shown, type JournalOpen } from './journal';
-  import { addressOf, tunnelLabel, type Closed, type Connected, type SshError } from '../../domain/hosts/model/types';
+  import { addressOf, tunnelLabel } from '../../domain/hosts/model/types';
+  import type { Closed, Connected, SshError } from '../../domain/sessions/model/types';
   import { firstCommands } from '../../domain/sessions/model/cd';
   import { mayEndSession } from './guard';
   import { announcer } from '../ui/announce.svelte';

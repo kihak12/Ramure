@@ -9,7 +9,8 @@
   import { ssh } from '../sessions/ssh.svelte';
   import { files } from '../files/files.svelte';
   import { modules } from '../app/modules.svelte';
-  import { certificateReason, type FtpError, type Unverified } from '../../domain/files/model/types';
+  import type { FtpError, Unverified } from '../../domain/files/model/types';
+  import { certificateReason } from './certificate';
   import { closeDialog, focusWithRing } from '../ui/focus';
   import { announcer } from '../ui/announce.svelte';
   import { veil } from '../ui/veil';
@@ -26,9 +27,9 @@
     type Encryption,
     type Host,
     type Protocol,
-    type SshError,
     type Tunnel,
   } from '../../domain/hosts/model/types';
+  import type { SshError } from '../../domain/sessions/model/types';
 
   let element = $state<HTMLDialogElement>();
   let form = $state<Host | null>(null);

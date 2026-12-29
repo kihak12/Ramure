@@ -12,7 +12,8 @@
   import LocationPicker from './LocationPicker.svelte';
   import { files, MAX_PANES, SYSTEM, visible, type Dragged, type Pane, type SortBy } from './files.svelte';
   import { droppedPaths } from './drop';
-  import { fullDate, joinPath, nameOf, parentPath, segments, shortDate, size, type Entry } from '../../domain/files/model/types';
+  import { joinPath, nameOf, parentPath, segments, size, type Entry } from '../../domain/files/model/types';
+  import { fullDate, shortDate } from './dates';
   import { announcer } from '../ui/announce.svelte';
 
   let { pane }: { pane: Pane } = $props();

@@ -7,9 +7,6 @@
     "src/domain/files/model/opening.ts": [
       "src/primary/settings/prefs.svelte.ts"
     ],
-    "src/domain/files/model/types.ts": [
-      "src/primary/ui/dates.ts"
-    ],
     "src/primary/app/keys.svelte.ts": [
       "localStorage"
     ],

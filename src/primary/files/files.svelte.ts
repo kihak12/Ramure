@@ -17,7 +17,8 @@ import { announcer } from '../ui/announce.svelte';
 import { explain } from '../../domain/sessions/model/reasons';
 import { ssh } from '../sessions/ssh.svelte';
 import { modules } from '../app/modules.svelte';
-import { count, emptyHost, hostAddress, isFtp, usualPort, type Host, type SshError } from '../../domain/hosts/model/types';
+import { count, emptyHost, hostAddress, isFtp, usualPort, type Host } from '../../domain/hosts/model/types';
+import type { SshError } from '../../domain/sessions/model/types';
 import {
   fsMessage,
   isLost,
@@ -25,7 +26,6 @@ import {
   nameOf,
   numbered,
   parentPath,
-  shortDate,
   size,
   type Entry,
   type Existing,
@@ -38,6 +38,7 @@ import {
   type Summary,
   type Taken,
 } from '../../domain/files/model/types';
+import { shortDate } from './dates';
 
 const STORAGE_KEY = 'ramure.files';
 /** Four panes at the most (guidelines, 9.24). */
