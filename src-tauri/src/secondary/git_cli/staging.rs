@@ -5,7 +5,8 @@ use std::path::Path;
 
 use ramure_domain::git::model::patch;
 
-use super::ops::{Outcome, guarded, push_remote};
+use super::branching::push_remote;
+use super::operations::{Outcome, guarded};
 use super::{CommandLog, ENGLISH, Opts, Reply, Status, blocking, status, step, step_with};
 
 fn with_paths<'a>(args: &[&'a str], paths: &'a [String]) -> Vec<&'a str> {

@@ -2,13 +2,20 @@
 //! (docs/architecture.md). They run git with what the adapter `git_cli` gives them, and each one
 //! passes on the list of the commands it ran.
 
+#[path = "../secondary/git_cli/branching.rs"]
+pub mod branching;
 pub mod cleanup;
+#[path = "../secondary/git_cli/cloning.rs"]
 pub mod clone;
+#[path = "../secondary/git_cli/conflicts.rs"]
 pub mod conflict;
 #[cfg(test)]
 mod frozen;
+#[path = "../secondary/git_cli/operations.rs"]
+pub mod operations;
 pub mod ops;
 pub mod undo;
+#[path = "../secondary/git_cli/staging.rs"]
 pub mod work;
 
 pub use ramure_domain::git::model::changes::Status;

@@ -104,7 +104,8 @@ pub async fn git_conflict_write(repo: String, path: String, content: String) -> 
 mod tests {
     use super::*;
     use crate::frozen;
-    use crate::git::ops::{HistoryOp, RefOp, history, operate, ref_op};
+    use crate::git::branching::{RefOp, ref_op};
+    use crate::git::operations::{HistoryOp, history, operate};
     use crate::secondary::git_cli::scratch::Scratch;
     use crate::git::work::{commit, stage as stage_files};
 
