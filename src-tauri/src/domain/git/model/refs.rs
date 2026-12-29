@@ -1,6 +1,6 @@
 //! The references: branches, tags, stashes, remotes.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -84,6 +84,28 @@ impl BranchRef {
             BranchRef::Remote(name) => format!("refs/remotes/{name}"),
         }
     }
+}
+
+/// What can be asked of the branches, the tags and the stashes.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+pub enum RefOp {
+    Switch { name: String },
+    /// Switches to the local branch that tracks `name` (`origin/x`), creating it if needed.
+    SwitchRemote { name: String },
+    Detach { sha: String },
+    BranchCreate { name: String, start: String, switch: bool },
+    BranchRename { name: String, new_name: String },
+    BranchDelete { name: String, force: bool },
+    RemoteBranchDelete { name: String },
+    TagCreate { name: String, sha: String, message: String },
+    TagDelete { name: String },
+    TagPush { name: String },
+    TagDeleteRemote { name: String },
+    StashPush { message: String },
+    StashPop { index: u32 },
+    StashApply { index: u32 },
+    StashDrop { index: u32 },
 }
 
 /// Default remote: `origin` if it exists, otherwise the first one.

@@ -2,17 +2,15 @@
 //! apart.
 
 use std::collections::HashMap;
-use std::path::Path;
 use std::time::Instant;
 
 use ramure_domain::git::model::changes::{Diff, FileChange, Lines};
-use ramure_domain::git::model::command_log::CommandLog;
 use ramure_domain::git::model::history::{Commit, RefLabel};
 use ramure_domain::git::model::refs::BranchRef;
 use ramure_domain::git::ports::secondary::{Commits, History};
 
 use super::Repo;
-use super::run::{Opts, ms, run, step, text, utf8};
+use super::run::{Opts, ms, run, text, utf8};
 use super::working_tree::kind_of;
 
 /// Fields separated by 0x1f, commits ended by 0x1e: neither of these bytes appears in a subject.
@@ -126,14 +124,6 @@ fn parse_numstat(raw: &[u8]) -> HashMap<String, Lines> {
     counts
 }
 
-/// How many commits `branch` holds that `other` does not, then the reverse.
-pub fn apart(journal: &mut Vec<CommandLog>, repo: &Path, branch: &BranchRef, other: &BranchRef) -> Result<(u32, u32), String> {
-    let range = format!("{}...{}", branch.full(), other.full());
-    let out = text(&step(journal, repo, &["rev-list", "--left-right", "--count", &range])?);
-    let mut counts = out.split_whitespace().map(|n| n.parse::<u32>().unwrap_or(0));
-    Ok((counts.next().unwrap_or(0), counts.next().unwrap_or(0)))
-}
-
 impl Repo {
     /// What `sha` changes relative to `parent`, listed in `format`.
     fn compare(&self, format: &str, sha: &str, parent: Option<&str>) -> Result<Vec<u8>, String> {
@@ -210,7 +200,10 @@ impl History for Repo {
     }
 
     fn apart(&self, branch: &BranchRef, other: &BranchRef) -> Result<(u32, u32), String> {
-        apart(&mut self.log.borrow_mut(), &self.dir, branch, other)
+        let range = format!("{}...{}", branch.full(), other.full());
+        let out = text(&self.step(&["rev-list", "--left-right", "--count", &range])?);
+        let mut counts = out.split_whitespace().map(|n| n.parse::<u32>().unwrap_or(0));
+        Ok((counts.next().unwrap_or(0), counts.next().unwrap_or(0)))
     }
 
     /// git 2.38 or later, which has `merge-tree --write-tree`.

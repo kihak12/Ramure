@@ -1,23 +1,26 @@
-//! Reading the repositories. git may take its time: each command waits for it apart from the window.
+//! The repositories. git may take its time: each command waits for it apart from the window.
 
 use std::sync::Arc;
 
 use ramure_domain::git::model::audit::Audit;
 use ramure_domain::git::model::changes::{CommitDetail, Diff, Status};
-use ramure_domain::git::model::command_log::{Failed, Reply};
+use ramure_domain::git::model::command_log::{Done, Failed, Reply};
+use ramure_domain::git::model::conflict::ConflictFile;
 use ramure_domain::git::model::history::LogResult;
-use ramure_domain::git::model::refs::{LastFetch, Refs, Relation};
-use ramure_domain::git::ports::primary::ReadRepository;
+use ramure_domain::git::model::operations::{HistoryOp, Outcome};
+use ramure_domain::git::model::refs::{LastFetch, RefOp, Refs, Relation};
+use ramure_domain::git::ports::primary::{ChangeRepository, CloneRepository, ReadRepository};
 use tauri::State;
 use tauri::async_runtime::spawn_blocking;
+use tauri::ipc::Channel;
 
-/// Reads a repository on a thread that may wait.
-async fn read<T: Send + 'static>(
-    git: State<'_, Arc<dyn ReadRepository>>,
-    read: impl FnOnce(&dyn ReadRepository) -> Reply<T> + Send + 'static,
+/// Asks a port on a thread that may wait.
+async fn ask<P: ?Sized + Send + Sync + 'static, T: Send + 'static>(
+    git: State<'_, Arc<P>>,
+    ask: impl FnOnce(&P) -> Reply<T> + Send + 'static,
 ) -> Reply<T> {
     let git = git.inner().clone();
-    spawn_blocking(move || read(&*git)).await.unwrap_or_else(|e| Err(Failed { message: e.to_string(), commands: Vec::new() }))
+    spawn_blocking(move || ask(&*git)).await.unwrap_or_else(|e| Err(Failed { message: e.to_string(), commands: Vec::new() }))
 }
 
 /// Loads the history of a repository, already laid out for the graph.
@@ -37,17 +40,17 @@ pub async fn git_last_fetch(git: State<'_, Arc<dyn ReadRepository>>, repo: Strin
 
 #[tauri::command]
 pub async fn git_status(git: State<'_, Arc<dyn ReadRepository>>, repo: String) -> Reply<Status> {
-    read(git, move |git| git.status(&repo)).await
+    ask(git, move |git| git.status(&repo)).await
 }
 
 #[tauri::command]
 pub async fn git_refs(git: State<'_, Arc<dyn ReadRepository>>, repo: String) -> Reply<Refs> {
-    read(git, move |git| git.refs(&repo)).await
+    ask(git, move |git| git.refs(&repo)).await
 }
 
 #[tauri::command]
 pub async fn git_head_message(git: State<'_, Arc<dyn ReadRepository>>, repo: String) -> Reply<String> {
-    read(git, move |git| git.last_message(&repo)).await
+    ask(git, move |git| git.last_message(&repo)).await
 }
 
 // --- Diffs ---------------------------------------------------------------------------------------
@@ -61,7 +64,7 @@ pub async fn git_diff_file(
     staged: bool,
     untracked: bool,
 ) -> Reply<Diff> {
-    read(git, move |git| git.file_diff(&repo, &path, old_path.as_deref(), staged, untracked)).await
+    ask(git, move |git| git.file_diff(&repo, &path, old_path.as_deref(), staged, untracked)).await
 }
 
 #[tauri::command]
@@ -71,7 +74,7 @@ pub async fn git_commit_detail(
     sha: String,
     parent: Option<String>,
 ) -> Reply<CommitDetail> {
-    read(git, move |git| git.commit_detail(&repo, &sha, parent.as_deref())).await
+    ask(git, move |git| git.commit_detail(&repo, &sha, parent.as_deref())).await
 }
 
 #[tauri::command]
@@ -83,19 +86,19 @@ pub async fn git_diff_commit(
     path: String,
     old_path: Option<String>,
 ) -> Reply<Diff> {
-    read(git, move |git| git.commit_diff(&repo, &sha, parent.as_deref(), &path, old_path.as_deref())).await
+    ask(git, move |git| git.commit_diff(&repo, &sha, parent.as_deref(), &path, old_path.as_deref())).await
 }
 
 #[tauri::command]
 pub async fn git_stash_show(git: State<'_, Arc<dyn ReadRepository>>, repo: String, index: u32) -> Reply<Diff> {
-    read(git, move |git| git.stash_diff(&repo, index)).await
+    ask(git, move |git| git.stash_diff(&repo, index)).await
 }
 
 // --- Branches ------------------------------------------------------------------------------------
 
 #[tauri::command]
 pub async fn git_remote_relation(git: State<'_, Arc<dyn ReadRepository>>, repo: String, remote: String) -> Reply<Relation> {
-    read(git, move |git| git.relation(&repo, &remote)).await
+    ask(git, move |git| git.relation(&repo, &remote)).await
 }
 
 #[tauri::command]
@@ -105,12 +108,124 @@ pub async fn git_switch_blockers(
     name: String,
     remote: bool,
 ) -> Reply<Vec<String>> {
-    read(git, move |git| git.switch_blockers(&repo, &name, remote)).await
+    ask(git, move |git| git.switch_blockers(&repo, &name, remote)).await
 }
 
 #[tauri::command]
 pub async fn git_branches_audit(git: State<'_, Arc<dyn ReadRepository>>, repo: String, only: Option<String>) -> Reply<Audit> {
-    read(git, move |git| git.audit(&repo, only.as_deref())).await
+    ask(git, move |git| git.audit(&repo, only.as_deref())).await
+}
+
+// --- The index and the commits -------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn git_stage(git: State<'_, Arc<dyn ChangeRepository>>, repo: String, paths: Vec<String>) -> Reply<Status> {
+    ask(git, move |git| git.stage(&repo, &paths)).await
+}
+
+#[tauri::command]
+pub async fn git_unstage(git: State<'_, Arc<dyn ChangeRepository>>, repo: String, paths: Vec<String>) -> Reply<Status> {
+    ask(git, move |git| git.unstage(&repo, &paths)).await
+}
+
+#[tauri::command]
+pub async fn git_discard(
+    git: State<'_, Arc<dyn ChangeRepository>>,
+    repo: String,
+    tracked: Vec<String>,
+    untracked: Vec<String>,
+) -> Reply<Status> {
+    ask(git, move |git| git.discard(&repo, &tracked, &untracked)).await
+}
+
+#[tauri::command]
+pub async fn git_apply_lines(
+    git: State<'_, Arc<dyn ChangeRepository>>,
+    repo: String,
+    diff: String,
+    lines: Vec<usize>,
+    staged: bool,
+) -> Reply<Status> {
+    ask(git, move |git| git.apply_lines(&repo, &diff, &lines, staged)).await
+}
+
+#[tauri::command]
+pub async fn git_commit(git: State<'_, Arc<dyn ChangeRepository>>, repo: String, message: String, amend: bool) -> Reply<()> {
+    ask(git, move |git| git.commit(&repo, &message, amend)).await
+}
+
+// --- The remotes, the references and the history -------------------------------------------------
+
+#[tauri::command]
+pub async fn git_sync(
+    git: State<'_, Arc<dyn ChangeRepository>>,
+    repo: String,
+    action: String,
+    pull_mode: Option<String>,
+) -> Reply<Outcome> {
+    ask(git, move |git| git.sync(&repo, &action, pull_mode.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn git_ref_op(git: State<'_, Arc<dyn ChangeRepository>>, repo: String, op: RefOp) -> Reply<String> {
+    ask(git, move |git| git.change_refs(&repo, &op)).await
+}
+
+#[tauri::command]
+pub async fn git_history(git: State<'_, Arc<dyn ChangeRepository>>, repo: String, op: HistoryOp) -> Reply<Outcome> {
+    ask(git, move |git| git.change_history(&repo, &op)).await
+}
+
+#[tauri::command]
+pub async fn git_operate(git: State<'_, Arc<dyn ChangeRepository>>, repo: String, action: String) -> Reply<Outcome> {
+    ask(git, move |git| git.resume(&repo, &action)).await
+}
+
+// --- The conflicts -------------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn git_conflict_read(git: State<'_, Arc<dyn ReadRepository>>, repo: String, path: String) -> Reply<ConflictFile> {
+    ask(git, move |git| git.conflict(&repo, &path)).await
+}
+
+#[tauri::command]
+pub async fn git_conflict_write(
+    git: State<'_, Arc<dyn ChangeRepository>>,
+    repo: String,
+    path: String,
+    content: String,
+) -> Reply<Status> {
+    ask(git, move |git| git.write_resolution(&repo, &path, &content)).await
+}
+
+#[tauri::command]
+pub async fn git_resolve(git: State<'_, Arc<dyn ChangeRepository>>, repo: String, path: String, side: String) -> Reply<Status> {
+    ask(git, move |git| git.keep_side(&repo, &path, &side)).await
+}
+
+// --- New repositories ----------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn git_clone(
+    git: State<'_, Arc<dyn CloneRepository>>,
+    url: String,
+    dest: String,
+    on_progress: Channel<String>,
+) -> Result<Done<String>, Failed> {
+    let progress = move |line| {
+        let _ = on_progress.send(line);
+    };
+    ask(git, move |git| git.clone_into(&url, &dest, &progress)).await
+}
+
+#[tauri::command]
+pub fn git_clone_cancel(git: State<'_, Arc<dyn CloneRepository>>) {
+    git.stop();
+}
+
+#[tauri::command]
+pub async fn git_init(git: State<'_, Arc<dyn CloneRepository>>, path: String) -> Result<Done<String>, Failed> {
+    ask(git, move |git| git.init(&path)).await
 }
 
 #[cfg(test)]
@@ -119,8 +234,9 @@ mod tests {
     use crate::frozen;
     use ramure_domain::git::model::audit::Audited;
     use ramure_domain::git::model::changes::{FileChange, Lines};
-    use ramure_domain::git::model::command_log::{CommandLog, Done};
+    use ramure_domain::git::model::command_log::CommandLog;
     use ramure_domain::git::model::history::{CommitRow, RefLabel, Timings};
+    use ramure_domain::git::model::operations::Operation;
     use ramure_domain::git::model::refs::{Branch, NamedRef, Stash};
 
     fn some(text: &str) -> Option<String> {
@@ -192,7 +308,7 @@ mod tests {
             behind: 1,
             staged: vec![file("both.rs", "modified")],
             unstaged: vec![file("both.rs", "modified"), file("clash.rs", "conflict"), file("todo.md", "untracked")],
-            operation: Some("merge"),
+            operation: Some(Operation::Merge),
         };
         frozen::sent("git", "Status", &[status, Status::default()]);
         frozen::sent("git", "Diff", &[Diff { text: "+one\n".into(), truncated: true }]);
@@ -239,5 +355,49 @@ mod tests {
             Audit { base: None, remote_base: None, branches: vec![] },
         ]);
         frozen::sent("git", "Audited", &[read, bare]);
+    }
+
+    #[test]
+    fn the_json_of_the_operations_is_frozen() {
+        // The interface tells them apart by these names.
+        let names = [Operation::Merge, Operation::Rebase, Operation::CherryPick, Operation::Revert].map(|o| serde_json::to_value(o).unwrap());
+        assert_eq!(names, ["merge", "rebase", "cherry-pick", "revert"]);
+        frozen::sent("git", "Outcome", &[
+            Outcome { output: "CONFLICT".into(), stopped: Some(Operation::Merge) },
+            Outcome { output: "Already up to date.".into(), stopped: None },
+        ]);
+        frozen::sent("git", "ConflictFile", &[
+            ConflictFile { base: some("1\n"), ours: some("2\n"), theirs: some("3\n"), merged: some("<<<<<<<\n"), binary: false },
+            ConflictFile { base: None, ours: None, theirs: None, merged: None, binary: true },
+        ]);
+    }
+
+    #[test]
+    fn the_json_of_what_is_asked_is_frozen() {
+        let (name, sha) = (|| "topic".to_string(), || "1de100d".to_string());
+        frozen::received("git", "RefOp", &[
+            RefOp::Switch { name: name() },
+            RefOp::SwitchRemote { name: "origin/topic".into() },
+            RefOp::Detach { sha: sha() },
+            RefOp::BranchCreate { name: name(), start: "main".into(), switch: true },
+            RefOp::BranchRename { name: name(), new_name: "feature".into() },
+            RefOp::BranchDelete { name: name(), force: true },
+            RefOp::RemoteBranchDelete { name: "origin/topic".into() },
+            RefOp::TagCreate { name: "v1".into(), sha: sha(), message: "First".into() },
+            RefOp::TagDelete { name: "v1".into() },
+            RefOp::TagPush { name: "v1".into() },
+            RefOp::TagDeleteRemote { name: "v1".into() },
+            RefOp::StashPush { message: "wip".into() },
+            RefOp::StashPop { index: 0 },
+            RefOp::StashApply { index: 1 },
+            RefOp::StashDrop { index: 2 },
+        ]);
+        frozen::received("git", "HistoryOp", &[
+            HistoryOp::Merge { target: name() },
+            HistoryOp::Rebase { onto: "main".into() },
+            HistoryOp::CherryPick { sha: sha(), mainline: true },
+            HistoryOp::Revert { sha: sha(), mainline: false },
+            HistoryOp::Reset { sha: sha(), mode: "soft".into() },
+        ]);
     }
 }

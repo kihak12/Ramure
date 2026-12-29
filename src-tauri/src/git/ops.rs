@@ -2,11 +2,34 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Output;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use super::operations::{Outcome, backup, guarded};
-use super::{CommandLog, Opts, Reply, blocking, check_sha, git_dir, operation, step, step_with, text};
+use ramure_domain::git::model::operations::{Outcome, backup_name};
+
+use super::undo::current_branch;
+use super::{CommandLog, Opts, Reply, backup_ref, blocking, check_sha, git_dir, operation, report, step, step_with, text};
+
+/// A failure that leaves an operation stopped is not an error: it is a conflict.
+fn guarded(repo: &Path, result: Result<Output, String>) -> Result<Outcome, String> {
+    let stopped = operation(repo);
+    match result {
+        Ok(out) => Ok(Outcome { output: report(&out), stopped }),
+        Err(message) if stopped.is_none() => Err(message),
+        Err(output) => Ok(Outcome { output, stopped }),
+    }
+}
+
+/// Before rewriting the history, keeps the position of the branch among the backups of Ramure.
+fn backup(journal: &mut Vec<CommandLog>, repo: &Path) -> Result<(), String> {
+    let Some(branch) = current_branch(repo) else {
+        return Ok(()); // detached HEAD: no branch moves
+    };
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+    step(journal, repo, &["update-ref", &backup_ref(&backup_name(&branch, now)), "HEAD"]).map(drop)
+}
 
 // --- Interactive rebase -------------------------------------------------------------------
 
@@ -173,7 +196,7 @@ pub fn reword(journal: &mut Vec<CommandLog>, repo: &Path, sha: &str, message: &s
         return Err("Write a commit message.".into());
     }
     if let Some(op) = operation(repo) {
-        return Err(format!("A {op} is in progress. Continue or abort it before rewording."));
+        return Err(format!("A {} is in progress. Continue or abort it before rewording.", op.name()));
     }
     let target = text(&step(journal, repo, &["rev-parse", "--verify", &format!("{sha}^{{commit}}")])?);
     step(journal, repo, &["merge-base", "--is-ancestor", &target, "HEAD"])
@@ -239,25 +262,10 @@ pub async fn git_rebase_interactive(repo: String, base: Option<String>, todo: Ve
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+mod tests {
     use super::*;
     use crate::frozen;
-    use crate::git::branching::RefOp;
-    use crate::git::operations::HistoryOp;
-    use crate::secondary::git_cli::scratch::Scratch;
-    use crate::git::work::{commit, stage};
-
-    /// Repository with three commits on `main`: a.txt = "1\n", then "1\n2\n", then "1\n2\n3\n".
-    pub fn three_commits(label: &str) -> Scratch {
-        let repo = Scratch::new(label);
-        let mut j = Vec::new();
-        for (content, message) in [("1\n", "one"), ("1\n2\n", "two"), ("1\n2\n3\n", "three")] {
-            repo.write("a.txt", content);
-            stage(&mut j, &repo.0, &["a.txt".into()]).unwrap();
-            commit(&mut j, &repo.0, message, false).unwrap();
-        }
-        repo
-    }
+    use crate::secondary::git_cli::scratch::three_commits;
 
     #[test]
     fn rewording_head_leaves_the_staged_changes_staged() {
@@ -266,7 +274,7 @@ pub(super) mod tests {
         let mut j = Vec::new();
         let tree = repo.git(&["rev-parse", "HEAD^{tree}"]);
         repo.write("b.txt", "staged\n");
-        stage(&mut j, dir, &["b.txt".into()]).unwrap();
+        repo.git(&["add", "b.txt"]);
         let done = reword(&mut j, dir, &repo.git(&["rev-parse", "HEAD"]), "Three, said better\n\n# kept, not a comment", None).unwrap();
         assert_eq!((done.replayed, done.pushed), (0, false));
         assert_eq!(done.sha, repo.git(&["rev-parse", "HEAD"]));
@@ -313,9 +321,7 @@ pub(super) mod tests {
 
         // A commit of another branch.
         repo.git(&["switch", "-q", "-c", "side", "HEAD~2"]);
-        repo.write("s.txt", "s\n");
-        stage(&mut j, dir, &["s.txt".into()]).unwrap();
-        commit(&mut j, dir, "side", false).unwrap();
+        repo.commit("s.txt", "s\n", "side");
         let side = repo.git(&["rev-parse", "HEAD"]);
         repo.git(&["switch", "-q", "-"]);
         let err = reword(&mut j, dir, &side, "SIDE", Some("cp")).unwrap_err();
@@ -335,9 +341,7 @@ pub(super) mod tests {
         let repo = three_commits("interactive");
         let dir = repo.0.as_path();
         let mut j = Vec::new();
-        repo.write("c.txt", "c\n");
-        stage(&mut j, dir, &["c.txt".into()]).unwrap();
-        commit(&mut j, dir, "four", false).unwrap();
+        repo.commit("c.txt", "c\n", "four");
 
         let second = repo.git(&["rev-parse", "HEAD~2"]);
         let plan = rebase_plan(&mut j, dir, &second).unwrap();
@@ -369,7 +373,6 @@ pub(super) mod tests {
     #[test]
     fn the_json_of_what_is_answered_is_frozen() {
         let some = |text: &str| Some(text.to_string());
-        frozen::sent("git", "Outcome", &[Outcome { output: "CONFLICT".into(), stopped: Some("merge") }, Outcome { output: "Already up to date.".into(), stopped: None }]);
         let planned = || PlanCommit { sha: "1de100d".into(), subject: "Add a page".into(), message: "Add a page\n\nWith its style.".into() };
         frozen::sent("git", "PlanCommit", &[planned()]);
         frozen::sent("git", "RebasePlan", &[
@@ -381,34 +384,9 @@ pub(super) mod tests {
 
     #[test]
     fn the_json_of_what_is_asked_is_frozen() {
-        let (name, sha) = (|| "topic".to_string(), || "1de100d".to_string());
-        frozen::received("git", "RefOp", &[
-            RefOp::Switch { name: name() },
-            RefOp::SwitchRemote { name: "origin/topic".into() },
-            RefOp::Detach { sha: sha() },
-            RefOp::BranchCreate { name: name(), start: "main".into(), switch: true },
-            RefOp::BranchRename { name: name(), new_name: "feature".into() },
-            RefOp::BranchDelete { name: name(), force: true },
-            RefOp::RemoteBranchDelete { name: "origin/topic".into() },
-            RefOp::TagCreate { name: "v1".into(), sha: sha(), message: "First".into() },
-            RefOp::TagDelete { name: "v1".into() },
-            RefOp::TagPush { name: "v1".into() },
-            RefOp::TagDeleteRemote { name: "v1".into() },
-            RefOp::StashPush { message: "wip".into() },
-            RefOp::StashPop { index: 0 },
-            RefOp::StashApply { index: 1 },
-            RefOp::StashDrop { index: 2 },
-        ]);
-        frozen::received("git", "HistoryOp", &[
-            HistoryOp::Merge { target: name() },
-            HistoryOp::Rebase { onto: "main".into() },
-            HistoryOp::CherryPick { sha: sha(), mainline: true },
-            HistoryOp::Revert { sha: sha(), mainline: false },
-            HistoryOp::Reset { sha: sha(), mode: "soft".into() },
-        ]);
         frozen::received("git", "TodoItem", &[
-            TodoItem { action: "reword".into(), sha: sha(), message: Some("Add a page".into()) },
-            TodoItem { action: "pick".into(), sha: sha(), message: None },
+            TodoItem { action: "reword".into(), sha: "1de100d".into(), message: Some("Add a page".into()) },
+            TodoItem { action: "pick".into(), sha: "1de100d".into(), message: None },
         ]);
     }
 }

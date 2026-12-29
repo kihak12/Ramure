@@ -68,8 +68,8 @@ export const OPERATION: Record<Operation, string> = {
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** A push refused because the branch and its remote counterpart have diverged, after a rebase, an
- *  amend or a reword: git says so in English (src-tauri/src/git/work.rs, `sync`). A force push is
- *  then offered rather than an error (guidelines, 9.2). */
+ *  amend or a reword: git says so in English (src-tauri/src/secondary/git_cli/remotes.rs, `push`).
+ *  A force push is then offered rather than an error (guidelines, 9.2). */
 const REJECTED = /\(non-fast-forward\)/;
 /** A push rejected because the remote has commits that were not fetched: say what to do. */
 const FETCH_FIRST = /\(fetch first\)/;

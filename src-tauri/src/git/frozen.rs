@@ -6,20 +6,17 @@
 //! In these files, `reads` and `changes` tell the two kinds of command apart (`CommandLog::read`),
 //! a SHA is numbered in the order it appears in for one operation, and the folders have names.
 
-use ramure_domain::git::ports::primary::ReadRepository;
+use ramure_domain::git::model::operations::HistoryOp;
+use ramure_domain::git::model::refs::RefOp;
+use ramure_domain::git::ports::primary::{ChangeRepository, CloneRepository, ReadRepository};
 use tauri::async_runtime::block_on;
 
-use super::branching::*;
 use super::cleanup::git_branches_delete;
-use super::clone::{git_init, logged_clone};
-use super::conflict::{git_conflict_read, git_conflict_write};
-use super::operations::*;
 use super::ops::*;
 use super::undo::*;
-use super::work::*;
 use super::*;
 use crate::frozen;
-use crate::secondary::git_cli::scratch::{Scratch, reading};
+use crate::secondary::git_cli::scratch::{Scratch, changing, creating, reading, strings};
 
 /// What the operations of a test logged, in the text of a file.
 struct Logs {
@@ -106,10 +103,6 @@ fn at(repo: &Scratch) -> String {
     repo.0.to_str().unwrap().to_string()
 }
 
-fn strings(names: &[&str]) -> Vec<String> {
-    names.iter().map(|name| name.to_string()).collect()
-}
-
 fn some(text: &str) -> Option<String> {
     Some(text.to_string())
 }
@@ -181,27 +174,28 @@ fn the_working_directory_is_frozen() {
     let repo = Scratch::new("frozen-working");
     let dir = || at(&repo);
     let mut logs = Logs::new(&[(&repo, "<repo>")]);
+    let git = changing();
     commit(&repo, "a.txt", "1\n2\n3\n", "one");
     repo.write("a.txt", "1\nTWO\n3\n");
     repo.write("b c.txt", "new\n");
 
-    logs.run("git_stage: two files", git_stage(dir(), strings(&["a.txt", "b c.txt"])));
-    logs.run("git_stage: no file", git_stage(dir(), vec![]));
-    logs.run("git_stage: a file that does not exist", git_stage(dir(), strings(&["missing.txt"])));
-    logs.run("git_unstage: two files", git_unstage(dir(), strings(&["a.txt", "b c.txt"])));
+    logs.read("git_stage: two files", git.stage(&dir(), &strings(&["a.txt", "b c.txt"])));
+    logs.read("git_stage: no file", git.stage(&dir(), &[]));
+    logs.read("git_stage: a file that does not exist", git.stage(&dir(), &strings(&["missing.txt"])));
+    logs.read("git_unstage: two files", git.unstage(&dir(), &strings(&["a.txt", "b c.txt"])));
     let diff = logs.read("git_diff_file: the lines to stage", reading().file_diff(&dir(), "a.txt", None, false, false)).unwrap().text;
     let lines = |diff: &str| diff.split('\n').enumerate().filter(|(_, l)| matches!(*l, "-2" | "+TWO")).map(|(i, _)| i).collect::<Vec<_>>();
-    logs.run("git_apply_lines: stage lines", git_apply_lines(dir(), diff.clone(), lines(&diff), false));
-    logs.run("git_apply_lines: unstage lines", git_apply_lines(dir(), diff.clone(), lines(&diff), true));
-    logs.run("git_apply_lines: no line", git_apply_lines(dir(), diff, vec![], false));
-    logs.run("git_discard: a tracked and an untracked file", git_discard(dir(), strings(&["a.txt"]), strings(&["b c.txt"])));
+    logs.read("git_apply_lines: stage lines", git.apply_lines(&dir(), &diff, &lines(&diff), false));
+    logs.read("git_apply_lines: unstage lines", git.apply_lines(&dir(), &diff, &lines(&diff), true));
+    logs.read("git_apply_lines: no line", git.apply_lines(&dir(), &diff, &[], false));
+    logs.read("git_discard: a tracked and an untracked file", git.discard(&dir(), &strings(&["a.txt"]), &strings(&["b c.txt"])));
 
-    logs.run("git_commit: an empty message", git_commit(dir(), "  \n".into(), false));
-    logs.run("git_commit: nothing staged", git_commit(dir(), "two".into(), false));
+    logs.read("git_commit: an empty message", git.commit(&dir(), "  \n", false));
+    logs.read("git_commit: nothing staged", git.commit(&dir(), "two", false));
     repo.write("a.txt", "1\n2\n3\n4\n");
     repo.git(&["add", "-A"]);
-    logs.run("git_commit: the staged changes", git_commit(dir(), "two".into(), false));
-    logs.run("git_commit: amend", git_commit(dir(), "two, said better".into(), true));
+    logs.read("git_commit: the staged changes", git.commit(&dir(), "two", false));
+    logs.read("git_commit: amend", git.commit(&dir(), "two, said better", true));
     logs.freeze("working-directory");
 }
 
@@ -209,28 +203,28 @@ fn the_working_directory_is_frozen() {
 fn remotes_are_frozen() {
     let (origin, repo) = pair("frozen-remotes");
     let dir = || at(&repo);
-    let sync = |action: &str, mode: Option<&str>| git_sync(dir(), action.into(), mode.map(String::from));
+    let sync = |action: &str, mode: Option<&str>| changing().sync(&dir(), action, mode);
     let mut logs = Logs::new(&[(&origin, "<origin>"), (&repo, "<repo>")]);
 
     commit(&origin, "b.txt", "b\n", "two");
-    logs.run("git_sync: fetch", sync("fetch", None));
+    logs.read("git_sync: fetch", sync("fetch", None));
     logs.read("git_remote_relation: a remote branch that is ahead", reading().relation(&dir(), "origin/main"));
     logs.read("git_remote_relation: a remote branch without a local one", reading().relation(&dir(), "origin/other"));
-    logs.run("git_sync: pull, fast-forward by default", sync("pull", None));
-    logs.run("git_sync: pull, rebase", sync("pull", Some("rebase")));
-    logs.run("git_sync: pull, merge", sync("pull", Some("merge")));
-    logs.run("git_sync: pull, a mode that does not exist", sync("pull", Some("squash")));
+    logs.read("git_sync: pull, fast-forward by default", sync("pull", None));
+    logs.read("git_sync: pull, rebase", sync("pull", Some("rebase")));
+    logs.read("git_sync: pull, merge", sync("pull", Some("merge")));
+    logs.read("git_sync: pull, a mode that does not exist", sync("pull", Some("squash")));
 
     commit(&repo, "c.txt", "c\n", "three");
-    logs.run("git_sync: push", sync("push", None));
+    logs.read("git_sync: push", sync("push", None));
     repo.git(&["commit", "-q", "--amend", "-m", "three, said better"]);
-    logs.run("git_sync: push a rewritten branch", sync("push", None));
-    logs.run("git_sync: push it with force", sync("push-force", None));
+    logs.read("git_sync: push a rewritten branch", sync("push", None));
+    logs.read("git_sync: push it with force", sync("push-force", None));
     repo.git(&["switch", "-q", "-c", "topic"]);
-    logs.run("git_sync: push a new branch", sync("push", None));
+    logs.read("git_sync: push a new branch", sync("push", None));
     repo.git(&["switch", "-q", "--detach"]);
-    logs.run("git_sync: push with HEAD detached", sync("push", None));
-    logs.run("git_sync: an action that does not exist", sync("mirror", None));
+    logs.read("git_sync: push with HEAD detached", sync("push", None));
+    logs.read("git_sync: an action that does not exist", sync("mirror", None));
     logs.freeze("remotes");
 }
 
@@ -240,7 +234,7 @@ fn branches_and_tags_are_frozen() {
     let dir = || at(&repo);
     let first = sha(&repo, "HEAD");
     let mut logs = Logs::new(&[(&origin, "<origin>"), (&repo, "<repo>")]);
-    let mut op = |what: &str, op: RefOp| logs.run(&format!("git_ref_op: {what}"), git_ref_op(dir(), op));
+    let mut op = |what: &str, op: RefOp| logs.read(&format!("git_ref_op: {what}"), changing().change_refs(&dir(), &op));
     let topic = || "topic".to_string();
 
     op("create a branch", RefOp::BranchCreate { name: topic(), start: "main".into(), switch: false });
@@ -285,17 +279,17 @@ fn stashes_are_frozen() {
     let dir = || at(&repo);
     let mut logs = Logs::new(&[(&repo, "<repo>")]);
     commit(&repo, "a.txt", "one\n", "one");
-    let op = |op: RefOp| git_ref_op(dir(), op);
+    let op = |op: RefOp| changing().change_refs(&dir(), &op);
 
     repo.write("a.txt", "two\n");
-    logs.run("git_ref_op: stash", op(RefOp::StashPush { message: String::new() }));
+    logs.read("git_ref_op: stash", op(RefOp::StashPush { message: String::new() }));
     repo.write("new.txt", "new\n");
-    logs.run("git_ref_op: stash with a message", op(RefOp::StashPush { message: "wip".into() }));
+    logs.read("git_ref_op: stash with a message", op(RefOp::StashPush { message: "wip".into() }));
     logs.read("git_stash_show: untracked files included", reading().stash_diff(&dir(), 0));
     logs.read("git_stash_show: a stash that does not exist", reading().stash_diff(&dir(), 7));
-    logs.run("git_ref_op: apply a stash", op(RefOp::StashApply { index: 1 }));
-    logs.run("git_ref_op: pop a stash", op(RefOp::StashPop { index: 0 }));
-    logs.run("git_ref_op: drop a stash", op(RefOp::StashDrop { index: 0 }));
+    logs.read("git_ref_op: apply a stash", op(RefOp::StashApply { index: 1 }));
+    logs.read("git_ref_op: pop a stash", op(RefOp::StashPop { index: 0 }));
+    logs.read("git_ref_op: drop a stash", op(RefOp::StashDrop { index: 0 }));
     logs.freeze("stashes");
 }
 
@@ -309,26 +303,26 @@ fn rewriting_history_is_frozen() {
     let on_topic = commit(&repo, "b.txt", "b\n", "two");
     repo.git(&["switch", "-q", "main"]);
     commit(&repo, "c.txt", "c\n", "three");
-    let history = |op: HistoryOp| git_history(dir(), op);
+    let history = |op: HistoryOp| changing().change_history(&dir(), &op);
 
-    logs.run("git_history: cherry-pick", history(HistoryOp::CherryPick { sha: on_topic, mainline: false }));
+    logs.read("git_history: cherry-pick", history(HistoryOp::CherryPick { sha: on_topic, mainline: false }));
     let picked = sha(&repo, "HEAD");
-    logs.run("git_history: revert", history(HistoryOp::Revert { sha: picked.clone(), mainline: false }));
+    logs.read("git_history: revert", history(HistoryOp::Revert { sha: picked.clone(), mainline: false }));
     repo.git(&["reset", "-q", "--hard", &format!("{picked}~1")]);
-    logs.run("git_history: merge", history(HistoryOp::Merge { target: "topic".into() }));
+    logs.read("git_history: merge", history(HistoryOp::Merge { target: "topic".into() }));
     let merge = sha(&repo, "HEAD");
-    logs.run("git_history: revert a merge", history(HistoryOp::Revert { sha: merge.clone(), mainline: true }));
+    logs.read("git_history: revert a merge", history(HistoryOp::Revert { sha: merge.clone(), mainline: true }));
     repo.git(&["reset", "-q", "--hard", &format!("{merge}~1")]);
-    logs.run("git_history: cherry-pick a merge", history(HistoryOp::CherryPick { sha: merge, mainline: true }));
-    logs.run("git_history: merge a branch that does not exist", history(HistoryOp::Merge { target: "missing".into() }));
+    logs.read("git_history: cherry-pick a merge", history(HistoryOp::CherryPick { sha: merge, mainline: true }));
+    logs.read("git_history: merge a branch that does not exist", history(HistoryOp::Merge { target: "missing".into() }));
 
     repo.git(&["switch", "-q", "topic"]);
-    logs.run("git_history: rebase", history(HistoryOp::Rebase { onto: "main".into() }));
+    logs.read("git_history: rebase", history(HistoryOp::Rebase { onto: "main".into() }));
     for mode in ["soft", "mixed", "hard", "harder"] {
-        logs.run(&format!("git_history: reset, {mode}"), history(HistoryOp::Reset { sha: first.clone(), mode: mode.into() }));
+        logs.read(&format!("git_history: reset, {mode}"), history(HistoryOp::Reset { sha: first.clone(), mode: mode.into() }));
     }
     repo.git(&["switch", "-q", "--detach"]);
-    logs.run("git_history: reset with HEAD detached", history(HistoryOp::Reset { sha: first, mode: "hard".into() }));
+    logs.read("git_history: reset with HEAD detached", history(HistoryOp::Reset { sha: first, mode: "hard".into() }));
     logs.freeze("history");
 }
 
@@ -384,37 +378,38 @@ fn conflicts_are_frozen() {
     repo.git(&["switch", "-q", "main"]);
     repo.write("gone.txt", "ours\n");
     commit(&repo, "a.txt", "ours\n", "ours");
-    let merge = || git_history(dir(), HistoryOp::Merge { target: "topic".into() });
-    let operate = |action: &str| git_operate(dir(), action.into());
-    let resolve = |file: &str, side: &str| git_resolve(dir(), file.into(), side.into());
+    let git = changing();
+    let merge = || git.change_history(&dir(), &HistoryOp::Merge { target: "topic".into() });
+    let operate = |action: &str| git.resume(&dir(), action);
+    let resolve = |file: &str, side: &str| git.keep_side(&dir(), file, side);
 
-    logs.run("git_history: a merge that stops", merge());
-    logs.run("git_operate: continue a merge with a conflict left", operate("continue"));
-    logs.run("git_operate: skip a merge", operate("skip"));
-    logs.run("git_operate: abort a merge", operate("abort"));
-    logs.run("git_operate: nothing in progress", operate("continue"));
+    logs.read("git_history: a merge that stops", merge());
+    logs.read("git_operate: continue a merge with a conflict left", operate("continue"));
+    logs.read("git_operate: skip a merge", operate("skip"));
+    logs.read("git_operate: abort a merge", operate("abort"));
+    logs.read("git_operate: nothing in progress", operate("continue"));
 
     repo.git(&["checkout", "-q", "main"]);
-    let _ = block_on(merge());
-    logs.run("git_conflict_read: a file in conflict", git_conflict_read(dir(), "a.txt".into()));
-    logs.run("git_conflict_read: a file that is not in conflict", git_conflict_read(dir(), "b.txt".into()));
-    logs.run("git_conflict_read: a file outside the repository", git_conflict_read(dir(), "../a.txt".into()));
-    logs.run("git_resolve: keep ours", resolve("a.txt", "ours"));
-    logs.run("git_resolve: keep theirs, which deleted the file", resolve("gone.txt", "theirs"));
-    logs.run("git_operate: continue a merge", operate("continue"));
+    let _ = merge();
+    logs.read("git_conflict_read: a file in conflict", reading().conflict(&dir(), "a.txt"));
+    logs.read("git_conflict_read: a file that is not in conflict", reading().conflict(&dir(), "b.txt"));
+    logs.read("git_conflict_read: a file outside the repository", reading().conflict(&dir(), "../a.txt"));
+    logs.read("git_resolve: keep ours", resolve("a.txt", "ours"));
+    logs.read("git_resolve: keep theirs, which deleted the file", resolve("gone.txt", "theirs"));
+    logs.read("git_operate: continue a merge", operate("continue"));
 
     repo.git(&["reset", "-q", "--hard", "HEAD~1"]);
-    let _ = block_on(merge());
-    logs.run("git_resolve: keep theirs", resolve("a.txt", "theirs"));
-    let _ = block_on(operate("abort"));
-    let _ = block_on(merge());
-    logs.run("git_conflict_write: a file resolved by hand", git_conflict_write(dir(), "a.txt".into(), "both\n".into()));
-    let _ = block_on(operate("abort"));
+    let _ = merge();
+    logs.read("git_resolve: keep theirs", resolve("a.txt", "theirs"));
+    let _ = operate("abort");
+    let _ = merge();
+    logs.read("git_conflict_write: a file resolved by hand", git.write_resolution(&dir(), "a.txt", "both\n"));
+    let _ = operate("abort");
 
-    logs.run("git_history: a cherry-pick that stops", git_history(dir(), HistoryOp::CherryPick { sha: theirs, mainline: false }));
-    logs.run("git_operate: skip a cherry-pick", operate("skip"));
-    logs.run("git_history: a rebase that stops", git_history(dir(), HistoryOp::Rebase { onto: "topic".into() }));
-    logs.run("git_operate: abort a rebase", operate("abort"));
+    logs.read("git_history: a cherry-pick that stops", git.change_history(&dir(), &HistoryOp::CherryPick { sha: theirs, mainline: false }));
+    logs.read("git_operate: skip a cherry-pick", operate("skip"));
+    logs.read("git_history: a rebase that stops", git.change_history(&dir(), &HistoryOp::Rebase { onto: "topic".into() }));
+    logs.read("git_operate: abort a rebase", operate("abort"));
     logs.freeze("conflicts");
 }
 
@@ -497,14 +492,15 @@ fn getting_a_repository_is_frozen() {
     let origin = Scratch::new("frozen-clone-origin");
     commit(&origin, "a.txt", "one\n", "one");
     let parent = Scratch::new("frozen-clone");
+    let git = creating();
     let mut logs = Logs::new(&[(&origin, "<origin>"), (&parent, "<folder>")]);
     // The separator of the system would tell the two apart.
     let dest = |name: &str| format!("{}/{name}", at(&parent));
-    logs.run("git_clone: a repository", logged_clone(Default::default(), at(&origin), dest("copy"), |_| {}));
-    logs.run("git_clone: a repository that does not exist", logged_clone(Default::default(), dest("absent"), dest("nothing"), |_| {}));
-    logs.run("git_clone: an address with a password", logged_clone(Default::default(), "nowhere://ada:secret@example.org/shop.git".into(), dest("refused"), |_| {}));
+    logs.read("git_clone: a repository", git.clone_into(&at(&origin), &dest("copy"), &|_| {}));
+    logs.read("git_clone: a repository that does not exist", git.clone_into(&dest("absent"), &dest("nothing"), &|_| {}));
+    logs.read("git_clone: an address with a password", git.clone_into("nowhere://ada:secret@example.org/shop.git", &dest("refused"), &|_| {}));
     std::fs::create_dir(parent.0.join("empty")).unwrap();
-    logs.run("git_init: a folder", git_init(dest("empty")));
-    logs.run("git_init: a folder that does not exist", git_init(dest("missing")));
+    logs.read("git_init: a folder", git.init(&dest("empty")));
+    logs.read("git_init: a folder that does not exist", git.init(&dest("missing")));
     logs.freeze("clone");
 }

@@ -2,9 +2,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::audit_branches::audit;
+use super::{on_repository, resolve_conflicts};
 use crate::git::model::audit::Audit;
 use crate::git::model::changes::{CommitDetail, Diff, Status};
 use crate::git::model::command_log::{Reply, reply};
+use crate::git::model::conflict::ConflictFile;
 use crate::git::model::graph;
 use crate::git::model::history::{CommitRow, LogResult, Timings, find_local_only};
 use crate::git::model::names::{check_name, check_sha, split_remote};
@@ -20,15 +22,6 @@ pub struct Reading {
 
 /// Beyond this number of files, the lines of a commit are not counted: the list stays quick.
 const MAX_COUNTED_FILES: usize = 2000;
-
-impl Reading {
-    /// Opens the repository of `folder`, reads it, and attaches the commands this ran.
-    fn read<T>(&self, folder: &str, read: impl FnOnce(&dyn Repository) -> Result<T, String>) -> Reply<T> {
-        let repo = self.git.open(folder);
-        let result = read(&*repo);
-        reply(result, repo.commands())
-    }
-}
 
 impl ReadRepository for Reading {
     fn history(&self, folder: &str, limit: Option<u32>) -> Result<LogResult, String> {
@@ -113,11 +106,11 @@ impl ReadRepository for Reading {
     }
 
     fn status(&self, folder: &str) -> Reply<Status> {
-        self.read(folder, |repo| repo.status())
+        on_repository(&*self.git, folder, |repo| repo.status())
     }
 
     fn refs(&self, folder: &str) -> Reply<Refs> {
-        self.read(folder, |repo| repo.refs())
+        on_repository(&*self.git, folder, |repo| repo.refs())
     }
 
     fn last_fetch(&self, folder: &str) -> Option<LastFetch> {
@@ -125,11 +118,11 @@ impl ReadRepository for Reading {
     }
 
     fn last_message(&self, folder: &str) -> Reply<String> {
-        self.read(folder, |repo| repo.last_message())
+        on_repository(&*self.git, folder, |repo| repo.last_message())
     }
 
     fn commit_detail(&self, folder: &str, sha: &str, parent: Option<&str>) -> Reply<CommitDetail> {
-        self.read(folder, |repo| {
+        on_repository(&*self.git, folder, |repo| {
             check_sha(sha)?;
             parent.map_or(Ok(()), check_sha)?;
             let message = repo.message(sha)?;
@@ -148,7 +141,7 @@ impl ReadRepository for Reading {
     }
 
     fn commit_diff(&self, folder: &str, sha: &str, parent: Option<&str>, path: &str, old_path: Option<&str>) -> Reply<Diff> {
-        self.read(folder, |repo| {
+        on_repository(&*self.git, folder, |repo| {
             check_sha(sha)?;
             parent.map_or(Ok(()), check_sha)?;
             repo.commit_diff(sha, parent, path, old_path)
@@ -156,19 +149,23 @@ impl ReadRepository for Reading {
     }
 
     fn file_diff(&self, folder: &str, path: &str, old_path: Option<&str>, staged: bool, untracked: bool) -> Reply<Diff> {
-        self.read(folder, |repo| if untracked { repo.new_file_diff(path) } else { repo.file_diff(path, old_path, staged) })
+        on_repository(&*self.git, folder, |repo| if untracked { repo.new_file_diff(path) } else { repo.file_diff(path, old_path, staged) })
     }
 
     fn stash_diff(&self, folder: &str, index: u32) -> Reply<Diff> {
-        self.read(folder, |repo| repo.stash_diff(index))
+        on_repository(&*self.git, folder, |repo| repo.stash_diff(index))
+    }
+
+    fn conflict(&self, folder: &str, path: &str) -> Reply<ConflictFile> {
+        on_repository(&*self.git, folder, |repo| resolve_conflicts::read(repo, path))
     }
 
     fn relation(&self, folder: &str, remote: &str) -> Reply<Relation> {
-        self.read(folder, |repo| relation(repo, remote))
+        on_repository(&*self.git, folder, |repo| relation(repo, remote))
     }
 
     fn switch_blockers(&self, folder: &str, name: &str, remote: bool) -> Reply<Vec<String>> {
-        self.read(folder, |repo| {
+        on_repository(&*self.git, folder, |repo| {
             check_name(name)?;
             let touched = repo.touched()?;
             if touched.is_empty() {
@@ -191,9 +188,8 @@ impl ReadRepository for Reading {
     }
 }
 
-/// Compares the remote branch `remote` with the local branch of the same name. The switch to a
-/// remote branch reads it too.
-pub fn relation(repo: &dyn Repository, remote: &str) -> Result<Relation, String> {
+/// Compares the remote branch `remote` with the local branch of the same name.
+fn relation(repo: &dyn Repository, remote: &str) -> Result<Relation, String> {
     check_name(remote)?;
     let (_, local) = split_remote(remote)?;
     let here = BranchRef::Local(local.into());
@@ -210,7 +206,7 @@ mod tests {
 
     use super::*;
     use crate::git::model::changes::{FileChange, Lines};
-    use crate::memory::git::{MemoryGit, MemoryRepo, branch, commit};
+    use crate::memory::git::{MemoryGit, MemoryRepo, asked, branch, commit};
     use crate::memory::shared::Counter;
 
     const SHOP: &str = "/home/ada/shop";
@@ -235,14 +231,6 @@ mod tests {
 
     fn file(path: &str, kind: &'static str) -> FileChange {
         FileChange { path: path.into(), old_path: None, kind, lines: None }
-    }
-
-    fn asked<T>(reply: &Reply<T>) -> Vec<&str> {
-        let commands = match reply {
-            Ok(done) => &done.commands,
-            Err(failed) => &failed.commands,
-        };
-        commands.iter().map(|log| log.command.as_str()).collect()
     }
 
     #[test]

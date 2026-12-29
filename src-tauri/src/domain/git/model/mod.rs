@@ -1,8 +1,11 @@
+pub mod address;
 pub mod audit;
 pub mod changes;
 pub mod command_log;
+pub mod conflict;
 pub mod graph;
 pub mod history;
 pub mod names;
+pub mod operations;
 pub mod patch;
 pub mod refs;

@@ -2,6 +2,8 @@
 
 use serde::Serialize;
 
+use super::operations::Operation;
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileChange {
@@ -37,8 +39,8 @@ pub struct Status {
     pub behind: u32,
     pub staged: Vec<FileChange>,
     pub unstaged: Vec<FileChange>,
-    /// Operation that stopped: `merge`, `rebase`, `cherry-pick` or `revert`.
-    pub operation: Option<&'static str>,
+    /// The operation that a conflict stopped.
+    pub operation: Option<Operation>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]

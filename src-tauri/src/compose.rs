@@ -9,7 +9,9 @@ use ramure_domain::files::use_cases::Places;
 use ramure_domain::files::use_cases::browse_files::Browse;
 use ramure_domain::files::use_cases::connect_to_host::Connect;
 use ramure_domain::files::use_cases::transfer_files::Transfers;
-use ramure_domain::git::ports::primary::ReadRepository;
+use ramure_domain::git::ports::primary::{ChangeRepository, CloneRepository, ReadRepository};
+use ramure_domain::git::use_cases::change_repository::Changing;
+use ramure_domain::git::use_cases::clone_repository::Creating;
 use ramure_domain::git::use_cases::read_repository::Reading;
 use ramure_domain::hosts::ports::primary::{ExchangeHosts, ManageHosts, ManageKeys, ManageSecrets};
 use ramure_domain::hosts::use_cases::Book;
@@ -31,6 +33,7 @@ use tauri::{App, Builder, Manager, Wry};
 use crate::primary::tauri::dropped;
 use crate::primary::tauri::sessions::tunnel_changes;
 use crate::secondary::ftp::FtpClient;
+use crate::secondary::git_cli::cloning::Clones;
 use crate::secondary::git_cli::{GitCli, shell};
 use crate::secondary::keyring::SystemKeyring;
 use crate::secondary::local_fs::LocalFs;
@@ -43,7 +46,7 @@ use crate::secondary::russh::tunnels::Tunnels;
 use crate::secondary::sqlite::Store;
 use crate::secondary::system::imports::SystemHostFiles;
 use crate::secondary::system::{self, System};
-use crate::{appicon, config_folder, git, update};
+use crate::{appicon, config_folder, update};
 
 /// What starts before the window and waits for nothing: the PATH of the login shell, for the hooks
 /// that git runs.
@@ -59,19 +62,28 @@ pub fn states(builder: Builder<Wry>) -> Builder<Wry> {
     let places = Arc::new(Places::of(Arc::new(LocalFs(user.clone()))));
     let browse = Browse { places: places.clone() };
     let transfers = Transfers::new(places.clone(), Arc::new(System));
-    let reading = Reading { git: Arc::new(GitCli), clock: Arc::new(System) };
-    builder
+    git(builder)
         .manage(Arc::new(keys) as Arc<dyn ManageKeys>)
         .manage(Arc::new(secrets) as Arc<dyn ManageSecrets>)
         .manage(Arc::new(browse) as Arc<dyn BrowseFiles>)
         .manage(Arc::new(transfers) as Arc<dyn TransferFiles>)
         .manage(places)
         .manage(dropped::Dragged::default())
-        .manage(Arc::new(reading) as Arc<dyn ReadRepository>)
-        .manage(git::clone::CloneState::default())
         .manage(update::Updates::default())
         .manage(appicon::AppIcon::default())
         .manage(user)
+}
+
+/// The repositories.
+fn git(builder: Builder<Wry>) -> Builder<Wry> {
+    let (git, clock) = (Arc::new(GitCli), Arc::new(System));
+    let reading = Reading { git: git.clone(), clock: clock.clone() };
+    let changing = Changing { git: git.clone(), clock: clock.clone() };
+    let creating = Creating { cloning: Arc::new(Clones::default()), git, clock };
+    builder
+        .manage(Arc::new(reading) as Arc<dyn ReadRepository>)
+        .manage(Arc::new(changing) as Arc<dyn ChangeRepository>)
+        .manage(Arc::new(creating) as Arc<dyn CloneRepository>)
 }
 
 /// What needs the application to be there: its config folder, and its events.

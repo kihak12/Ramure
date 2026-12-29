@@ -1,12 +1,18 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use ramure_domain::git::model::changes::{Diff, FileChange, Lines, Status};
-use ramure_domain::git::model::command_log::CommandLog;
+use ramure_domain::git::model::command_log::{CommandLog, Reply};
+use ramure_domain::git::model::conflict::{Side, Version};
 use ramure_domain::git::model::history::{Commit, RefLabel};
+use ramure_domain::git::model::operations::{Operation, PullMode, ResetMode, Resume};
 use ramure_domain::git::model::refs::{Branch, BranchRef, LastFetch, NamedRef, Refs};
-use ramure_domain::git::ports::secondary::{Commits, Git, History, References, Repository, Tip, WorkingTree, Worktrees};
+use ramure_domain::git::ports::secondary::{
+    Branching, Cloning, Commits, Conflicts, Found, Git, History, NotCloned, Operations, References, Remotes, Repository, Staging, Tip,
+    WorkingTree, Worktrees,
+};
 
 /// What git would answer about a repository. What two branches have in common comes from its
 /// commits, as in git.
@@ -38,6 +44,32 @@ pub struct MemoryRepo {
     pub changes: Vec<FileChange>,
     /// Their lines; none when git cannot count them.
     pub lines: Option<HashMap<String, Lines>>,
+    /// What a conflict stopped. It is over once it is resumed, unless git refuses.
+    pub operation: Option<Operation>,
+    pub conflicts: Vec<InConflict>,
+    /// The changes that git refuses: how the command log names them, and what git says.
+    pub refuses: Vec<(&'static str, &'static str)>,
+}
+
+/// A file in conflict, and its versions.
+#[derive(Clone, Default)]
+pub struct InConflict {
+    pub path: &'static str,
+    pub base: Option<Vec<u8>>,
+    pub ours: Option<Vec<u8>>,
+    pub theirs: Option<Vec<u8>>,
+    /// The file in the working tree.
+    pub merged: Option<Vec<u8>>,
+    pub link: bool,
+}
+
+/// What an answer says was asked of git, in order.
+pub fn asked<T>(reply: &Reply<T>) -> Vec<&str> {
+    let commands = match reply {
+        Ok(done) => &done.commands,
+        Err(failed) => &failed.commands,
+    };
+    commands.iter().map(|log| log.command.as_str()).collect()
 }
 
 /// A commit, with the parents it names.
@@ -72,13 +104,15 @@ impl MemoryGit {
 impl Git for MemoryGit {
     fn open(&self, folder: &str) -> Box<dyn Repository> {
         self.opened.lock().unwrap().push(folder.into());
-        Box::new(Opened { repo: self.repo.clone(), log: RefCell::default() })
+        Box::new(Opened { repo: self.repo.clone(), operation: Cell::new(self.repo.operation), log: RefCell::default() })
     }
 }
 
-/// The command log says what was asked, in the words of the port.
+/// The command log says what was asked, in the words of the port. A change is only written there:
+/// the repository stays the same.
 struct Opened {
     repo: MemoryRepo,
+    operation: Cell<Option<Operation>>,
     log: RefCell<Vec<CommandLog>>,
 }
 
@@ -86,9 +120,24 @@ impl Repository for Opened {
     fn commands(&self) -> Vec<CommandLog> {
         self.log.borrow().clone()
     }
+
+    fn init(&self) -> Result<(), String> {
+        self.change("init".into()).map(drop)
+    }
 }
 
 impl Opened {
+    /// Changes something, unless git refuses it. git then says what it did.
+    fn change(&self, command: String) -> Result<String, String> {
+        let refused = self.repo.refuses.iter().find(|(what, _)| command.starts_with(what)).map(|(_, why)| why.to_string());
+        self.log.borrow_mut().push(CommandLog { command: command.clone(), ms: 0.0, ok: refused.is_none(), read: false });
+        refused.map_or(Ok(command), Err)
+    }
+
+    fn conflict(&self, path: &str) -> Option<&InConflict> {
+        self.repo.conflicts.iter().find(|file| file.path == path)
+    }
+
     fn log(&self, command: String) {
         self.log.borrow_mut().push(CommandLog { command, ms: 0.0, ok: true, read: true });
     }
@@ -253,6 +302,10 @@ impl References for Opened {
         Ok(self.repo.remotes.clone())
     }
 
+    fn current_branch(&self) -> Option<String> {
+        self.repo.branch.clone()
+    }
+
     fn default_branch(&self, _remote: &str) -> Option<String> {
         self.repo.default_branch.clone()
     }
@@ -287,5 +340,240 @@ impl References for Opened {
 
     fn last_fetch(&self) -> Option<LastFetch> {
         None
+    }
+}
+
+impl Staging for Opened {
+    fn stage(&self, paths: &[String]) -> Result<(), String> {
+        self.change(format!("stage {}", paths.join(" "))).map(drop)
+    }
+
+    fn unstage(&self, paths: &[String]) -> Result<(), String> {
+        self.change(format!("unstage {}", paths.join(" "))).map(drop)
+    }
+
+    fn restore(&self, paths: &[String]) -> Result<(), String> {
+        self.change(format!("restore {}", paths.join(" "))).map(drop)
+    }
+
+    fn delete_untracked(&self, paths: &[String]) -> Result<(), String> {
+        self.change(format!("delete_untracked {}", paths.join(" "))).map(drop)
+    }
+
+    fn patch_index(&self, patch: &str, reverse: bool) -> Result<(), String> {
+        self.change(format!("patch_index {reverse} {patch}")).map(drop)
+    }
+
+    fn commit(&self, message: &str, amend: bool) -> Result<(), String> {
+        self.change(format!("commit {amend} {message}")).map(drop)
+    }
+}
+
+impl Branching for Opened {
+    fn switch(&self, branch: &str) -> Result<String, String> {
+        self.change(format!("switch {branch}"))
+    }
+
+    fn switch_tracking(&self, remote_branch: &str) -> Result<String, String> {
+        self.change(format!("switch_tracking {remote_branch}"))
+    }
+
+    fn detach(&self, sha: &str) -> Result<String, String> {
+        self.change(format!("detach {sha}"))
+    }
+
+    fn fast_forward(&self, branch: &BranchRef) -> Result<String, String> {
+        self.change(format!("fast_forward {}", branch.full()))
+    }
+
+    fn is_branch_name(&self, name: &str) -> bool {
+        self.change(format!("is_branch_name {name}")).is_ok()
+    }
+
+    fn create_branch(&self, name: &str, start: &str, switch: bool) -> Result<String, String> {
+        self.change(format!("create_branch {name} {start} {switch}"))
+    }
+
+    fn rename_branch(&self, name: &str, new_name: &str) -> Result<String, String> {
+        self.change(format!("rename_branch {name} {new_name}"))
+    }
+
+    fn delete_branch(&self, name: &str, force: bool) -> Result<String, String> {
+        self.change(format!("delete_branch {name} {force}"))
+    }
+
+    fn is_tag_name(&self, name: &str) -> bool {
+        self.change(format!("is_tag_name {name}")).is_ok()
+    }
+
+    fn create_tag(&self, name: &str, sha: &str, message: Option<&str>) -> Result<String, String> {
+        self.change(format!("create_tag {name} {sha} {message:?}"))
+    }
+
+    fn delete_tag(&self, name: &str) -> Result<String, String> {
+        self.change(format!("delete_tag {name}"))
+    }
+
+    fn stash(&self, message: Option<&str>) -> Result<String, String> {
+        self.change(format!("stash {message:?}"))
+    }
+
+    fn apply_stash(&self, index: u32) -> Result<String, String> {
+        self.change(format!("apply_stash {index}"))
+    }
+
+    fn pop_stash(&self, index: u32) -> Result<String, String> {
+        self.change(format!("pop_stash {index}"))
+    }
+
+    fn drop_stash(&self, index: u32) -> Result<String, String> {
+        self.change(format!("drop_stash {index}"))
+    }
+}
+
+impl Remotes for Opened {
+    fn fetch(&self) -> Result<String, String> {
+        self.change("fetch".into())
+    }
+
+    fn pull(&self, mode: PullMode) -> Result<String, String> {
+        self.change(format!("pull {mode:?}"))
+    }
+
+    fn push(&self, force: bool, publish_on: Option<&str>) -> Result<String, String> {
+        self.change(format!("push {force} {publish_on:?}"))
+    }
+
+    fn delete_remote_branch(&self, remote: &str, branch: &str) -> Result<String, String> {
+        self.change(format!("delete_remote_branch {remote} {branch}"))
+    }
+
+    fn push_tag(&self, remote: &str, name: &str) -> Result<String, String> {
+        self.change(format!("push_tag {remote} {name}"))
+    }
+
+    fn delete_remote_tag(&self, remote: &str, name: &str) -> Result<String, String> {
+        self.change(format!("delete_remote_tag {remote} {name}"))
+    }
+}
+
+impl Operations for Opened {
+    fn operation(&self) -> Option<Operation> {
+        self.operation.get()
+    }
+
+    fn merge(&self, target: &str) -> Result<String, String> {
+        self.change(format!("merge {target}"))
+    }
+
+    fn rebase(&self, onto: &str) -> Result<String, String> {
+        self.change(format!("rebase {onto}"))
+    }
+
+    fn cherry_pick(&self, sha: &str, mainline: bool) -> Result<String, String> {
+        self.change(format!("cherry_pick {sha} {mainline}"))
+    }
+
+    fn revert(&self, sha: &str, mainline: bool) -> Result<String, String> {
+        self.change(format!("revert {sha} {mainline}"))
+    }
+
+    fn reset(&self, sha: &str, mode: ResetMode) -> Result<String, String> {
+        self.change(format!("reset {sha} {mode:?}"))
+    }
+
+    fn resume(&self, operation: Operation, how: Resume) -> Result<String, String> {
+        let done = self.change(format!("resume {operation:?} {how:?}"))?;
+        self.operation.set(None);
+        Ok(done)
+    }
+
+    fn back_up(&self, name: &str) -> Result<(), String> {
+        self.change(format!("back_up {name}")).map(drop)
+    }
+}
+
+impl Conflicts for Opened {
+    fn in_conflict(&self, path: &str) -> Result<bool, String> {
+        self.log(format!("in_conflict {path}"));
+        Ok(self.conflict(path).is_some())
+    }
+
+    fn version(&self, path: &str, version: Version) -> Option<Vec<u8>> {
+        let file = self.conflict(path)?;
+        match version {
+            Version::Ancestor => file.base.clone(),
+            Version::Ours => file.ours.clone(),
+            Version::Theirs => file.theirs.clone(),
+        }
+    }
+
+    fn content(&self, path: &str) -> Option<Vec<u8>> {
+        self.conflict(path)?.merged.clone()
+    }
+
+    fn is_link(&self, path: &str) -> bool {
+        self.conflict(path).is_some_and(|file| file.link)
+    }
+
+    fn write(&self, path: &str, content: &str) -> Result<(), String> {
+        self.change(format!("write {path} {content}")).map(drop)
+    }
+
+    fn take(&self, path: &str, side: Side) -> Result<bool, String> {
+        self.change(format!("take {path} {side:?}"))?;
+        let version = if side == Side::Ours { Version::Ours } else { Version::Theirs };
+        Ok(self.version(path, version).is_some())
+    }
+
+    fn mark_resolved(&self, path: &str) -> Result<(), String> {
+        self.change(format!("mark_resolved {path}")).map(drop)
+    }
+
+    fn delete(&self, path: &str) -> Result<(), String> {
+        self.change(format!("delete {path}")).map(drop)
+    }
+}
+
+/// Clones that end as they are told, one progress line later.
+pub struct MemoryCloning {
+    /// What is on this machine: there is nothing anywhere else.
+    pub found: Vec<(&'static str, Found)>,
+    pub end: Result<(), NotCloned>,
+    pub done: Mutex<Vec<String>>,
+}
+
+impl MemoryCloning {
+    /// What was run and deleted, in order.
+    pub fn done(&self) -> Vec<String> {
+        self.done.lock().unwrap().clone()
+    }
+
+    fn note(&self, what: String) {
+        self.done.lock().unwrap().push(what);
+    }
+}
+
+impl Cloning for MemoryCloning {
+    fn command(&self, url: &str, dest: &str) -> String {
+        format!("clone {url} {dest}")
+    }
+
+    fn look(&self, path: &Path) -> Found {
+        self.found.iter().find(|(at, _)| Path::new(at) == path).map_or(Found::Nothing, |(_, found)| *found)
+    }
+
+    fn run(&self, url: &str, dest: &Path, progress: &dyn Fn(String)) -> Result<(), NotCloned> {
+        self.note(format!("run {url} {}", dest.display()));
+        progress("Receiving objects: 100%".into());
+        self.end.clone()
+    }
+
+    fn stop(&self) {
+        self.note("stop".into());
+    }
+
+    fn delete(&self, folder: &Path) {
+        self.note(format!("delete {}", folder.display()));
     }
 }

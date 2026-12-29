@@ -2,10 +2,13 @@
 //! command answers, and how its output reads, is for the adapter.
 
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 use crate::git::model::changes::{Diff, FileChange, Lines, Status};
 use crate::git::model::command_log::CommandLog;
+use crate::git::model::conflict::{Side, Version};
 use crate::git::model::history::Commit;
+use crate::git::model::operations::{Operation, PullMode, ResetMode, Resume};
 use crate::git::model::refs::{Branch, BranchRef, LastFetch, Refs};
 
 pub trait Git: Send + Sync {
@@ -16,9 +19,14 @@ pub trait Git: Send + Sync {
 
 /// A repository, open for one operation and on one thread. It keeps the commands it runs for the
 /// command log, but for the checks that would only clutter it.
-pub trait Repository: History + WorkingTree + References {
+///
+/// The first three traits read it, the others change it. What changes something answers with what
+/// git wrote, or with nothing when it has nothing to say; an error is the message of git.
+pub trait Repository: History + WorkingTree + References + Staging + Branching + Remotes + Operations + Conflicts {
     /// The commands run since it was opened, in their order.
     fn commands(&self) -> Vec<CommandLog>;
+    /// Makes a repository of the folder. One that is there already stays as it is.
+    fn init(&self) -> Result<(), String>;
 }
 
 /// Commits read at once, and the time it took.
@@ -91,6 +99,8 @@ pub struct Worktrees {
 pub trait References {
     /// Everything the interface lists: branches, tags, stashes, remotes.
     fn refs(&self) -> Result<Refs, String>;
+    /// The current branch, as `History::branch` says it: a check, which the command log leaves out.
+    fn current_branch(&self) -> Option<String>;
     /// The local branches, and the names of the remote ones.
     fn branches(&self) -> Result<(Vec<Branch>, HashSet<String>), String>;
     fn remotes(&self) -> Result<Vec<String>, String>;
@@ -107,4 +117,135 @@ pub trait References {
     fn worktrees(&self) -> Result<Worktrees, String>;
     fn stash_diff(&self, index: u32) -> Result<Diff, String>;
     fn last_fetch(&self) -> Option<LastFetch>;
+}
+
+/// The index and the files, up to the commit.
+pub trait Staging {
+    /// Puts the files in the index as they are now; one that was deleted leaves it.
+    fn stage(&self, paths: &[String]) -> Result<(), String>;
+    /// Gives the files back, in the index, the content of the last commit; there may be none yet.
+    fn unstage(&self, paths: &[String]) -> Result<(), String>;
+    /// Gives tracked files back the content they have in the index.
+    fn restore(&self, paths: &[String]) -> Result<(), String>;
+    /// Deletes files that git does not know.
+    fn delete_untracked(&self, paths: &[String]) -> Result<(), String>;
+    /// Applies a patch to the index alone, or takes it back out when `reverse`.
+    fn patch_index(&self, patch: &str, reverse: bool) -> Result<(), String>;
+    /// Commits the index; in place of the last commit when `amend`.
+    fn commit(&self, message: &str, amend: bool) -> Result<(), String>;
+}
+
+/// The branches, the tags and the stashes: what changes them.
+pub trait Branching {
+    fn switch(&self, branch: &str) -> Result<String, String>;
+    /// Creates the local branch that follows `remote_branch` (`origin/x`), and switches to it.
+    fn switch_tracking(&self, remote_branch: &str) -> Result<String, String>;
+    /// Leaves the current branch for a commit.
+    fn detach(&self, sha: &str) -> Result<String, String>;
+    /// Moves the current branch forward to `branch`; refused when that would take a merge.
+    fn fast_forward(&self, branch: &BranchRef) -> Result<String, String>;
+
+    fn is_branch_name(&self, name: &str) -> bool;
+    fn create_branch(&self, name: &str, start: &str, switch: bool) -> Result<String, String>;
+    fn rename_branch(&self, name: &str, new_name: &str) -> Result<String, String>;
+    /// Without `force`, a branch that holds commits of its own is refused.
+    fn delete_branch(&self, name: &str, force: bool) -> Result<String, String>;
+
+    fn is_tag_name(&self, name: &str) -> bool;
+    /// An annotated tag when there is a message.
+    fn create_tag(&self, name: &str, sha: &str, message: Option<&str>) -> Result<String, String>;
+    fn delete_tag(&self, name: &str) -> Result<String, String>;
+
+    /// Puts the changes aside, the new files included.
+    fn stash(&self, message: Option<&str>) -> Result<String, String>;
+    fn apply_stash(&self, index: u32) -> Result<String, String>;
+    /// Applies it, then deletes it.
+    fn pop_stash(&self, index: u32) -> Result<String, String>;
+    fn drop_stash(&self, index: u32) -> Result<String, String>;
+}
+
+pub trait Remotes {
+    /// Fetches from every remote, and forgets the branches that are gone there.
+    fn fetch(&self) -> Result<String, String>;
+    fn pull(&self, mode: PullMode) -> Result<String, String>;
+    /// Pushes the current branch; for the first time to the remote `publish_on`, which it then
+    /// follows. `force` still refuses to overwrite work that was not fetched.
+    fn push(&self, force: bool, publish_on: Option<&str>) -> Result<String, String>;
+    fn delete_remote_branch(&self, remote: &str, branch: &str) -> Result<String, String>;
+    fn push_tag(&self, remote: &str, name: &str) -> Result<String, String>;
+    fn delete_remote_tag(&self, remote: &str, name: &str) -> Result<String, String>;
+}
+
+/// What brings commits together, or moves the current branch. `mainline`: the commit is a merge,
+/// and its changes are taken relative to its first parent.
+pub trait Operations {
+    /// The operation that is stopped in the repository.
+    fn operation(&self) -> Option<Operation>;
+    fn merge(&self, target: &str) -> Result<String, String>;
+    fn rebase(&self, onto: &str) -> Result<String, String>;
+    fn cherry_pick(&self, sha: &str, mainline: bool) -> Result<String, String>;
+    fn revert(&self, sha: &str, mainline: bool) -> Result<String, String>;
+    fn reset(&self, sha: &str, mode: ResetMode) -> Result<String, String>;
+    fn resume(&self, operation: Operation, how: Resume) -> Result<String, String>;
+    /// Keeps the commit of HEAD under this name, apart from the branches: the history never shows it.
+    fn back_up(&self, name: &str) -> Result<(), String>;
+}
+
+/// The files in conflict. `path` is inside the repository.
+pub trait Conflicts {
+    fn in_conflict(&self, path: &str) -> Result<bool, String>;
+    /// None when this version does not exist.
+    fn version(&self, path: &str, version: Version) -> Option<Vec<u8>>;
+    /// The file in the working tree; none when it cannot be read.
+    fn content(&self, path: &str) -> Option<Vec<u8>>;
+    fn is_link(&self, path: &str) -> bool;
+    /// Writes the file in the working tree. The error is the reason alone.
+    fn write(&self, path: &str, content: &str) -> Result<(), String>;
+    /// Writes the version of a side in the working tree. False when this side deleted the file:
+    /// there is nothing to write.
+    fn take(&self, path: &str, side: Side) -> Result<bool, String>;
+    /// Ends the conflict with the file as it is in the working tree.
+    fn mark_resolved(&self, path: &str) -> Result<(), String>;
+    /// Ends the conflict by deleting the file.
+    fn delete(&self, path: &str) -> Result<(), String>;
+}
+
+/// What is at a path of this machine.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Found {
+    Nothing,
+    EmptyFolder,
+    /// Not empty, or that cannot be read.
+    Folder,
+    File,
+}
+
+impl Found {
+    pub fn is_folder(self) -> bool {
+        matches!(self, Found::EmptyFolder | Found::Folder)
+    }
+}
+
+/// Why a clone gave nothing.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NotCloned {
+    /// Another one is in progress: this one was not started.
+    Busy,
+    /// It was stopped by `Cloning::stop`.
+    Stopped,
+    /// The message of git.
+    Failed(String),
+}
+
+/// Clones, one at a time.
+pub trait Cloning: Send + Sync {
+    /// The command that clones `url` into `dest`, for the command log.
+    fn command(&self, url: &str, dest: &str) -> String;
+    fn look(&self, path: &Path) -> Found;
+    /// Clones, and returns when it is over. `progress` receives each progress line of git.
+    fn run(&self, url: &str, dest: &Path, progress: &dyn Fn(String)) -> Result<(), NotCloned>;
+    /// Stops the clone in progress, if there is one.
+    fn stop(&self);
+    /// Deletes a folder, whatever it holds.
+    fn delete(&self, folder: &Path);
 }
