@@ -1,13 +1,24 @@
-// What the screens ask outside the window: the secondary ports of the domain, which `compose.ts`
-// gives as the application starts. No screen imports an adapter.
+// What the screens may ask, by its types only: `compose.ts` gives it as the application starts. No
+// screen names a use case, nor an adapter.
 import type { DiffRunner } from '../../domain/compare/ports/secondary';
 import type { AppWindow, DesktopCore, FilePicker } from '../../domain/desktop/ports/secondary';
 import type { FilesCore } from '../../domain/files/ports/secondary';
+import type { AskRepository, ChangeRepository, RewriteHistory, UndoActions } from '../../domain/git/ports/primary';
 import type { GitCore } from '../../domain/git/ports/secondary';
 import type { HostsCore } from '../../domain/hosts/ports/secondary';
 import type { SessionsCore } from '../../domain/sessions/ports/secondary';
 import type { SettingsStorage } from '../../domain/settings/ports/secondary';
 
+/** What can be asked of Ramure: the primary ports, where the rules are. */
+export interface Ramure {
+  repository: AskRepository;
+  changes: ChangeRepository;
+  rewriting: RewriteHistory;
+  undoing: UndoActions;
+}
+
+/** What is outside the window: the secondary ports. A screen asks them for what no rule is about: to
+ *  read a list, to open a picker, to keep a size. */
 export interface Ports {
   git: GitCore;
   hosts: HostsCore;
@@ -20,9 +31,11 @@ export interface Ports {
   storage: SettingsStorage;
 }
 
+export const ramure = {} as Ramure;
 export const ports = {} as Ports;
 
 /** Called once, by `compose.ts`, before any screen loads. */
-export function connect(given: Ports) {
-  Object.assign(ports, given);
+export function connect(asked: Ramure, outside: Ports) {
+  Object.assign(ramure, asked);
+  Object.assign(ports, outside);
 }

@@ -9,13 +9,16 @@ import { focusBack, focusSoon, usable as visibleOne } from '../ui/focus';
 import { besideList, placeOf, rowAt } from './fileLists';
 import { focusWithRing } from '../ui/focus';
 import { toasts } from '../ui/toasts.svelte';
-import { ports } from '../app/ports';
+import { ports, ramure } from '../app/ports';
 import { announcer } from '../ui/announce.svelte';
 import { revealDetail } from './layout.svelte';
 import { prefs } from '../settings/prefs.svelte';
 import type { Settings } from '../../domain/settings/model/settings';
 import { RepoTerminals } from './terminals.svelte';
-import { UndoHistory, short, subject, target, targetName, type Entry } from './undo.svelte';
+import { bySha, outdated, placeAgain, reachable, rewordCheck, type RewordCheck } from '../../domain/git/model/history';
+import { record, type OpenRepository } from '../../domain/git/model/repository';
+import { clear, type Entry, type UndoHistory } from '../../domain/git/model/undo';
+import type { Travel } from '../../domain/git/ports/primary';
 import type { Repository } from '../../domain/git/ports/secondary';
 import type {
   Audit,
@@ -27,24 +30,18 @@ import type {
   DeletedBranch,
   Done,
   FileChange,
-  FileSnap,
   HistoryOp,
   LogResult,
-  Mark,
   Operation,
   Outcome,
   RebasePlan,
   RefOp,
-  ResetMode,
   Refs,
   Reworded,
   Status,
   SyncAction,
   TodoItem,
-  Undone,
 } from '../../domain/git/model/types';
-
-const JOURNAL_MAX = 300; // commands kept in the command log
 
 export interface OpenFile {
   /** `u:path`, `s:path` (working directory), `c:path` (commit) or `stash:n`. */
@@ -70,30 +67,18 @@ export const OPERATION: Record<Operation, string> = {
 };
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-/** A push refused because the branch and its remote counterpart have diverged, after a rebase, an
- *  amend or a reword: git says so in English (src-tauri/src/secondary/git_cli/remotes.rs, `push`).
- *  A force push is then offered rather than an error (guidelines, 9.2). */
-const REJECTED = /\(non-fast-forward\)/;
-/** A push rejected because the remote has commits that were not fetched: say what to do. */
-const FETCH_FIRST = /\(fetch first\)/;
 const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
-
-/** What rewording a commit would do, or why it cannot be done (guidelines, 9.25). */
-export interface RewordCheck {
-  /** Why it cannot be done; empty when it can. */
-  reason: string;
-  /** The commit is HEAD: only its message is amended. */
-  head: boolean;
-  /** The commits after it, replayed with new SHAs. */
-  replayed: number;
-  /** It is on a remote: a force push will be needed. */
-  pushed: boolean;
-}
 
 /** What opened a diff: the row, its list and its place in it, and the view of the repository. */
 type Opener = { element: HTMLElement; list: HTMLElement | null; at: number; view: Element | null; panel: Element | null };
 
-export class Repo {
+/** The last actions, as the components follow them. */
+class Steps implements UndoHistory {
+  done = $state.raw<Entry[]>([]);
+  undone = $state.raw<Entry[]>([]);
+}
+
+export class Repo implements OpenRepository {
   // `$state.raw`: 50,000 rows must not be wrapped in reactive proxies.
   result = $state.raw<LogResult | null>(null);
   status = $state.raw<Status | null>(null);
@@ -119,7 +104,7 @@ export class Repo {
   loadCount = $state(0);
   lastFetch = $state<{ at: number; ok: boolean } | null>(null);
   /** The last git actions, to undo and redo (guidelines, 9.28). */
-  steps = new UndoHistory();
+  readonly steps = new Steps();
   /** The notification of the last undo or redo: the next one closes it. */
   #travelToast = 0;
   /** Smoothness of the last scroll of the graph, measured by the graph. */
@@ -186,6 +171,11 @@ export class Repo {
     return prefs;
   }
 
+  /** The root of the repository that is open; empty while there is none. */
+  get folder() {
+    return this.result?.repo ?? '';
+  }
+
   commits = $derived(this.result?.commits ?? []);
   current = $derived(this.selected >= 0 ? (this.commits[this.selected] ?? null) : null);
   /** Key of the selected commit: does not change when the history is merely reloaded. */
@@ -206,20 +196,7 @@ export class Repo {
   );
   branch = $derived(this.status?.branch ?? this.result?.branch ?? null);
   /** The loaded commits that are on the current branch: reachable from HEAD. */
-  onBranch = $derived.by(() => {
-    const reached = new Set<string>();
-    if (!this.head) return reached;
-    const bySha = new Map(this.commits.map((c) => [c.sha, c]));
-    const pending = [this.head.sha];
-    while (pending.length) {
-      const sha = pending.pop()!;
-      if (reached.has(sha)) continue;
-      reached.add(sha);
-      const commit = bySha.get(sha);
-      if (commit) pending.push(...commit.parents);
-    }
-    return reached;
-  });
+  onBranch = $derived(this.head ? reachable(this.head.sha, bySha(this.commits)) : new Set<string>());
 
   // Current commit when the history was last loaded; `undefined` while it is unknown.
   #logHead: string | null | undefined;
@@ -229,8 +206,7 @@ export class Repo {
   // --- Calls to git -----------------------------------------------------------------------
 
   record(commands: CommandLog[], unnamed = false) {
-    if (unnamed) commands = commands.map((c) => ({ ...c, unnamed }));
-    if (commands.length) this.journal = [...this.journal, ...commands].slice(-JOURNAL_MAX);
+    record(this, commands, unnamed);
   }
 
   /**
@@ -240,24 +216,7 @@ export class Repo {
    * would hide the command the user started that did something (guidelines, 9.13).
    */
   async git<T>(ask: (git: Repository) => Promise<Done<T>>, unnamed = false): Promise<T> {
-    return (await this.#call(ask, unnamed)).data;
-  }
-
-  /** `git`, with the commands it ran: their time is that of git. */
-  async #call<T>(ask: (git: Repository) => Promise<Done<T>>, unnamed = false): Promise<Done<T>> {
-    try {
-      if (!this.result) throw new Error('No repository is open.');
-      const reply = await ask(ports.git.at(this.result.repo));
-      this.record(reply.commands, unnamed);
-      return reply;
-    } catch (e) {
-      if (e && typeof e === 'object' && 'message' in e) {
-        const failed = e as { message: string; commands?: CommandLog[] };
-        this.record(failed.commands ?? [], unnamed);
-        throw new Error(failed.message);
-      }
-      throw new Error(typeof e === 'string' ? e : String(e));
-    }
+    return (await ramure.repository.ask(this, ask, unnamed)).data;
   }
 
   // --- Loading ----------------------------------------------------------------------------
@@ -290,7 +249,7 @@ export class Repo {
         this.amend = false;
         this.lastFetch = null;
         // Another repository in this tab: the history was that of the one before.
-        this.steps.clear();
+        clear(this.steps);
         this.closeDiff();
         this.conflictFile = null;
       }
@@ -299,9 +258,7 @@ export class Repo {
       this.record(data.commands, true);
       // A draft of a commit that is no longer there goes with it.
       if (this.reword && !data.commits.some((c) => c.sha === this.reword?.sha)) this.reword = null;
-      if (previous?.wip) this.selected = data.commits[0]?.wip ? 0 : -1;
-      else if (previous) this.selected = data.commits.findIndex((c) => c.sha === previous.sha);
-      else this.selected = -1;
+      this.selected = placeAgain(previous, data.commits);
       if (!keep) {
         this.resetScroll();
         this.loadCount++;
@@ -345,9 +302,8 @@ export class Repo {
       this.#logHead = next.head;
       return;
     }
-    const dirty = next.staged.length + next.unstaged.length > 0;
     // Changed outside Ramure: read again, not asked for.
-    if (next.head !== this.#logHead || dirty !== !!this.commits[0]?.wip) void this.reload(true);
+    if (outdated(next, this.#logHead, this.commits)) void this.reload(true);
   }
 
   async refreshStatus(fromLoad = false) {
@@ -398,12 +354,14 @@ export class Repo {
 
   // --- Index and commit -------------------------------------------------------------------
 
-  /** Asks for a change of the index, which returns the new status. */
-  async #mutate(ask: (git: Repository) => Promise<Done<Status>>): Promise<boolean> {
+  /** Runs a change of the index, which returns the new status. */
+  async #mutate(change: () => Promise<Status | null>): Promise<boolean> {
     if (!this.result || this.busy) return false;
     this.busy = 'index';
     try {
-      this.applyStatus(await this.git(ask));
+      const status = await change();
+      if (!status) return false;
+      this.applyStatus(status);
       this.#syncOpenDiff();
       return true;
     } catch (e) {
@@ -416,34 +374,20 @@ export class Repo {
   }
 
   stage(files: FileChange[]) {
-    return this.#mutate((git) => git.stage(files.map((f) => f.path)));
+    return this.#mutate(() => ramure.changes.stage(this, files));
   }
 
-  /** Unstaging a rename concerns both its paths. */
   unstage(files: FileChange[]) {
-    return this.#mutate((git) => git.unstage(files.flatMap((f) => (f.oldPath ? [f.oldPath, f.path] : [f.path]))));
+    return this.#mutate(() => ramure.changes.unstage(this, files));
   }
 
   /** Discards the changes of `files`; a copy of them is kept first, which an undo writes back (9.28). */
   async discard(files: FileChange[]) {
-    const tracked = files.filter((f) => f.kind !== 'untracked').map((f) => f.path);
-    const untracked = files.filter((f) => f.kind === 'untracked').map((f) => f.path);
-    if (!this.result || this.busy) return;
-    // No discard without its copy: the dialog said that Undo brings the changes back (9.28).
-    let snaps: FileSnap[];
-    try {
-      snaps = await this.git((git) => git.snapshot(tracked, untracked), true);
-    } catch (e) {
-      toasts.err('Nothing was discarded', `The changes could not be copied first, so that Undo could bring them back. Try again. ${errorText(e)}`);
-      return;
-    }
-    if (!(await this.#mutate((git) => git.discard(tracked, untracked)))) return;
-    const what = files.length === 1 ? `“${files[0].path}”` : plural(files.length, 'file');
-    this.steps.add({
-      label: `discard changes to ${what}`,
-      step: { kind: 'discard', files: snaps },
-      undone: `The changes to ${what} are back in your files.`,
-      redone: `The changes to ${what} are discarded again.`,
+    await this.#mutate(async () => {
+      const done = await ramure.changes.discard(this, files);
+      if ('status' in done) return done.status;
+      toasts.err('Nothing was discarded', `The changes could not be copied first, so that Undo could bring them back. Try again. ${done.refused}`);
+      return null;
     });
   }
 
@@ -458,12 +402,12 @@ export class Repo {
     if (!this.diff || !this.openFile?.selectable) return Promise.resolve();
     const { text } = this.diff;
     const staged = this.openFile.selectable === 'unstage';
-    return this.#mutate((git) => git.applyLines(text, lines, staged));
+    return this.#mutate(() => this.git((git) => git.applyLines(text, lines, staged)));
   }
 
   /** Resolves a conflict by keeping one side. */
   resolve(file: FileChange, side: 'ours' | 'theirs') {
-    return this.#mutate((git) => git.resolve(file.path, side));
+    return this.#mutate(() => this.git((git) => git.resolve(file.path, side)));
   }
 
   /**
@@ -521,13 +465,9 @@ export class Repo {
 
   async commit() {
     if (!this.result || this.busy) return;
-    const before = await this.#mark();
-    const message = this.message;
-    const amend = this.amend;
     this.busy = 'commit';
     try {
-      await this.git((git) => git.commit(this.message, this.amend));
-      await this.#moved(before, amend ? 'amend' : 'commit', message);
+      await ramure.changes.commit(this, this.message, this.amend);
       toasts.ok(this.amend ? 'Last commit amended' : 'Commit created');
       this.message = '';
       this.amend = false;
@@ -552,9 +492,9 @@ export class Repo {
     }
   }
 
-  /** Runs a long operation, shows its result, then reloads the history. */
-  /** `spared`: a failure it recognizes is not notified: the caller offers a way through. */
-  async #task(label: string, failed: string, action: () => Promise<Outcome | string>, done: string, spared?: (e: unknown) => boolean) {
+  /** Runs a long operation, shows its result, then reloads the history. An action that answers `null`
+   *  did nothing, and has said why itself. */
+  async #task(label: string, failed: string, action: () => Promise<Outcome | string | null>, done: string) {
     if (!this.result || this.busy) return false;
     this.busy = label;
     let ok = false;
@@ -563,13 +503,13 @@ export class Repo {
       const value = await action();
       if (typeof value === 'string') {
         toasts.ok(done, value);
-      } else {
+      } else if (value) {
         this.#settle(value, done);
         stopped = !!value.stopped;
       }
-      ok = true;
+      ok = value !== null;
     } catch (e) {
-      if (!spared?.(e)) toasts.err(failed, errorText(e));
+      toasts.err(failed, errorText(e));
     } finally {
       this.busy = '';
     }
@@ -584,64 +524,30 @@ export class Repo {
   async sync(action: SyncAction, quiet = false): Promise<'rejected' | undefined> {
     if (!this.result || this.busy) return;
     if (!quiet) {
-      let rejected = false;
-      const spared = (e: unknown) => {
-        if (action !== 'push') return false;
-        if (FETCH_FIRST.test(errorText(e))) {
-          toasts.err('Push rejected', 'The remote branch has commits that you have not fetched. Pull, then push again.');
-          return true;
-        }
-        return (rejected = REJECTED.test(errorText(e)));
-      };
-      const ok = await this.#task(action, SYNC[action].failed, async () => {
-        try {
-          const outcome = await this.git((git) => git.sync(action, this.settings.pullMode));
-          if (action === 'fetch') this.lastFetch = { at: Date.now(), ok: true };
-          return outcome;
-        } catch (e) {
-          if (action === 'fetch') this.lastFetch = { at: Date.now(), ok: false };
-          throw e;
-        }
-      }, SYNC[action].done, spared);
-      if (ok && action === 'pull') this.#moveOn();
-      return rejected ? 'rejected' : undefined;
+      let diverged = false;
+      await this.#task(action, SYNC[action].failed, async () => {
+        const outcome = await ramure.changes.sync(this, action, this.settings.pullMode);
+        if (!('rejected' in outcome)) return outcome;
+        diverged = outcome.rejected === 'diverged';
+        if (!diverged) toasts.err('Push rejected', 'The remote branch has commits that you have not fetched. Pull, then push again.');
+        return null;
+      }, SYNC[action].done);
+      return diverged ? 'rejected' : undefined;
     }
     this.autoFetching = true;
     this.busy = action;
-    let changed = false;
-    try {
-      const outcome = await this.git((git) => git.sync(action), true);
-      this.lastFetch = { at: Date.now(), ok: true };
-      changed = outcome.output !== '';
-    } catch {
-      this.lastFetch = { at: Date.now(), ok: false };
-    } finally {
-      this.busy = '';
-      this.autoFetching = false;
-    }
+    const changed = await ramure.changes.fetchQuietly(this);
+    this.busy = '';
+    this.autoFetching = false;
     // Nothing new: no need to redraw the graph. Read again, it was not asked for.
     if (changed) await this.reload(true);
   }
 
   async refOp(op: RefOp, done: string, failed = 'Operation failed') {
     if (this.busy) return false;
-    // The state before, for the actions that can be undone (guidelines, 9.28).
-    const name = op.op === 'branch-delete' ? op.name : undefined;
-    const undoable = ['switch', 'switch-remote', 'detach', 'branch-create', 'branch-rename', 'branch-delete'].includes(op.op);
-    const before = undoable ? await this.#mark({ name }) : null;
-    const hadLocal = op.op === 'switch-remote' ? !!this.refs?.branches.some((b) => b.name === op.name.slice(op.name.indexOf('/') + 1)) : true;
     if (op.op === 'switch' || op.op === 'switch-remote') this.switching = op.name;
     try {
-      return await this.#task(
-        op.op,
-        failed,
-        async () => {
-          const out = await this.git((git) => git.refOp(op));
-          if (before) await this.#refDone(op, before, hadLocal);
-          return out;
-        },
-        done,
-      );
+      return await this.#task(op.op, failed, () => ramure.changes.changeRefs(this, op), done);
     } finally {
       this.switching = null;
     }
@@ -661,25 +567,9 @@ export class Repo {
     this.busy = 'branches-delete';
     let ok = false;
     try {
-      const { deleted, kept } = await this.git((git) => git.deleteBranches(branches));
+      const { deleted, kept } = await ramure.changes.deleteBranches(this, branches);
       const names = deleted.map((b) => b.name).join(', ');
       const count = (n: number) => `${n} branch${n === 1 ? '' : 'es'}`;
-      if (deleted.length === 1) {
-        const [one] = deleted;
-        this.steps.add({
-          label: `delete branch ${one.name}`,
-          step: { kind: 'branches-delete', branches: deleted },
-          undone: `${one.name} is back at ${short(one.sha)}.`,
-          redone: `${one.name} is deleted again.`,
-        });
-      } else if (deleted.length > 1) {
-        this.steps.add({
-          label: `delete ${count(deleted.length)}`,
-          step: { kind: 'branches-delete', branches: deleted },
-          undone: `The ${count(deleted.length)} are back: ${names}.`,
-          redone: `The ${count(deleted.length)} are deleted again.`,
-        });
-      }
       if (!kept.length) toasts.ok(deleted.length === 1 ? `Branch ${names} deleted` : `${count(deleted.length)} deleted`, deleted.length === 1 ? '' : names);
       else toasts.warn(`${deleted.length} of ${count(branches.length)} deleted`, kept.map((k) => k.why).join('\n'));
       ok = deleted.length > 0;
@@ -692,122 +582,11 @@ export class Repo {
     return ok;
   }
 
-  async history(op: HistoryOp, done: string, failed = 'Operation failed') {
-    if (op.op !== 'reset') return this.#moveOn(await this.#task(op.op, failed, () => this.git((git) => git.history(op)), done));
-    return this.#task(
-      op.op,
-      failed,
-      async () => {
-        // A mixed reset keeps the index as it was, a hard one the changes too: an undo gives them back (9.28).
-        const before = await this.#mark({ index: op.mode === 'mixed', snapshot: op.mode === 'hard' });
-        const out = await this.git((git) => git.history(op));
-        await this.#resetDone(op.mode, before);
-        return out;
-      },
-      done,
-    );
+  history(op: HistoryOp, done: string, failed = 'Operation failed') {
+    return this.#task(op.op, failed, () => ramure.changes.changeHistory(this, op), done);
   }
 
   // --- Undo and redo (guidelines, 9.28) ---------------------------------------------------
-
-  /** The state of the repository, as an undo needs it; quiet, out of the command log. */
-  async #mark(opts: { index?: boolean; snapshot?: boolean; name?: string } = {}): Promise<Mark> {
-    const empty: Mark = { head: null, branch: null, index: null, snapshot: null, named: null, upstream: null };
-    if (!this.result) return empty;
-    return ports.git
-      .at(this.result.repo)
-      .mark({ index: !!opts.index, snapshot: !!opts.snapshot, name: opts.name ?? null })
-      .then((reply) => reply.data)
-      .catch(() => empty);
-  }
-
-  /** A commit, an amend or a reword: the branch moved, nothing else did. */
-  async #moved(before: Mark, kind: 'commit' | 'amend' | 'reword', message: string) {
-    const after = await this.#mark();
-    if (!before.head || !after.head || !before.branch || before.branch !== after.branch || before.head === after.head) return;
-    const branch = before.branch;
-    const what = subject(message);
-    const at = short(before.head);
-    const texts = {
-      commit: { label: `commit “${what}”`, undone: `${branch} is back at ${at}. Its changes are staged, and its message is in the commit box.` },
-      amend: { label: `amend “${what}”`, undone: `${branch} is back at ${at}, the commit as it was before the amend.` },
-      reword: { label: `reword “${what}”`, undone: `${branch} is back at ${at}, with the message it had.` },
-    }[kind];
-    // The commit box holds something typed: it keeps it, and the notification says so.
-    const kept = kind === 'commit' ? `${branch} is back at ${at}. Its changes are staged; the commit box keeps what you typed.` : undefined;
-    this.steps.add({
-      ...texts,
-      step: { kind: 'move', branch, before: before.head, after: after.head },
-      redone: `${branch} is at ${short(after.head)} again.`,
-      undoneKept: kept,
-      message: kind === 'commit' ? message : undefined,
-      revert: kind === 'commit' ? after.head : undefined,
-    });
-  }
-
-  async #refDone(op: RefOp, before: Mark, hadLocal: boolean) {
-    const after = await this.#mark({ name: op.op === 'branch-create' ? op.name : undefined });
-    const from = target(before);
-    const to = target(after);
-    if (op.op === 'branch-create' && after.named) {
-      this.steps.add({
-        label: `create branch ${op.name}`,
-        step: { kind: 'branch-create', name: op.name, sha: after.named, from: op.switch ? from : null },
-        undone: op.switch && from ? `${op.name} is deleted, and you are back on ${targetName(from)}.` : `${op.name} is deleted.`,
-        redone: `${op.name} is created again at ${short(after.named)}.`,
-      });
-    } else if (op.op === 'branch-delete' && before.named) {
-      this.steps.add({
-        label: `delete branch ${op.name}`,
-        step: { kind: 'branch-delete', name: op.name, sha: before.named, upstream: before.upstream },
-        undone: `${op.name} is back at ${short(before.named)}.`,
-        redone: `${op.name} is deleted again.`,
-      });
-    } else if (op.op === 'branch-rename') {
-      this.steps.add({
-        label: `rename branch ${op.name} to ${op.newName}`,
-        step: { kind: 'branch-rename', from: op.name, to: op.newName },
-        undone: `${op.newName} is ${op.name} again.`,
-        redone: `${op.name} is ${op.newName} again.`,
-      });
-    } else if ((op.op === 'switch' || op.op === 'switch-remote' || op.op === 'detach') && from && to) {
-      const label = `switch to ${targetName(to)}`;
-      // A remote branch with no local one: switching created it.
-      if (op.op === 'switch-remote' && !hadLocal && to.branch) {
-        this.steps.add({
-          label,
-          step: { kind: 'branch-create', name: to.branch, sha: to.sha, from },
-          undone: `${to.branch} is deleted, and you are back on ${targetName(from)}.`,
-          redone: `${to.branch} is created again, and you are on it.`,
-        });
-      } else if (from.branch !== to.branch || from.sha !== to.sha) {
-        this.steps.add({ label, step: { kind: 'switch', from, to }, undone: `Back on ${targetName(from)}.`, redone: `On ${targetName(to)} again.` });
-      }
-    }
-  }
-
-  async #resetDone(mode: ResetMode, before: Mark) {
-    const after = await this.#mark();
-    if (!before.head || !after.head || !before.branch || before.branch !== after.branch) return;
-    const branch = before.branch;
-    const label = `reset ${branch} to ${short(after.head)}`;
-    const redone = `${branch} is at ${short(after.head)} again.`;
-    if (mode === 'hard') {
-      const undone = before.snapshot ? `${branch} is back at ${short(before.head)}, with your changes.` : `${branch} is back at ${short(before.head)}.`;
-      this.steps.add({ label, step: { kind: 'reset-hard', branch, before: before.head, after: after.head, snapshot: before.snapshot }, undone, redone });
-    } else if (mode === 'mixed' && before.index) {
-      this.steps.add({ label, step: { kind: 'reset-mixed', branch, before: before.head, after: after.head, index: before.index }, undone: `${branch} is back at ${short(before.head)}, with your staged changes.`, redone });
-    } else if (mode === 'soft') {
-      this.steps.add({ label, step: { kind: 'move', branch, before: before.head, after: after.head }, undone: `${branch} is back at ${short(before.head)}.`, redone });
-    }
-  }
-
-  /** An action that is not undone moved the branch (a pull, a merge, a rebase, a cherry-pick, a
-   *  revert): what came before no longer applies, and the history is emptied (9.28). */
-  #moveOn(ok = true) {
-    if (ok) this.steps.clear();
-    return ok;
-  }
 
   undo() {
     return this.#travel(false);
@@ -819,56 +598,38 @@ export class Repo {
 
   /** Runs the last action back (an undo) or forth (a redo); a refusal changes nothing (9.28). */
   async #travel(redo: boolean) {
-    const entry = (redo ? this.steps.undone : this.steps.done).at(-1);
-    if (!entry || !this.result || this.busy) return;
+    if (!(redo ? this.steps.undone : this.steps.done).length || !this.result || this.busy) return;
     toasts.dismiss(this.#travelToast);
     this.busy = redo ? 'redo' : 'undo';
-    let outcome: Undone | null = null;
+    let travel: Travel | null = null;
     try {
-      outcome = await this.git((git) => git.undo(entry.step, redo));
+      travel = await (redo ? ramure.undoing.redo(this) : ramure.undoing.undo(this));
     } catch (e) {
       toasts.err(redo ? 'Could not redo' : 'Could not undo', errorText(e));
     } finally {
       this.busy = '';
     }
-    if (outcome?.refused) this.#refused(entry, outcome.refused, redo);
-    else if (outcome) this.#travelled(entry, redo);
+    if (travel) this.#sayTravel(travel, redo);
     await this.reload();
   }
 
-  #travelled(entry: Entry, redo: boolean) {
-    if (redo) {
-      this.steps.forward(entry);
-      if (entry.message !== undefined && this.message === entry.message) this.message = '';
+  #sayTravel({ entry, refused, said, revert }: Travel, redo: boolean) {
+    if (!refused) {
+      this.#travelToast = toasts.ok(`${redo ? 'Redone' : 'Undone'}: ${entry.label}`, said, {
+        label: redo ? 'Undo' : 'Redo',
+        run: () => void (redo ? this.undo() : this.redo()),
+      });
+      return;
     }
-    let body = redo ? entry.redone : entry.undone;
-    if (!redo) {
-      this.steps.backward(entry);
-      // The message of a commit undone goes back to the commit box, unless something is typed there.
-      if (entry.message !== undefined && !this.message.trim()) this.message = entry.message;
-      else if (entry.message !== undefined && entry.undoneKept) body = entry.undoneKept;
-    }
-    this.#travelToast = toasts.ok(`${redo ? 'Redone' : 'Undone'}: ${entry.label}`, body, {
-      label: redo ? 'Undo' : 'Redo',
-      run: () => void (redo ? this.undo() : this.redo()),
-    });
-  }
-
-  #refused(entry: Entry, refused: NonNullable<Undone['refused']>, redo: boolean) {
-    const title = `Can’t ${redo ? 'redo' : 'undo'} ${entry.label}`;
-    // The repository moved: the history no longer applies.
-    if (refused.why === 'moved') this.steps.clear();
-    const sha = entry.revert;
-    const revert = refused.why === 'pushed' && sha ? { label: 'Revert', run: () => void this.history({ op: 'revert', sha, mainline: false }, 'Commit reverted', 'Revert failed') } : undefined;
-    // "Revert" is named only where it is offered: a commit, not an amend, a reword or a reset.
-    this.#travelToast = toasts.warn(title, revert ? `${refused.message} To take it back, revert it.` : refused.message, revert);
+    const action = revert ? { label: 'Revert', run: () => void this.history({ op: 'revert', sha: revert, mainline: false }, 'Commit reverted', 'Revert failed') } : undefined;
+    this.#travelToast = toasts.warn(`Can’t ${redo ? 'redo' : 'undo'} ${entry.label}`, said, action);
   }
 
   /** Continues, skips or aborts the operation that stopped. */
   async operate(action: 'continue' | 'skip' | 'abort') {
     const name = this.status?.operation ? OPERATION[this.status.operation] : 'Operation';
     const done = action === 'abort' ? `${name} aborted` : `${name} complete`;
-    return this.#moveOn(await this.#task(action, 'The operation could not proceed', () => this.git((git) => git.operate(action)), done));
+    return this.#task(action, 'The operation could not proceed', () => ramure.changes.resume(this, action), done);
   }
 
   /** Prepares an interactive rebase from `sha` up to HEAD; the dialog takes over. */
@@ -881,45 +642,15 @@ export class Repo {
     }
   }
 
-  async rebaseInteractive(base: string | null, todo: TodoItem[]) {
-    return this.#moveOn(
-      await this.#task('rebase', 'Interactive rebase failed', () => this.git((git) => git.rebaseInteractive(base, todo)), 'History rewritten'),
-    );
+  rebaseInteractive(base: string | null, todo: TodoItem[]) {
+    return this.#task('rebase', 'Interactive rebase failed', () => ramure.rewriting.rebase(this, base, todo), 'History rewritten');
   }
 
   // --- Rewording a commit (guidelines, 9.25) ------------------------------------------------
 
-  /** What rewording `commit` would do, or why it cannot be done, from what is loaded: said before
-   *  any click. The core checks it again. */
+  /** What rewording `commit` would do, or why it cannot be done: said before any click. */
   rewordCheck(commit: CommitRow): RewordCheck {
-    const status = this.status;
-    const out: RewordCheck = { reason: '', head: false, replayed: 0, pushed: this.hasRemote && !commit.localOnly };
-    if (commit.wip) return { ...out, reason: 'These changes are not committed yet.' };
-    if (status?.operation) return { ...out, reason: `A ${status.operation} is in progress. Continue or abort it before rewording.` };
-    if (!this.onBranch.has(commit.sha)) {
-      return { ...out, reason: `This commit is not on ${this.branch ?? 'the current branch'}. Switch to a branch that contains it to reword it.` };
-    }
-    if (commit.sha === this.head?.sha) return { ...out, head: true };
-    if (commit.parents.length > 1) return { ...out, reason: 'This commit is a merge: only the last commit can be reworded when it is a merge.' };
-    // The commits after it: on the branch, and not reachable from it.
-    const bySha = new Map(this.commits.map((c) => [c.sha, c]));
-    const below = new Set<string>();
-    const pending = [commit.sha];
-    while (pending.length) {
-      const sha = pending.pop()!;
-      if (below.has(sha)) continue;
-      below.add(sha);
-      pending.push(...(bySha.get(sha)?.parents ?? []));
-    }
-    const after = [...this.onBranch].filter((sha) => !below.has(sha)).map((sha) => bySha.get(sha));
-    if (after.some((c) => c && c.parents.length > 1)) {
-      return { ...out, reason: 'A merge commit lies between this commit and HEAD: rewording would flatten it. Choose a more recent commit.' };
-    }
-    if (status && !status.branch) return { ...out, reason: 'HEAD is detached: switch to a branch to reword an older commit.' };
-    if (status && (status.staged.length || status.unstaged.some((f) => f.kind !== 'untracked'))) {
-      return { ...out, reason: 'Uncommitted changes are in the way: stash or commit them first.' };
-    }
-    return { ...out, replayed: after.length };
+    return rewordCheck(commit, this);
   }
 
   /** Opens the rewording of `commit`, the selected one by default, in the detail panel, which
@@ -973,13 +704,10 @@ export class Repo {
   async saveReword() {
     const draft = this.reword;
     if (!this.result || this.busy || !draft || draft.text === null || !draft.text.trim()) return;
-    const before = await this.#mark();
     this.busy = 'reword';
     let done: Reworded | null = null;
     try {
-      const { sha, text } = draft;
-      done = await this.git((git) => git.reword(sha, text));
-      await this.#moved(before, 'reword', text);
+      done = await ramure.rewriting.reword(this, draft.sha, draft.text);
     } catch (e) {
       toasts.err('The commit could not be reworded', errorText(e));
     } finally {
@@ -1018,25 +746,15 @@ export class Repo {
     };
   }
 
-  /** Whether the repository may fetch now and its last fetch known here is older than the
-   *  setting, or unknown. */
-  #due() {
-    const every = this.settings.autoFetch;
-    if (!every || !this.result || this.locked || document.hidden) return false;
-    if (!this.refs?.remoteNames.length) return false;
-    return Date.now() - (this.lastFetch?.at ?? 0) >= every * 60_000;
+  /** Nothing keeps the repository from fetching now. */
+  get #free() {
+    return !!this.result && !this.locked && !document.hidden;
   }
 
-  /** Fetches if the last fetch is old, or if there was none. Before, git is read again: the time
-   *  of `.git/FETCH_HEAD`, which a fetch made outside Ramure writes too. */
+  /** Fetches if the last fetch is old, or if there was none. */
   async #fetchIfStale() {
-    const repo = this.result?.repo;
-    if (!repo || !this.#due()) return;
-    const last = await ports.git.at(repo).lastFetch().catch(() => null);
-    if (this.result?.repo !== repo) return;
-    // The status bar says it, failed or not, and the next check counts from it.
-    if (last && (!this.lastFetch || last.at > this.lastFetch.at)) this.lastFetch = last;
-    if (this.#due()) void this.sync('fetch', true);
+    if (!this.#free) return;
+    if ((await ramure.changes.fetchIsDue(this, this.settings.autoFetch)) && this.#free) void this.sync('fetch', true);
   }
 
   // --- Diff -------------------------------------------------------------------------------
@@ -1187,7 +905,7 @@ export class Repo {
     this.#detailTimer = window.setTimeout(async () => {
       try {
         const start = performance.now();
-        const reply = await this.#call((git) => git.commitDetail(commit.sha, commit.parents[0] ?? null), true);
+        const reply = await ramure.repository.ask(this, (git) => git.commitDetail(commit.sha, commit.parents[0] ?? null), true);
         // Another commit was selected meanwhile: its files are the ones to show.
         if (key !== this.currentKey) return;
         this.detail = reply.data;
