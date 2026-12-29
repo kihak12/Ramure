@@ -41,11 +41,9 @@
     "domain/hosts": [
       "src-tauri/src/ssh/config.rs",
       "src-tauri/src/ssh/export.rs",
-      "src-tauri/src/ssh/filezilla.rs",
       "src-tauri/src/ssh/hostfile.rs",
       "src-tauri/src/ssh/keyfiles.rs",
       "src-tauri/src/ssh/known_hosts.rs",
-      "src-tauri/src/ssh/putty.rs",
       "src-tauri/src/ssh/secrets.rs",
       "src-tauri/src/ssh/store.rs",
       "src/lib/ssh/types.ts"
@@ -207,7 +205,6 @@
   },
   "imports": {
     "src-tauri/src/appicon.rs": [
-      "base64",
       "log",
       "png",
       "src-tauri/src/lib.rs",
@@ -257,7 +254,6 @@
       "tauri"
     ],
     "src-tauri/src/ide.rs": [
-      "base64",
       "std::env",
       "std::fs",
       "std::process",
@@ -267,9 +263,6 @@
       "src-tauri/src/system.rs",
       "std::fs",
       "tauri"
-    ],
-    "src-tauri/src/lib.rs": [
-      "src-tauri/src/shell.rs"
     ],
     "src-tauri/src/local.rs": [
       "portable_pty",
@@ -283,13 +276,7 @@
       "std::fs",
       "tauri"
     ],
-    "src-tauri/src/ssh/filezilla.rs": [
-      "base64",
-      "roxmltree"
-    ],
     "src-tauri/src/ssh/hostfile.rs": [
-      "serde_json",
-      "std::fs",
       "tauri"
     ],
     "src-tauri/src/ssh/keyfiles.rs": [
@@ -311,9 +298,6 @@
       "std::fs",
       "tauri"
     ],
-    "src-tauri/src/ssh/putty.rs": [
-      "std::fs"
-    ],
     "src-tauri/src/ssh/secrets.rs": [
       "keyring",
       "tauri"
@@ -321,7 +305,6 @@
     "src-tauri/src/ssh/store.rs": [
       "log",
       "rusqlite",
-      "serde_json",
       "src-tauri/src/ssh/mod.rs",
       "std::fs",
       "tauri",

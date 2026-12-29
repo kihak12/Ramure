@@ -40,8 +40,9 @@ const SCREENS = {
   compare: ['settings', 'app', 'ui'],
 };
 
-/** What the domain may use in Rust, beside itself. Of `tokio`, only what touches no system. */
-const CRATES = ['serde', 'async_trait'];
+/** What the domain may use in Rust, beside itself: crates that only compute. Of `tokio`, only what
+ *  touches no system. */
+const CRATES = ['serde', 'serde_json', 'base64', 'roxmltree', 'async_trait'];
 const TOKIO = ['sync', 'time', 'io', 'select', 'join', 'try_join', 'pin'];
 const SYSTEM = ['fs', 'process', 'env', 'net'];
 

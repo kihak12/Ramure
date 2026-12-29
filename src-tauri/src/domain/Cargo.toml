@@ -12,3 +12,10 @@ rust-version = "1.90"
 
 [lib]
 path = "lib.rs"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+# They only compute: reading the files of hosts that other programs, and Ramure itself, write.
+serde_json = "1.0"
+base64 = "0.23"
+roxmltree = "0.20"

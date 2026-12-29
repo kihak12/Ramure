@@ -3927,7 +3927,6 @@ dependencies = [
  "portable-pty",
  "ramure-domain",
  "rand",
- "roxmltree",
  "rusqlite",
  "russh",
  "russh-sftp",
@@ -3955,6 +3954,12 @@ dependencies = [
 [[package]]
 name = "ramure-domain"
 version = "0.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "roxmltree",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "rand"

@@ -5,10 +5,8 @@
 //! An SSH session becomes a host; a Telnet, serial, raw or rlogin one is listed, not imported, as is
 //! one reached through a proxy. PuTTY keeps no password.
 
-use std::path::Path;
-
-use super::hostfile::{Found, plan_key};
-use super::store::Host;
+use super::host::Host;
+use super::hostfile::Found;
 
 /// Where the hosts of PuTTY land.
 pub const GROUP: &str = "Imported from PuTTY";
@@ -68,13 +66,11 @@ fn session(name: &str, values: &Values) -> Found {
         None
     };
 
-    let mut key = None;
     if let Some(path) = value(values, "PublicKeyFile") {
         host.auth = "keyFile".into();
         host.key_path = path.to_string();
-        key = plan_key(path);
     }
-    Found { host, refused, password: None, key }
+    Found { host, refused, password: None, key: None, key_here: false }
 }
 
 /// The text of a `.reg` file: UTF-16 with its byte order mark, as `regedit` writes it, or UTF-8.
@@ -133,22 +129,16 @@ pub fn read_reg(bytes: &[u8]) -> Result<Vec<Found>, String> {
     Ok(sessions.iter().filter(|(name, _)| name != DEFAULTS).map(|(name, values)| session(name, values)).collect())
 }
 
-/// The sessions of a folder of PuTTY on Linux, `~/.putty/sessions`: one file per session.
-pub fn read_dir(dir: &Path) -> Result<Vec<Found>, String> {
-    let entries = std::fs::read_dir(dir).map_err(|e| format!("This folder could not be read: {e}."))?;
+/// The sessions of a folder of PuTTY on Linux, `~/.putty/sessions`: one file per session, given by
+/// its name and its text.
+pub fn read_files(files: Vec<(String, String)>) -> Result<Vec<Found>, String> {
     let mut sessions: Vec<(String, Values)> = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let Some(file) = path.file_name().and_then(|n| n.to_str()) else { continue };
-        if !path.is_file() || file.starts_with('.') {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+    for (file, text) in files {
         let values: Values = text.lines().filter_map(|l| l.split_once('=')).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).collect();
         if value(&values, "HostName").is_none() && value(&values, "Protocol").is_none() {
             continue;
         }
-        sessions.push((decode(file), values));
+        sessions.push((decode(&file), values));
     }
     if sessions.is_empty() {
         return Err("No sessions of PuTTY in this folder: choose ~/.putty/sessions.".to_string());
@@ -191,7 +181,6 @@ mod tests {
         let web = &found[0];
         assert_eq!((web.host.alias.as_str(), web.host.user.as_str(), web.host.hostname.as_str(), web.host.port), ("Web prod", "deploy", "10.0.0.9", 22));
         assert_eq!((web.host.auth.as_str(), web.host.key_path.as_str(), web.host.group.as_str()), ("keyFile", "C:\\nowhere\\id_web.ppk", GROUP));
-        assert!(matches!(web.key, Some(super::super::hostfile::KeyPlan::Missing { .. })));
         assert!(web.refused.is_none());
         assert_eq!(found[1].refused.as_deref(), Some("A telnet session: Ramure opens SSH only."));
         assert_eq!(found[2].refused.as_deref(), Some("Reached through a proxy: Ramure cannot connect through one yet."));
@@ -206,14 +195,15 @@ mod tests {
 
     #[test]
     fn the_session_files_of_linux_become_hosts() {
-        let dir = std::env::temp_dir().join(format!("ramure-putty-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("db%20server"), "HostName=10.0.0.7\nPortNumber=2222\nUserName=postgres\nProtocol=ssh\n").unwrap();
-        std::fs::write(dir.join("Default%20Settings"), "HostName=\nProtocol=ssh\n").unwrap();
-        let found = read_dir(&dir).unwrap();
+        let file = |name: &str, text: &str| (name.to_string(), text.to_string());
+        let found = read_files(vec![
+            file("db%20server", "HostName=10.0.0.7\nPortNumber=2222\nUserName=postgres\nProtocol=ssh\n"),
+            file("Default%20Settings", "HostName=\nProtocol=ssh\n"),
+            file("notes", "nothing of a session"),
+        ])
+        .unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].host.alias.as_str(), found[0].host.user.as_str(), found[0].host.port), ("db server", "postgres", 2222));
-        std::fs::remove_dir_all(&dir).unwrap();
-        assert!(read_dir(&dir).unwrap_err().starts_with("This folder could not be read"));
+        assert!(read_files(vec![file("notes", "nothing of a session")]).unwrap_err().starts_with("No sessions of PuTTY"));
     }
 }

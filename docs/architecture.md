@@ -61,8 +61,10 @@ Every context may use `shared`.
 ## What the domain may use
 
 - **In Rust:** the standard library except `std::fs`, `std::process`, `std::env` and `std::net`;
-  `serde`, for its derives; `async-trait`; and of `tokio`, only `sync`, `time`, `io` and the
-  macros, which touch no system.
+  `serde`, for its derives; `serde_json`, `base64` and `roxmltree`, which only compute, to read
+  and write the files of hosts; `async-trait`; and of `tokio`, only `sync`, `time`, `io` and the
+  macros, which touch no system. `src-tauri/src/domain/` is a crate of its own, `ramure-domain`:
+  any other crate does not even compile there. Adding one is a decision, and it is named here.
 - **In TypeScript:** no package, not even Svelte. A file of the domain is plain TypeScript that
   Node can read, so that `npm test` tests it.
 

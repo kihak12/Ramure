@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use ramure_domain::hosts::model::host::{Tunnel, TunnelKind};
 use russh::client::{self, Handle};
 use russh::{Channel, ChannelOpenFailure, ChannelStream};
 use serde::Serialize;
@@ -28,7 +29,6 @@ use tokio::task::JoinHandle;
 
 use super::ClientHandler;
 use super::socks;
-use super::store::{Tunnel, TunnelKind};
 
 /// The SSH connection a group is attached to.
 pub(super) type Link = Arc<Handle<ClientHandler>>;

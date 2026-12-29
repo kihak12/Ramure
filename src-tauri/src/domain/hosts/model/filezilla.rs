@@ -7,8 +7,8 @@
 
 use base64::Engine;
 
-use super::hostfile::{Found, plan_key};
-use super::store::Host;
+use super::host::{Host, port_of};
+use super::hostfile::Found;
 
 /// Where the hosts of a FileZilla export land.
 pub const GROUP: &str = "Imported from FileZilla";
@@ -97,7 +97,7 @@ fn site(node: roxmltree::Node) -> Found {
     if ftp {
         host.encryption = encryption.into();
     }
-    host.port = child(node, "Port").and_then(|p| p.parse().ok()).unwrap_or_else(|| super::store::port_of(&host));
+    host.port = child(node, "Port").and_then(|p| p.parse().ok()).unwrap_or_else(|| port_of(&host));
     let refused = protocol
         .is_empty()
         .then(|| "This protocol is not supported: Ramure opens SSH, SFTP and FTP.".to_string())
@@ -105,15 +105,12 @@ fn site(node: roxmltree::Node) -> Found {
 
     // How it signs in: 0 anonymous, 1 normal, 2 ask, 3 interactive, 4 account, 5 key file.
     let mut password = None;
-    let mut key = None;
     match child(node, "Logontype").unwrap_or("1") {
         "0" if ftp => (host.auth, host.user) = ("anonymous".into(), String::new()),
         // A key is for SSH alone.
         "5" if !ftp => {
-            let path = child(node, "Keyfile").unwrap_or_default().to_string();
             host.auth = "keyFile".into();
-            host.key_path = path.clone();
-            key = plan_key(&path);
+            host.key_path = child(node, "Keyfile").unwrap_or_default().to_string();
         }
         "1" | "4" => {
             host.auth = "password".into();
@@ -134,7 +131,7 @@ fn site(node: roxmltree::Node) -> Found {
         "2" | "3" => host.auth = "password".into(),
         _ => {}
     }
-    Found { host, refused, password, key }
+    Found { host, refused, password, key: None, key_here: false }
 }
 
 #[cfg(test)]
@@ -204,7 +201,6 @@ mod tests {
 
         let web = &found[2];
         assert_eq!((web.host.port, web.host.auth.as_str(), web.host.key_path.as_str()), (2222, "keyFile", "/nowhere/id_deploy.ppk"));
-        assert!(matches!(web.key, Some(super::super::hostfile::KeyPlan::Missing { .. })));
 
         // A password encrypted with a master password cannot be read: it is asked when connecting.
         assert_eq!((found[3].host.auth.as_str(), found[3].password.as_deref()), ("password", None));
@@ -244,7 +240,7 @@ mod tests {
         assert_eq!((kept.host.auth.as_str(), kept.host.port, kept.password.as_deref()), ("password", 2121, Some("s3cret")));
         // A key file has no meaning over FTP: the password is asked.
         let key = only("<Protocol>0</Protocol><Logontype>5</Logontype><User>u123</User><Keyfile>/nowhere/id</Keyfile>");
-        assert_eq!((key.host.auth.as_str(), key.host.key_path.as_str(), key.key), ("password", "", None));
+        assert_eq!((key.host.auth.as_str(), key.host.key_path.as_str()), ("password", ""));
     }
 
     #[test]
