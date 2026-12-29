@@ -659,6 +659,8 @@ u UU N... 100644 100644 100644 100644 aaa bbb ccc clash.rs\0\
             scratch.git(&["config", "user.name", "Test"]);
             scratch.git(&["config", "user.email", "test@example.org"]);
             scratch.git(&["config", "commit.gpgsign", "false"]);
+            // Git for Windows turns it on by default: the files would come back with CRLF.
+            scratch.git(&["config", "core.autocrlf", "false"]);
             scratch
         }
         pub fn git(&self, args: &[&str]) -> String {
