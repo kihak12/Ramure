@@ -45,13 +45,22 @@ impl Paths {
     /// True if these two paths of a folder are the same file: on Windows, names that differ only by
     /// case are.
     pub fn same_file(self, one: &str, other: &str) -> bool {
-        self == Paths::Local && cfg!(windows) && one.to_lowercase() == other.to_lowercase()
+        self.of_windows() && one.to_lowercase() == other.to_lowercase()
     }
 
-    /// True if a name that a server gave can be used here as it is. On this machine, it has to be one
-    /// name, and not a path.
+    /// True if a name that a server gave can be used here as it is: it has to be one name, and not a
+    /// path.
     pub fn accepts(self, name: &str) -> bool {
-        self == Paths::Remote || stays_in_folder(name, cfg!(windows))
+        stays_in_folder(name, self.of_windows())
+    }
+
+    /// Checks a name typed for a new item or a rename here: one name, not a path.
+    pub fn check_name(self, name: &str) -> Result<(), String> {
+        check_name(name, self.of_windows())
+    }
+
+    fn of_windows(self) -> bool {
+        self == Paths::Local && cfg!(windows)
     }
 }
 
@@ -119,23 +128,25 @@ pub fn part_name(name: &str) -> String {
     format!(".{name}.ramure-part")
 }
 
-/// A name for a new folder or a rename: one name, not a path.
-pub fn check_name(name: &str) -> Result<(), String> {
+/// A colon is refused on Windows only: `a:b` is there a path on the disk `a:`, and joined to a
+/// folder, it would leave the folder out.
+fn check_name(name: &str, windows: bool) -> Result<(), String> {
     if name.is_empty() {
         return Err("Enter a name.".into());
     }
     if name == "." || name == ".." {
         return Err(format!("“{name}” cannot be used as a name."));
     }
-    if let Some(c) = name.chars().find(|c| matches!(c, '/' | '\\' | '\0')) {
+    if let Some(c) = name.chars().find(|c| matches!(c, '/' | '\\' | '\0') || (windows && *c == ':')) {
         return Err(format!("A name cannot contain “{c}”."));
     }
     Ok(())
 }
 
-/// True if a name a server gave is one name on this machine, and not a path. A server, or whoever
-/// stands on the way of plain FTP, may answer `..\\..\\x.exe` or `C:x.exe`: joined to a folder of
-/// Windows, such a name would write outside of it.
+/// True if a name a server gave is one name where it is to be used, and not a path. A server, or
+/// whoever stands on the way of plain FTP, may answer `../../x`: joined to a folder, of this machine
+/// or of another server, such a name would write outside of it. So would `..\\..\\x.exe` or `C:x.exe`
+/// on Windows, but on a server these are ordinary names.
 fn stays_in_folder(name: &str, windows: bool) -> bool {
     !matches!(name, "" | "." | "..") && !name.contains(['/', '\0']) && !(windows && name.contains(['\\', ':']))
 }
@@ -182,17 +193,25 @@ mod tests {
 
     #[test]
     fn a_name_is_not_a_path() {
-        assert!(check_name("report.txt").is_ok());
-        assert!(check_name(".config").is_ok());
-        assert_eq!(check_name(""), Err("Enter a name.".into()));
-        assert!(check_name("..").is_err());
-        assert_eq!(check_name("a/b"), Err("A name cannot contain “/”.".into()));
-        assert!(check_name("a\\b").is_err());
+        for windows in [true, false] {
+            assert!(check_name("report.txt", windows).is_ok());
+            assert!(check_name(".config", windows).is_ok());
+            assert_eq!(check_name("", windows), Err("Enter a name.".into()));
+            assert!(check_name("..", windows).is_err());
+            assert_eq!(check_name("a/b", windows), Err("A name cannot contain “/”.".into()));
+            assert!(check_name("a\\b", windows).is_err());
+        }
+        assert_eq!(check_name("a:b", true), Err("A name cannot contain “:”.".into()));
+        assert_eq!(check_name("a:b", false), Ok(()));
         assert!(["report.txt", ".config", "a..b", "..."].iter().all(|name| stays_in_folder(name, true)));
         assert!(["", ".", "..", "a/b", "../x", "/etc/x"].iter().all(|name| !stays_in_folder(name, false)));
         assert!(["..\\x.exe", "C:x.exe", "\\\\server\\x"].iter().all(|name| !stays_in_folder(name, true)));
         // On Linux these are ordinary letters of a name.
         assert!(stays_in_folder("12:30.log", false) && stays_in_folder("a\\b", false));
+        // A server has its own rules, whatever the system of this machine.
+        assert!(Paths::Remote.accepts("C:a\\b") && !Paths::Remote.accepts("../x"));
+        assert!(Paths::Remote.check_name("a:b").is_ok());
+        assert_eq!(Paths::Local.accepts("C:a\\b"), !cfg!(windows));
     }
 
     #[test]
