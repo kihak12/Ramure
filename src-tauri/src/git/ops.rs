@@ -8,135 +8,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use super::work::{Diff, Status, check_sha, diff_of, status};
-use super::{CommandLog, Done, Failed, Opts, blocking, check_name, report, run, step, step_with, text};
+use super::{
+    BranchRef, CommandLog, ENGLISH, Opts, Reply, Status, apart, blocking, check_name, check_sha, default_remote, exists, git_dir, operation,
+    remotes, report, run, split_remote, status, step, step_with, text,
+};
 
-/// git's messages in English, for the few outputs that Ramure has to interpret.
-pub(super) const ENGLISH: [(&str, &str); 1] = [("LC_ALL", "C")];
-
-// --- Reading the references ---------------------------------------------------------------
-
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Branch {
-    pub name: String,
-    pub sha: String,
-    pub upstream: Option<String>,
-    pub ahead: u32,
-    pub behind: u32,
-    /// The remote branch it tracks no longer exists.
-    pub gone: bool,
-    pub current: bool,
-}
-
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NamedRef {
-    pub name: String,
-    /// Commit it points to (for an annotated tag, the commit and not the tag object).
-    pub sha: String,
-}
-
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Stash {
-    pub index: u32,
-    pub sha: String,
-    pub message: String,
-    pub time: i64,
-}
-
-#[derive(Debug, Default, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Refs {
-    pub branches: Vec<Branch>,
-    pub remotes: Vec<NamedRef>,
-    pub tags: Vec<NamedRef>,
-    pub stashes: Vec<Stash>,
-    pub remote_names: Vec<String>,
-}
-
-/// `[ahead 2, behind 1]`, `[ahead 2]`, `[gone]` or empty → (ahead, behind, gone).
-pub(super) fn parse_track(track: &str) -> (u32, u32, bool) {
-    let inner = track.trim_matches(['[', ']']);
-    let (mut ahead, mut behind, mut gone) = (0, 0, false);
-    for part in inner.split(", ") {
-        if part == "gone" {
-            gone = true;
-        } else if let Some(n) = part.strip_prefix("ahead ") {
-            ahead = n.parse().unwrap_or(0);
-        } else if let Some(n) = part.strip_prefix("behind ") {
-            behind = n.parse().unwrap_or(0);
-        }
-    }
-    (ahead, behind, gone)
-}
-
-/// Parses the output of `for-each-ref` in the format of [`refs`].
-fn parse_refs(raw: &str, refs: &mut Refs) {
-    for line in raw.lines() {
-        let fields: Vec<&str> = line.split('\x1f').collect();
-        let [full, object, peeled, upstream, track, head] = fields[..] else { continue };
-        // Annotated tag: `*objectname` is the commit it points to.
-        let sha = if peeled.is_empty() { object } else { peeled }.to_string();
-        if let Some(name) = full.strip_prefix("refs/heads/") {
-            let (ahead, behind, gone) = parse_track(track);
-            refs.branches.push(Branch {
-                name: name.into(),
-                sha,
-                upstream: (!upstream.is_empty()).then(|| upstream.to_string()),
-                ahead,
-                behind,
-                gone,
-                current: head == "*",
-            });
-        } else if let Some(name) = full.strip_prefix("refs/remotes/") {
-            if !name.ends_with("/HEAD") {
-                refs.remotes.push(NamedRef { name: name.into(), sha });
-            }
-        } else if let Some(name) = full.strip_prefix("refs/tags/") {
-            refs.tags.push(NamedRef { name: name.into(), sha });
-        }
-    }
-}
-
-fn parse_stashes(raw: &str) -> Vec<Stash> {
-    raw.lines()
-        .filter_map(|line| {
-            let mut fields = line.split('\x1f');
-            let index = fields.next()?.strip_prefix("stash@{")?.strip_suffix('}')?.parse().ok()?;
-            Some(Stash {
-                index,
-                sha: fields.next()?.to_string(),
-                message: fields.next()?.to_string(),
-                time: fields.next()?.parse().unwrap_or(0),
-            })
-        })
-        .collect()
-}
-
-pub fn refs(journal: &mut Vec<CommandLog>, repo: &Path) -> Result<Refs, String> {
-    let mut refs = Refs::default();
-    let format = "--format=%(refname)%1f%(objectname)%1f%(*objectname)%1f%(upstream:short)%1f%(upstream:track)%1f%(HEAD)";
-    // git translates `upstream:track`: English is forced to read it.
-    let opts = Opts { envs: &ENGLISH, ..Opts::default() };
-    let raw = step_with(journal, repo, &["for-each-ref", format, "refs/heads", "refs/remotes", "refs/tags"], opts)?;
-    parse_refs(&String::from_utf8_lossy(&raw.stdout), &mut refs);
-    let stashes = step(journal, repo, &["stash", "list", "--format=%gd%x1f%H%x1f%gs%x1f%ct"])?;
-    refs.stashes = parse_stashes(&String::from_utf8_lossy(&stashes));
-    refs.remote_names = text(&step(journal, repo, &["remote"])?).lines().map(str::to_string).collect();
-    Ok(refs)
-}
-
-/// Default remote: `origin` if it exists, otherwise the first one.
-pub fn default_remote(journal: &mut Vec<CommandLog>, repo: &Path) -> Result<String, String> {
-    let remotes = text(&step(journal, repo, &["remote"])?);
-    remotes
-        .lines()
-        .find(|r| *r == "origin")
-        .or_else(|| remotes.lines().next())
-        .map(str::to_string)
-        .ok_or_else(|| "This repository has no remote. Add one with git remote add.".to_string())
+/// The remote that a push names.
+pub fn push_remote(journal: &mut Vec<CommandLog>, repo: &Path) -> Result<String, String> {
+    let remotes = remotes(journal, repo)?;
+    default_remote(&remotes).map(str::to_string).ok_or_else(|| "This repository has no remote. Add one with git remote add.".to_string())
 }
 
 // --- Branches, tags and stashes -----------------------------------------------------------
@@ -163,58 +43,6 @@ pub enum RefOp {
     StashDrop { index: u32 },
 }
 
-/// `origin/feat/x` → (`origin`, `feat/x`).
-fn split_remote(name: &str) -> Result<(&str, &str), String> {
-    name.split_once('/')
-        .filter(|(remote, branch)| !remote.is_empty() && !branch.is_empty())
-        .ok_or_else(|| format!("Invalid remote branch: “{name}”. Name a remote and a branch, as in “origin/main”."))
-}
-
-/// Position of the local branch that bears the name of a remote branch, relative to it.
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Relation {
-    /// Name of the local branch; `None` if it does not exist yet.
-    pub local: Option<String>,
-    /// Commits of the local branch missing from the remote branch.
-    pub ahead: u32,
-    /// Commits of the remote branch missing from the local branch.
-    pub behind: u32,
-}
-
-fn local_exists(repo: &Path, local: &str) -> bool {
-    run(repo, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{local}")]).is_ok()
-}
-
-/// Compares the remote branch `remote` (`origin/main`) with the local branch of the same name.
-pub fn relation(journal: &mut Vec<CommandLog>, repo: &Path, remote: &str) -> Result<Relation, String> {
-    check_name(remote)?;
-    let (_, local) = split_remote(remote)?;
-    if !local_exists(repo, local) {
-        return Ok(Relation { local: None, ahead: 0, behind: 0 });
-    }
-    let range = format!("refs/heads/{local}...refs/remotes/{remote}");
-    let out = text(&step(journal, repo, &["rev-list", "--left-right", "--count", &range])?);
-    let mut counts = out.split_whitespace().map(|n| n.parse::<u32>().unwrap_or(0));
-    let (ahead, behind) = (counts.next().unwrap_or(0), counts.next().unwrap_or(0));
-    Ok(Relation { local: Some(local.to_string()), ahead, behind })
-}
-
-/// Changed files that would prevent a switch to a branch: those that the working tree or the
-/// index has touched, and that differ between HEAD and that branch. git then refuses the switch,
-/// so as not to overwrite these changes. `remote`: `name` is a remote branch.
-pub fn switch_blockers(journal: &mut Vec<CommandLog>, repo: &Path, name: &str, remote: bool) -> Result<Vec<String>, String> {
-    check_name(name)?;
-    let target = format!("refs/{}/{name}", if remote { "remotes" } else { "heads" });
-    let touched = text(&step(journal, repo, &["diff", "--name-only", "-z", "HEAD"])?);
-    if touched.is_empty() {
-        return Ok(Vec::new());
-    }
-    let differ = text(&step(journal, repo, &["diff", "--name-only", "-z", "HEAD", &target])?);
-    let differ: Vec<&str> = differ.split('\0').collect();
-    Ok(touched.split('\0').filter(|path| !path.is_empty() && differ.contains(path)).map(str::to_string).collect())
-}
-
 pub fn ref_op(journal: &mut Vec<CommandLog>, repo: &Path, op: &RefOp) -> Result<String, String> {
     let git = |journal: &mut Vec<CommandLog>, args: &[&str]| -> Result<String, String> {
         step_with(journal, repo, args, Opts::default()).map(|out| report(&out))
@@ -227,16 +55,17 @@ pub fn ref_op(journal: &mut Vec<CommandLog>, repo: &Path, op: &RefOp) -> Result<
         RefOp::SwitchRemote { name } => {
             check_name(name)?;
             let (_, local) = split_remote(name)?;
-            if !local_exists(repo, local) {
+            let here = BranchRef::Local(local.into());
+            if !exists(repo, &here) {
                 return git(journal, &["switch", "--track", name]);
             }
             let switched = git(journal, &["switch", local])?;
             // The local branch is behind the remote branch, with no commit of its own: move it
             // forward. If it has diverged, leave it alone: that is for the user to decide.
-            let behind = relation(journal, repo, name)?;
-            if behind.ahead == 0 && behind.behind > 0 {
-                let target = format!("refs/remotes/{name}");
-                return git(journal, &["merge", "--ff-only", &target]);
+            let there = BranchRef::Remote(name.clone());
+            let (ahead, behind) = apart(journal, repo, &here, &there)?;
+            if ahead == 0 && behind > 0 {
+                return git(journal, &["merge", "--ff-only", &there.full()]);
             }
             Ok(switched)
         }
@@ -289,12 +118,12 @@ pub fn ref_op(journal: &mut Vec<CommandLog>, repo: &Path, op: &RefOp) -> Result<
         }
         RefOp::TagPush { name } => {
             check_name(name)?;
-            let remote = default_remote(journal, repo)?;
+            let remote = push_remote(journal, repo)?;
             git(journal, &["push", &remote, &format!("refs/tags/{name}")])
         }
         RefOp::TagDeleteRemote { name } => {
             check_name(name)?;
-            let remote = default_remote(journal, repo)?;
+            let remote = push_remote(journal, repo)?;
             git(journal, &["push", &remote, "--delete", &format!("refs/tags/{name}")])
         }
         RefOp::StashPush { message } => {
@@ -311,20 +140,6 @@ pub fn ref_op(journal: &mut Vec<CommandLog>, repo: &Path, op: &RefOp) -> Result<
     }
 }
 
-/// Content of a stash, untracked files included when git allows it (2.32 or later).
-pub fn stash_show(journal: &mut Vec<CommandLog>, repo: &Path, index: u32) -> Result<Diff, String> {
-    let name = format!("stash@{{{index}}}");
-    let common = ["stash", "show", "-p", "--no-color", "--no-ext-diff"];
-    let mut full = common.to_vec();
-    full.extend(["--include-untracked", &name]);
-    // `--include-untracked` came with git 2.32: without it, the stash shows its tracked files.
-    diff_of(journal, repo, &full, Opts::default()).or_else(|_| {
-        let mut plain = common.to_vec();
-        plain.push(&name);
-        diff_of(journal, repo, &plain, Opts::default())
-    })
-}
-
 // --- History operations -------------------------------------------------------------------
 
 /// Result of an operation that can stop on a conflict.
@@ -336,27 +151,6 @@ pub struct Outcome {
     /// Operation left stopped (`merge`, `rebase`, `cherry-pick`, `revert`): the conflicts must
     /// be resolved, then it continues, or it is aborted.
     pub stopped: Option<&'static str>,
-}
-
-pub fn git_dir(repo: &Path) -> Option<PathBuf> {
-    run(repo, &["rev-parse", "--absolute-git-dir"]).ok().map(|out| PathBuf::from(text(&out)))
-}
-
-/// Operation in progress in the repository, from the files that git leaves in `.git`.
-pub fn operation(repo: &Path) -> Option<&'static str> {
-    let dir = git_dir(repo)?;
-    // A rebase stopped on a commit also leaves CHERRY_PICK_HEAD: it is tested first.
-    if dir.join("rebase-merge").is_dir() || dir.join("rebase-apply").is_dir() {
-        Some("rebase")
-    } else if dir.join("CHERRY_PICK_HEAD").exists() {
-        Some("cherry-pick")
-    } else if dir.join("REVERT_HEAD").exists() {
-        Some("revert")
-    } else if dir.join("MERGE_HEAD").exists() {
-        Some("merge")
-    } else {
-        None
-    }
 }
 
 /// A failure that leaves an operation stopped is not an error: it is a conflict.
@@ -696,31 +490,9 @@ pub fn reword(journal: &mut Vec<CommandLog>, repo: &Path, sha: &str, message: &s
 
 // --- Commands exposed to the interface ----------------------------------------------------
 
-type Reply<T> = Result<Done<T>, Failed>;
-
-#[tauri::command]
-pub async fn git_refs(repo: String) -> Reply<Refs> {
-    blocking(move |j| refs(j, Path::new(&repo))).await
-}
-
-#[tauri::command]
-pub async fn git_remote_relation(repo: String, remote: String) -> Reply<Relation> {
-    blocking(move |j| relation(j, Path::new(&repo), &remote)).await
-}
-
-#[tauri::command]
-pub async fn git_switch_blockers(repo: String, name: String, remote: bool) -> Reply<Vec<String>> {
-    blocking(move |j| switch_blockers(j, Path::new(&repo), &name, remote)).await
-}
-
 #[tauri::command]
 pub async fn git_ref_op(repo: String, op: RefOp) -> Reply<String> {
     blocking(move |j| ref_op(j, Path::new(&repo), &op)).await
-}
-
-#[tauri::command]
-pub async fn git_stash_show(repo: String, index: u32) -> Reply<Diff> {
-    blocking(move |j| stash_show(j, Path::new(&repo), index)).await
 }
 
 #[tauri::command]
@@ -762,34 +534,10 @@ pub async fn git_rebase_interactive(repo: String, base: Option<String>, todo: Ve
 mod tests {
     use super::*;
     use crate::frozen;
-    use crate::git::work::tests::Scratch;
+    use crate::secondary::git_cli::scratch::{Scratch, reading};
+    use ramure_domain::git::model::refs::Relation;
+    use ramure_domain::git::ports::primary::ReadRepository;
     use crate::git::work::{commit, stage};
-
-    #[test]
-    fn track_is_parsed() {
-        assert_eq!(parse_track("[ahead 2, behind 1]"), (2, 1, false));
-        assert_eq!(parse_track("[behind 7]"), (0, 7, false));
-        assert_eq!(parse_track("[gone]"), (0, 0, true));
-        assert_eq!(parse_track(""), (0, 0, false));
-    }
-
-    #[test]
-    fn for_each_ref_is_parsed() {
-        let raw = "refs/heads/main\x1faaa\x1f\x1forigin/main\x1f[ahead 1]\x1f*\n\
-refs/heads/topic\x1fbbb\x1f\x1f\x1f\x1f \n\
-refs/remotes/origin/HEAD\x1faaa\x1f\x1f\x1f\x1f \n\
-refs/remotes/origin/main\x1fccc\x1f\x1f\x1f\x1f \n\
-refs/tags/v1\x1fddd\x1feee\x1f\x1f\x1f \n";
-        let mut refs = Refs::default();
-        parse_refs(raw, &mut refs);
-        assert_eq!(refs.branches.len(), 2);
-        assert!(refs.branches[0].current && refs.branches[0].ahead == 1);
-        assert_eq!(refs.branches[0].upstream.as_deref(), Some("origin/main"));
-        assert!(!refs.branches[1].current && refs.branches[1].upstream.is_none());
-        assert_eq!(refs.remotes, vec![NamedRef { name: "origin/main".into(), sha: "ccc".into() }]);
-        // Annotated tag: what counts is the commit it points to.
-        assert_eq!(refs.tags, vec![NamedRef { name: "v1".into(), sha: "eee".into() }]);
-    }
 
     #[test]
     fn stamps_are_utc_dates() {
@@ -821,19 +569,20 @@ refs/tags/v1\x1fddd\x1feee\x1f\x1f\x1f \n";
         stage(&mut j, dir, &["b.txt".into()]).unwrap();
         commit(&mut j, dir, "four", false).unwrap();
 
+        let blockers = |name: &str| reading().switch_blockers(&repo.at(), name, false).unwrap().data;
         // Nothing changed: nothing prevents a switch.
-        assert!(switch_blockers(&mut j, dir, "before", false).unwrap().is_empty());
+        assert!(blockers("before").is_empty());
 
         // “b.txt” is changed, and it differs between HEAD and both branches: it blocks.
         repo.write("b.txt", "in progress\n");
-        assert_eq!(switch_blockers(&mut j, dir, "here", false).unwrap(), vec!["b.txt".to_string()]);
+        assert_eq!(blockers("here"), vec!["b.txt".to_string()]);
         assert!(ref_op(&mut j, dir, &RefOp::Switch { name: "here".into() }).is_err());
 
         // “a.txt” is changed, but the same between HEAD and “here”: git carries it along.
         repo.git(&["checkout", "--", "b.txt"]);
         repo.write("a.txt", "1\n2\n3\nin progress\n");
-        assert!(switch_blockers(&mut j, dir, "here", false).unwrap().is_empty());
-        assert_eq!(switch_blockers(&mut j, dir, "before", false).unwrap(), vec!["a.txt".to_string()]);
+        assert!(blockers("here").is_empty());
+        assert_eq!(blockers("before"), vec!["a.txt".to_string()]);
         assert!(ref_op(&mut j, dir, &RefOp::Switch { name: "here".into() }).is_ok());
     }
 
@@ -846,24 +595,25 @@ refs/tags/v1\x1fddd\x1feee\x1f\x1f\x1f \n";
         let second = repo.git(&["rev-parse", "HEAD~1"]);
         let origin = |sha: &str| repo.git(&["update-ref", "refs/remotes/origin/main", sha]);
         let switch = RefOp::SwitchRemote { name: "origin/main".into() };
+        let relation = |remote: &str| reading().relation(&repo.at(), remote).unwrap().data;
 
         // No local branch of that name: nothing to compare.
         repo.git(&["update-ref", "refs/remotes/origin/other", &third]);
-        assert_eq!(relation(&mut j, dir, "origin/other").unwrap(), Relation { local: None, ahead: 0, behind: 0 });
+        assert_eq!(relation("origin/other"), Relation { local: None, ahead: 0, behind: 0 });
 
         // Local branch one commit behind: the switch moves it forward to the remote branch.
         origin(&third);
         repo.git(&["reset", "-q", "--hard", &second]);
         repo.git(&["switch", "-q", "-c", "elsewhere"]);
         let late = Relation { local: Some("main".into()), ahead: 0, behind: 1 };
-        assert_eq!(relation(&mut j, dir, "origin/main").unwrap(), late);
+        assert_eq!(relation("origin/main"), late);
         ref_op(&mut j, dir, &switch).unwrap();
         assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "main");
         assert_eq!(repo.git(&["rev-parse", "HEAD"]), third);
 
         // Local branch ahead: the switch leaves it alone.
         origin(&second);
-        assert_eq!(relation(&mut j, dir, "origin/main").unwrap(), Relation { local: Some("main".into()), ahead: 1, behind: 0 });
+        assert_eq!(relation("origin/main"), Relation { local: Some("main".into()), ahead: 1, behind: 0 });
         ref_op(&mut j, dir, &switch).unwrap();
         assert_eq!(repo.git(&["rev-parse", "HEAD"]), third);
 
@@ -873,7 +623,7 @@ refs/tags/v1\x1fddd\x1feee\x1f\x1f\x1f \n";
         stage(&mut j, dir, &["b.txt".into()]).unwrap();
         commit(&mut j, dir, "remote", false).unwrap();
         origin(&repo.git(&["rev-parse", "HEAD"]));
-        assert_eq!(relation(&mut j, dir, "origin/main").unwrap(), Relation { local: Some("main".into()), ahead: 1, behind: 1 });
+        assert_eq!(relation("origin/main"), Relation { local: Some("main".into()), ahead: 1, behind: 1 });
         ref_op(&mut j, dir, &switch).unwrap();
         assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "main");
         assert_eq!(repo.git(&["rev-parse", "HEAD"]), third);
@@ -885,6 +635,7 @@ refs/tags/v1\x1fddd\x1feee\x1f\x1f\x1f \n";
         let dir = repo.0.as_path();
         let mut j = Vec::new();
         let head = repo.git(&["rev-parse", "HEAD"]);
+        let git = reading();
 
         let create = RefOp::BranchCreate { name: "topic".into(), start: head.clone(), switch: true };
         ref_op(&mut j, dir, &create).unwrap();
@@ -902,14 +653,14 @@ refs/tags/v1\x1fddd\x1feee\x1f\x1f\x1f \n";
         ref_op(&mut j, dir, &RefOp::StashPush { message: "in progress".into() }).unwrap();
         assert!(status(&mut j, dir).unwrap().unstaged.is_empty());
 
-        let all = refs(&mut j, dir).unwrap();
+        let all = git.refs(&repo.at()).unwrap().data;
         let names: Vec<_> = all.branches.iter().map(|b| (b.name.as_str(), b.current)).collect();
         assert_eq!(names, vec![("main", false), ("topic/2", true)]);
         assert_eq!(all.tags.len(), 2);
         assert!(all.tags.iter().all(|t| t.sha == head));
         assert_eq!(all.stashes.len(), 1);
         assert!(all.stashes[0].message.ends_with("in progress"));
-        assert!(stash_show(&mut j, dir, 0).unwrap().text.contains("+changed"));
+        assert!(git.stash_diff(&repo.at(), 0).unwrap().data.text.contains("+changed"));
 
         ref_op(&mut j, dir, &RefOp::StashPop { index: 0 }).unwrap();
         assert_eq!(status(&mut j, dir).unwrap().unstaged.len(), 2);
@@ -919,7 +670,7 @@ refs/tags/v1\x1fddd\x1feee\x1f\x1f\x1f \n";
         ref_op(&mut j, dir, &RefOp::Switch { name: "main".into() }).unwrap();
         ref_op(&mut j, dir, &RefOp::BranchDelete { name: "topic/2".into(), force: false }).unwrap();
         ref_op(&mut j, dir, &RefOp::TagDelete { name: "v1".into() }).unwrap();
-        let all = refs(&mut j, dir).unwrap();
+        let all = git.refs(&repo.at()).unwrap().data;
         assert_eq!(all.branches.len(), 1);
         assert_eq!(all.tags.len(), 1);
         assert!(all.stashes.is_empty());
@@ -999,7 +750,7 @@ refs/tags/v1\x1fddd\x1feee\x1f\x1f\x1f \n";
         assert!(history(&mut j, dir, &HistoryOp::Reset { sha: first, mode: "harder".into() }).is_err());
 
         // The backups must not clutter the graph.
-        let log = crate::git::log::load(dir, None).unwrap();
+        let log = reading().history(&repo.at(), None).unwrap();
         assert!(log.commits.iter().all(|c| c.subject != "revert" && !c.refs.iter().any(|r| r.name.contains("ramure"))));
     }
 
@@ -1111,22 +862,8 @@ refs/tags/v1\x1fddd\x1feee\x1f\x1f\x1f \n";
     }
 
     #[test]
-    fn the_json_of_what_is_read_is_frozen() {
+    fn the_json_of_what_is_answered_is_frozen() {
         let some = |text: &str| Some(text.to_string());
-        let branch = |upstream: Option<String>| Branch { name: "main".into(), sha: "1de100d".into(), upstream, ahead: 2, behind: 1, gone: false, current: true };
-        frozen::sent("git", "Branch", &[branch(some("origin/main")), branch(None)]);
-        let named = || NamedRef { name: "origin/main".into(), sha: "1de100d".into() };
-        frozen::sent("git", "NamedRef", &[named()]);
-        let stash = || Stash { index: 0, sha: "1de100d".into(), message: "On main: wip".into(), time: 1_700_000_000 };
-        frozen::sent("git", "Stash", &[stash()]);
-        frozen::sent("git", "Refs", &[Refs {
-            branches: vec![branch(None)],
-            remotes: vec![named()],
-            tags: vec![NamedRef { name: "v1".into(), sha: "1de100d".into() }],
-            stashes: vec![stash()],
-            remote_names: vec!["origin".into()],
-        }]);
-        frozen::sent("git", "Relation", &[Relation { local: some("main"), ahead: 2, behind: 1 }, Relation { local: None, ahead: 0, behind: 0 }]);
         frozen::sent("git", "Outcome", &[Outcome { output: "CONFLICT".into(), stopped: Some("merge") }, Outcome { output: "Already up to date.".into(), stopped: None }]);
         let planned = || PlanCommit { sha: "1de100d".into(), subject: "Add a page".into(), message: "Add a page\n\nWith its style.".into() };
         frozen::sent("git", "PlanCommit", &[planned()]);

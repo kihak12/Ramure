@@ -6,17 +6,18 @@
 //! In these files, `reads` and `changes` tell the two kinds of command apart (`CommandLog::read`),
 //! a SHA is numbered in the order it appears in for one operation, and the folders have names.
 
+use ramure_domain::git::ports::primary::ReadRepository;
 use tauri::async_runtime::block_on;
 
-use super::cleanup::{git_branches_audit, git_branches_delete};
+use super::cleanup::git_branches_delete;
 use super::clone::{git_init, logged_clone};
 use super::conflict::{git_conflict_read, git_conflict_write};
 use super::ops::*;
 use super::undo::*;
-use super::work::tests::Scratch;
 use super::work::*;
 use super::*;
 use crate::frozen;
+use crate::secondary::git_cli::scratch::{Scratch, reading};
 
 /// What the operations of a test logged, in the text of a file.
 struct Logs {
@@ -51,8 +52,13 @@ impl Logs {
     }
 
     /// Runs a command of the interface, and writes down what it logged.
-    fn run<T>(&mut self, what: &str, reply: impl Future<Output = Result<Done<T>, Failed>>) -> Option<T> {
-        match block_on(reply) {
+    fn run<T>(&mut self, what: &str, reply: impl Future<Output = Reply<T>>) -> Option<T> {
+        self.read(what, block_on(reply))
+    }
+
+    /// Writes down what the use case behind a command logged.
+    fn read<T>(&mut self, what: &str, reply: Reply<T>) -> Option<T> {
+        match reply {
             Ok(done) => {
                 self.note(what, true, &done.commands);
                 Some(done.data)
@@ -136,34 +142,35 @@ fn reading_a_repository_is_frozen() {
     let repo = Scratch::new("frozen-reading");
     let dir = || at(&repo);
     let mut logs = Logs::new(&[(&repo, "<repo>")]);
-    let empty = block_on(git_log(dir(), None)).unwrap();
+    let git = reading();
+    let empty = git.history(&dir(), None).unwrap();
     logs.note("git_log: no commit yet", true, &empty.commands);
-    logs.run("git_head_message: no commit yet", git_head_message(dir()));
+    logs.read("git_head_message: no commit yet", git.last_message(&dir()));
 
     let first = commit(&repo, "a.txt", "one\n", "one");
     repo.git(&["mv", "a.txt", "b.txt"]);
     let second = commit(&repo, "c.txt", "c\n", "two");
-    let whole = block_on(git_log(dir(), None)).unwrap();
+    let whole = git.history(&dir(), None).unwrap();
     logs.note("git_log: the whole history", true, &whole.commands);
-    let latest = block_on(git_log(dir(), Some(1))).unwrap();
+    let latest = git.history(&dir(), Some(1)).unwrap();
     logs.note("git_log: the latest commits", true, &latest.commands);
-    logs.run("git_status: nothing changed", git_status(dir()));
-    logs.run("git_refs: branches, tags and stashes", git_refs(dir()));
-    logs.run("git_head_message: the last commit", git_head_message(dir()));
+    logs.read("git_status: nothing changed", git.status(&dir()));
+    logs.read("git_refs: branches, tags and stashes", git.refs(&dir()));
+    logs.read("git_head_message: the last commit", git.last_message(&dir()));
 
-    logs.run("git_commit_detail: against its parent", git_commit_detail(dir(), second.clone(), Some(first.clone())));
-    logs.run("git_commit_detail: the first commit", git_commit_detail(dir(), first.clone(), None));
-    logs.run("git_commit_detail: not a SHA", git_commit_detail(dir(), "--output=x".into(), None));
-    logs.run("git_diff_commit: a file", git_diff_commit(dir(), second.clone(), Some(first.clone()), "c.txt".into(), None));
-    logs.run("git_diff_commit: a renamed file", git_diff_commit(dir(), second, Some(first.clone()), "b.txt".into(), some("a.txt")));
-    logs.run("git_diff_commit: a file of the first commit", git_diff_commit(dir(), first, None, "a.txt".into(), None));
+    logs.read("git_commit_detail: against its parent", git.commit_detail(&dir(), &second, Some(&first)));
+    logs.read("git_commit_detail: the first commit", git.commit_detail(&dir(), &first, None));
+    logs.read("git_commit_detail: not a SHA", git.commit_detail(&dir(), "--output=x", None));
+    logs.read("git_diff_commit: a file", git.commit_diff(&dir(), &second, Some(&first), "c.txt", None));
+    logs.read("git_diff_commit: a renamed file", git.commit_diff(&dir(), &second, Some(&first), "b.txt", Some("a.txt")));
+    logs.read("git_diff_commit: a file of the first commit", git.commit_diff(&dir(), &first, None, "a.txt", None));
 
     repo.write("b.txt", "one\ntwo\n");
     repo.write("new.txt", "new\n");
-    logs.run("git_diff_file: a changed file", git_diff_file(dir(), "b.txt".into(), None, false, false));
-    logs.run("git_diff_file: a staged file", git_diff_file(dir(), "b.txt".into(), None, true, false));
-    logs.run("git_diff_file: a staged file, renamed", git_diff_file(dir(), "d.txt".into(), some("c.txt"), true, false));
-    logs.run("git_diff_file: an untracked file", git_diff_file(dir(), "new.txt".into(), None, false, true));
+    logs.read("git_diff_file: a changed file", git.file_diff(&dir(), "b.txt", None, false, false));
+    logs.read("git_diff_file: a staged file", git.file_diff(&dir(), "b.txt", None, true, false));
+    logs.read("git_diff_file: a staged file, renamed", git.file_diff(&dir(), "d.txt", Some("c.txt"), true, false));
+    logs.read("git_diff_file: an untracked file", git.file_diff(&dir(), "new.txt", None, false, true));
     logs.freeze("reading");
 }
 
@@ -180,7 +187,7 @@ fn the_working_directory_is_frozen() {
     logs.run("git_stage: no file", git_stage(dir(), vec![]));
     logs.run("git_stage: a file that does not exist", git_stage(dir(), strings(&["missing.txt"])));
     logs.run("git_unstage: two files", git_unstage(dir(), strings(&["a.txt", "b c.txt"])));
-    let diff = logs.run("git_diff_file: the lines to stage", git_diff_file(dir(), "a.txt".into(), None, false, false)).unwrap().text;
+    let diff = logs.read("git_diff_file: the lines to stage", reading().file_diff(&dir(), "a.txt", None, false, false)).unwrap().text;
     let lines = |diff: &str| diff.split('\n').enumerate().filter(|(_, l)| matches!(*l, "-2" | "+TWO")).map(|(i, _)| i).collect::<Vec<_>>();
     logs.run("git_apply_lines: stage lines", git_apply_lines(dir(), diff.clone(), lines(&diff), false));
     logs.run("git_apply_lines: unstage lines", git_apply_lines(dir(), diff.clone(), lines(&diff), true));
@@ -205,8 +212,8 @@ fn remotes_are_frozen() {
 
     commit(&origin, "b.txt", "b\n", "two");
     logs.run("git_sync: fetch", sync("fetch", None));
-    logs.run("git_remote_relation: a remote branch that is ahead", git_remote_relation(dir(), "origin/main".into()));
-    logs.run("git_remote_relation: a remote branch without a local one", git_remote_relation(dir(), "origin/other".into()));
+    logs.read("git_remote_relation: a remote branch that is ahead", reading().relation(&dir(), "origin/main"));
+    logs.read("git_remote_relation: a remote branch without a local one", reading().relation(&dir(), "origin/other"));
     logs.run("git_sync: pull, fast-forward by default", sync("pull", None));
     logs.run("git_sync: pull, rebase", sync("pull", Some("rebase")));
     logs.run("git_sync: pull, merge", sync("pull", Some("merge")));
@@ -263,10 +270,10 @@ fn branches_and_tags_are_frozen() {
 
     repo.git(&["switch", "-q", "main"]);
     repo.git(&["branch", "-q", "before", "HEAD~1"]);
-    logs.run("git_switch_blockers: nothing changed", git_switch_blockers(dir(), "before".into(), false));
+    logs.read("git_switch_blockers: nothing changed", reading().switch_blockers(&dir(), "before", false));
     repo.write("c.txt", "in progress\n");
-    logs.run("git_switch_blockers: a local branch", git_switch_blockers(dir(), "before".into(), false));
-    logs.run("git_switch_blockers: a remote branch", git_switch_blockers(dir(), "origin/main".into(), true));
+    logs.read("git_switch_blockers: a local branch", reading().switch_blockers(&dir(), "before", false));
+    logs.read("git_switch_blockers: a remote branch", reading().switch_blockers(&dir(), "origin/main", true));
     logs.freeze("branches-and-tags");
 }
 
@@ -282,8 +289,8 @@ fn stashes_are_frozen() {
     logs.run("git_ref_op: stash", op(RefOp::StashPush { message: String::new() }));
     repo.write("new.txt", "new\n");
     logs.run("git_ref_op: stash with a message", op(RefOp::StashPush { message: "wip".into() }));
-    logs.run("git_stash_show: untracked files included", git_stash_show(dir(), 0));
-    logs.run("git_stash_show: a stash that does not exist", git_stash_show(dir(), 7));
+    logs.read("git_stash_show: untracked files included", reading().stash_diff(&dir(), 0));
+    logs.read("git_stash_show: a stash that does not exist", reading().stash_diff(&dir(), 7));
     logs.run("git_ref_op: apply a stash", op(RefOp::StashApply { index: 1 }));
     logs.run("git_ref_op: pop a stash", op(RefOp::StashPop { index: 0 }));
     logs.run("git_ref_op: drop a stash", op(RefOp::StashDrop { index: 0 }));
@@ -469,9 +476,9 @@ fn cleaning_up_is_frozen() {
     let (origin, repo) = super::cleanup::tests::shop("frozen-cleanup");
     let dir = || at(&repo);
     let mut logs = Logs::new(&[(&origin, "<origin>"), (&repo, "<repo>")]);
-    logs.run("git_branches_audit: every branch", git_branches_audit(dir(), None));
-    logs.run("git_branches_audit: one branch", git_branches_audit(dir(), some("feature/export")));
-    logs.run("git_branches_audit: a branch that does not exist", git_branches_audit(dir(), some("missing")));
+    logs.read("git_branches_audit: every branch", reading().audit(&dir(), None));
+    logs.read("git_branches_audit: one branch", reading().audit(&dir(), Some("feature/export")));
+    logs.read("git_branches_audit: a branch that does not exist", reading().audit(&dir(), Some("missing")));
     let branch = |name: &str, sha: String| DeletedBranch { name: name.into(), sha, upstream: None };
     let chosen = vec![
         branch("old/spike", sha(&repo, "old/spike")),

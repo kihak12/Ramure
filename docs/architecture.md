@@ -101,6 +101,10 @@ What was settled there holds for the next contexts:
   sends `tunnel-state`, which is in `primary` with the other events.
 - **What several use cases share is built once, by `compose`.** `Logs` holds the open logs: both
   kinds of terminal write in them, and the user starts and stops them. It is a value, not a static.
+- **A repository is opened for one operation, and keeps what it ran.** `Git::open` gives a
+  `Repository`; the use case asks it questions about Git (`merged_into(main)`), never a command line,
+  and takes the command log from it at the end. What is read side by side opens the repository again,
+  once per thread, and joins the logs in order.
 
 **The tests.** A use case is tested on the ports in memory of `secondary/memory/`, without a
 database, a keyring, a disk or a server: `MemoryFs` even cuts its connection in the middle of a

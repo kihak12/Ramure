@@ -2,6 +2,7 @@
 //! domain and no other adapter.
 
 pub mod ftp;
+pub mod git_cli;
 pub mod keyring;
 pub mod local_fs;
 pub mod log_files;

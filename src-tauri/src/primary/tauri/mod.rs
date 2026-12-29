@@ -3,5 +3,6 @@
 
 pub mod dropped;
 pub mod files;
+pub mod git;
 pub mod hosts;
 pub mod sessions;

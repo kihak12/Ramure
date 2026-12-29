@@ -197,7 +197,7 @@ pub async fn git_init(path: String) -> Result<Done<String>, Failed> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::work::tests::Scratch;
+    use crate::secondary::git_cli::scratch::Scratch;
     use std::sync::Mutex as StdMutex;
 
     #[test]
