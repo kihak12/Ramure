@@ -2,7 +2,8 @@
   import { tick } from 'svelte';
   import Icon, { type IconName } from '../ui/Icon.svelte';
   import { focusBack } from '../ui/focus';
-  import { display, keys } from '../app/keys.svelte';
+  import { keys } from '../app/keys.svelte';
+  import { display } from '../ui/combo';
   import { menu, type MenuItem } from '../ui/menu.svelte';
   import { createBranch, openRepoFolder, push, stashChanges } from './actions';
   import { layout, toggleSide } from './layout.svelte';

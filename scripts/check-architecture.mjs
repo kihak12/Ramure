@@ -19,7 +19,7 @@ const DOMAIN = {
   shared: [],
   git: ['shared'],
   desktop: ['shared'],
-  settings: ['shared'],
+  settings: ['git', 'files', 'desktop', 'shared'],
   hosts: ['shared'],
   sessions: ['hosts', 'shared'],
   files: ['sessions', 'hosts', 'shared'],

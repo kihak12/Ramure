@@ -5,14 +5,15 @@
 </script>
 
 <script lang="ts">
-  import { prefs } from '../settings/prefs.svelte';
   import { fileHue, fileIcon } from './fileKind';
+  import { look } from './look';
 
   /** `name`: the name or the path of the file. */
   let { name, size = 16 }: { name: string; size?: number } = $props();
 
   const icon = $derived(fileIcon(name));
-  const svg = $derived(SVGS[`./file-icons/${prefs.fileIcons}/${icon}.svg`] ?? '');
+  const style = $derived(look().fileIcons);
+  const svg = $derived(SVGS[`./file-icons/${style}/${icon}.svg`] ?? '');
   // The color of its family, a branch color or the gray of the theme (guidelines, 2.2 and 7).
   const hue = $derived(`var(${fileHue(icon)})`);
 </script>
@@ -21,8 +22,8 @@
      markup comes from the files of `./file-icons/`, part of the application, never from a file. -->
 <span
   class="file-icon"
-  class:outline={prefs.fileIcons === 'outline'}
-  class:solid={prefs.fileIcons === 'solid'}
+  class:outline={style === 'outline'}
+  class:solid={style === 'solid'}
   style:--hue={hue}
   style:width="{size}px"
   style:height="{size}px"

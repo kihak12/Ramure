@@ -2,9 +2,10 @@
   import { tick } from 'svelte';
   import Icon from '../ui/Icon.svelte';
   import { focusBack } from '../ui/focus';
-  import { comboOf, display, keys, refusal, SHORTCUTS } from '../app/keys.svelte';
+  import { comboOf, keys, refusal, SHORTCUTS } from '../app/keys.svelte';
+  import { display } from '../ui/combo';
   import SectionHeader from './SectionHeader.svelte';
-  import { settingsPage } from './settings.svelte';
+  import { settingsPage } from '../app/settingsPage.svelte';
   import { announcer } from '../ui/announce.svelte';
   import { matches, needleOf } from '../ui/match';
 

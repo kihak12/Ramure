@@ -1,14 +1,4 @@
 {
-  "src/domain/files/model/opening.ts": [
-    "src/primary/settings/prefs.svelte.ts"
-  ],
-  "src/primary/app/modules.svelte.ts": [
-    "src/primary/settings/prefs.svelte.ts",
-    "src/primary/settings/settings.svelte.ts"
-  ],
-  "src/primary/app/updates.svelte.ts": [
-    "src/primary/settings/prefs.svelte.ts"
-  ],
   "src/primary/hosts/ExportDialog.svelte": [
     "src/primary/sessions/ssh.svelte.ts"
   ],
@@ -39,14 +29,5 @@
     "src/primary/git/workspace.svelte.ts",
     "src/primary/sessions/guard.ts",
     "src/primary/sessions/ssh.svelte.ts"
-  ],
-  "src/primary/ui/ContextMenu.svelte": [
-    "src/primary/app/keys.svelte.ts"
-  ],
-  "src/primary/ui/FileIcon.svelte": [
-    "src/primary/settings/prefs.svelte.ts"
-  ],
-  "src/primary/ui/dates.ts": [
-    "src/primary/settings/prefs.svelte.ts"
   ]
 }

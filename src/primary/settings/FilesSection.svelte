@@ -3,8 +3,9 @@
   // the Files module (9.24, "Opening a file").
   import { tick } from 'svelte';
   import { ports } from '../app/ports';
-  import { DEFAULTS, prefs, savePrefs, type OpenWith } from './prefs.svelte';
-  import { normalMatch } from '../../domain/files/model/opening';
+  import { prefs, savePrefs } from './prefs.svelte';
+  import { DEFAULTS } from '../../domain/settings/model/settings';
+  import { normalMatch, type OpenWith } from '../../domain/files/model/opening';
   import Icon from '../ui/Icon.svelte';
   import { focusBack } from '../ui/focus';
   import SectionHeader from './SectionHeader.svelte';

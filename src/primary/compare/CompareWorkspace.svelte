@@ -4,7 +4,8 @@
   import { fade } from 'svelte/transition';
   import { focusBack, focusLost } from '../ui/focus';
   import Icon from '../ui/Icon.svelte';
-  import { comboOf, display, keys } from '../app/keys.svelte';
+  import { comboOf, keys } from '../app/keys.svelte';
+  import { display } from '../ui/combo';
   import { motion } from '../ui/motion';
   import ComparePane, { ROW, type Side } from './ComparePane.svelte';
   import { comparisons, FAILED, fmt, FULL, ignoredWords, LANGUAGE, panes, placeOf, TOO_LARGE, type CompareTab } from './compare.svelte';

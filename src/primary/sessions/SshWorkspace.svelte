@@ -10,7 +10,8 @@
   import ExportFileDialog from '../hosts/ExportFileDialog.svelte';
   import ImportDialog from '../hosts/ImportDialog.svelte';
   import type { MenuItem } from '../ui/menu.svelte';
-  import { display, keys } from '../app/keys.svelte';
+  import { keys } from '../app/keys.svelte';
+  import { display } from '../ui/combo';
   import { mayCloseTab } from './guard';
   import { ssh, STATUS, type Session } from './ssh.svelte';
   import Terminal from './Terminal.svelte';

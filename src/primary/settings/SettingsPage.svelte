@@ -6,7 +6,7 @@
   import KeysSection from './KeysSection.svelte';
   import SshSection from './SshSection.svelte';
   import { updates } from '../app/updates.svelte';
-  import { SECTIONS, settingsPage } from './settings.svelte';
+  import { SECTIONS, settingsPage } from '../app/settingsPage.svelte';
 
   // The settings page (guidelines, section 9.18): the navigation on the left, the section on the right.
   let nav = $state<HTMLElement>();

@@ -142,14 +142,6 @@ export function refusal(combo: string, id = ''): string {
   return '';
 }
 
-/** Readable form: `Ctrl+Shift+F` → `Ctrl + Shift + F`. A final `+` is the key itself: `Ctrl++` → `Ctrl + +`. */
-/** A combination as the keyboard names it: `Ctrl+PageDown` reads "Ctrl + Page Down" (guidelines, 12). */
-export const display = (combo: string) =>
-  combo
-    .split(/\+(?!$)/)
-    .map((key) => ({ PageDown: 'Page Down', PageUp: 'Page Up', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' })[key] ?? key)
-    .join(' + ');
-
 /**
  * In a terminal, the Ctrl + letter combinations belong to the shell (Ctrl + K deletes the end of
  * the line, Ctrl + W the previous word). Only those a shell does not use go through: with Shift

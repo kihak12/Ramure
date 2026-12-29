@@ -2,7 +2,6 @@
 // steps of its install. The settings show this state; the rail shows that a version waits.
 
 import { ports } from './ports';
-import { prefs } from '../settings/prefs.svelte';
 import type { Available, UpdateFailure, UpdateInfo } from '../../domain/desktop/model/types';
 
 /** The last check: when, whether it was asked for, and why it failed. */
@@ -40,16 +39,17 @@ class Updates {
 
   #timer: number | undefined;
 
-  /** At startup: what this copy is, then the automatic check, at once and once a day. */
-  async start() {
+  /** At startup: what this copy is, then the automatic check, at once and once a day, while `wanted`
+   *  says so. */
+  async start(wanted: () => boolean) {
     try {
       this.info = await ports.desktop.updateInfo();
     } catch {
       // The core does not answer: no version to show, and nothing to update.
       this.info = null;
     }
-    window.setTimeout(() => void this.#auto(), FIRST_CHECK);
-    this.#timer = window.setInterval(() => void this.#auto(), DAY);
+    window.setTimeout(() => void this.#auto(wanted), FIRST_CHECK);
+    this.#timer = window.setInterval(() => void this.#auto(wanted), DAY);
   }
 
   stop() {
@@ -57,8 +57,8 @@ class Updates {
   }
 
   /** The check that runs on its own: only when the setting is on, and never over a step in progress. */
-  async #auto() {
-    if (!prefs.updateCheck || !this.info?.canUpdate) return;
+  async #auto(wanted: () => boolean) {
+    if (!wanted() || !this.info?.canUpdate) return;
     if (this.phase !== 'idle' && this.phase !== 'available') return;
     await this.check(false);
   }
