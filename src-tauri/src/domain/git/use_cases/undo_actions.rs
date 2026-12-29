@@ -132,8 +132,9 @@ fn undo(repo: &dyn Repository, step: &Step) -> Result<(), Stop> {
     Ok(())
 }
 
-/// Runs the action again, from where it was undone. The checks come first here too, but for one: a
-/// new branch is made again before git refuses to switch to it.
+/// Runs the action again, from where it was undone. The checks come first here too, but for one: only
+/// git knows whether it can switch to a new branch, once this one is made. When it cannot, the
+/// branch goes away again.
 fn redo(repo: &dyn Repository, step: &Step) -> Result<(), Stop> {
     match step {
         Step::Move { branch, before, after } => {
@@ -168,7 +169,11 @@ fn redo(repo: &dyn Repository, step: &Step) -> Result<(), Stop> {
             }
             repo.restore_branch(name, sha)?;
             if from.is_some() {
-                go_to(repo, &Target { branch: Some(name.clone()), sha: sha.clone() })?;
+                let created = Target { branch: Some(name.clone()), sha: sha.clone() };
+                go_to(repo, &created).inspect_err(|_| {
+                    // If this fails too, why the switch did is what matters.
+                    let _ = repo.remove_branch(name);
+                })?;
             }
         }
         Step::BranchDelete { name, sha, upstream } => {
@@ -531,12 +536,17 @@ mod tests {
         }
     }
 
-    /// The one refusal that changes something: the branch is made again, without the switch.
     #[test]
-    fn a_new_branch_is_made_again_even_when_the_switch_to_it_is_refused() {
-        let refused = run(Redo, MemoryRepo { in_the_way: true, ..shop() }, &created(Some(head(Some("main"), "b2"))));
-        assert_eq!(asked(&refused), ["restore_branch topic a1"]);
+    fn a_new_branch_goes_away_when_it_cannot_be_switched_to() {
+        let created = created(Some(head(Some("main"), "b2")));
+        let refused = run(Redo, MemoryRepo { in_the_way: true, ..shop() }, &created);
+        assert_eq!(asked(&refused), ["restore_branch topic a1", "remove_branch topic"]);
         assert_eq!(refused.unwrap().data.refused, Some(Refusal { why: Why::Changes, message: OVERWRITES.into() }));
+        // A failure of git too, and its message is the one that is said.
+        let refuses = vec![("go_to", "fatal: index.lock exists"), ("remove_branch", "error: checked out")];
+        let failed = run(Redo, MemoryRepo { refuses, ..shop() }, &created);
+        assert_eq!(asked(&failed), ["restore_branch topic a1", "go_to topic", "remove_branch topic"]);
+        assert_eq!(failed.unwrap_err().message, "fatal: index.lock exists");
     }
 
     #[test]
