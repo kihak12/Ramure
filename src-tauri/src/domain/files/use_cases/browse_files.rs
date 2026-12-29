@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use super::Places;
 use crate::files::model::entry::{Existing, Listing, Moved, Stamp};
 use crate::files::model::error::FsError;
-use crate::files::model::paths;
+use crate::files::model::paths::Paths;
 use crate::files::model::place::Place;
 use crate::files::ports::primary::BrowseFiles;
 use crate::files::ports::secondary::FileSystem;
@@ -15,15 +15,15 @@ pub struct Browse {
 }
 
 /// Checks that a name typed by the user names one file of the folder, not a path.
-fn valid_name(name: &str) -> Result<&str, FsError> {
+fn valid_name(paths: Paths, name: &str) -> Result<&str, FsError> {
     let name = name.trim();
-    paths::check_name(name).map_err(FsError::other)?;
+    paths.check_name(name).map_err(FsError::other)?;
     Ok(name)
 }
 
 /// The path of the new item `name` of `dir`, which has none of that name.
 async fn free_path(fs: &dyn FileSystem, dir: &str, name: &str) -> Result<String, FsError> {
-    let name = valid_name(name)?;
+    let name = valid_name(fs.paths(), name)?;
     let path = fs.paths().join(dir, name);
     if fs.lstat(&path).await?.is_some() {
         return Err(already_there(name, dir));
@@ -87,7 +87,7 @@ impl BrowseFiles for Browse {
 
     async fn rename(&self, place: Place, path: &str, name: &str) -> Result<String, FsError> {
         let fs = self.places.at(place)?;
-        let name = valid_name(name)?;
+        let name = valid_name(fs.paths(), name)?;
         let dir = fs.paths().parent_of(path).ok_or_else(|| FsError::other("The root of the disk cannot be renamed."))?;
         let to = fs.paths().join(&dir, name);
         if to == path {
@@ -197,6 +197,28 @@ mod tests {
         assert_eq!(files.create_folder(SERVER, "/srv", "a/b").await.unwrap_err().message(), "A name cannot contain “/”.");
         assert_eq!(files.create_file(SERVER, "/srv", " ").await.unwrap_err().message(), "Enter a name.");
         assert_eq!(server.text("/srv/notes.txt").as_deref(), Some("kept"));
+    }
+
+    #[tokio::test]
+    async fn a_colon_in_a_name_is_refused_on_windows_only() {
+        // There, "a:b" is a path on the disk "a:": the folder would be left out.
+        let (machine, server) = (MemoryFs::machine().file("/srv/old", "x"), MemoryFs::server().file("/srv/old", "x"));
+        let files = browse(machine.clone(), server.clone());
+        for (place, fs, refused) in [(Place::Local, machine, cfg!(windows)), (SERVER, server, false)] {
+            let old = fs.paths().join("/srv", "old");
+            let said = [
+                files.create_file(place, "/srv", "a:b").await,
+                files.create_folder(place, "/srv", "c:").await,
+                files.rename(place, &old, "C:new").await,
+            ];
+            if refused {
+                assert!(said.iter().all(|said| said.as_ref().unwrap_err().message() == "A name cannot contain “:”."));
+                assert_eq!(fs.tree("/srv"), ["old"]);
+            } else {
+                assert_eq!(said.map(Result::unwrap), ["/srv/a:b", "/srv/c:", "/srv/C:new"]);
+                assert_eq!(fs.tree("/srv"), ["C:new", "a:b", "c:"]);
+            }
+        }
     }
 
     #[tokio::test]

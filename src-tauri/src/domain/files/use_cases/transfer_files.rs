@@ -73,8 +73,8 @@ pub struct Job<'a> {
     pub taken: Taken,
 }
 
-/// Why an item is left out when its name, on this machine, would lead out of its folder.
-const NOT_A_NAME: &str = "Its name cannot be that of a file on this machine.";
+/// Why an item is left out when its name, where it is copied, would lead out of its folder.
+const NOT_A_NAME: &str = "Its name cannot be used at the destination.";
 
 /// Lists everything to copy, folders before what they hold.
 async fn count(job: &Job<'_>, cancel: &AtomicBool, summary: &mut Summary) -> Result<Vec<Item>, FsError> {
@@ -507,6 +507,27 @@ mod tests {
         let summary = copy(&server, &machine, &["/srv/site"], "/dest", Taken::Replace).await.unwrap();
         assert_eq!(reasons(&summary), [("site/../../.bashrc", NOT_A_NAME)]);
         assert_eq!(machine.tree("/dest"), ["site", "site/index.html"]);
+    }
+
+    #[tokio::test]
+    async fn a_name_that_leads_out_of_the_folder_is_refused_on_another_server_too() {
+        let from = MemoryFs::server().file("/srv/site/index.html", "hi").file("/srv/site/z", "z").lie("/srv/site", "../../etc/evil");
+        let to = MemoryFs::server().folder("/dest");
+        let summary = copy(&from, &to, &["/srv/site"], "/dest", Taken::Replace).await.unwrap();
+        assert_eq!(reasons(&summary), [("site/../../etc/evil", NOT_A_NAME)]);
+        assert_eq!(to.tree("/dest"), ["site", "site/index.html", "site/z"]);
+        // A source named "..", which would copy into the folder above.
+        let summary = copy(&from, &to, &["/srv/site/.."], "/dest", Taken::Replace).await.unwrap();
+        assert_eq!(reasons(&summary), [("..", NOT_A_NAME)]);
+    }
+
+    #[tokio::test]
+    async fn a_backslash_and_a_colon_are_letters_of_a_name_between_servers() {
+        let from = MemoryFs::server().file("/srv/logs/12:30.log", "a").file("/srv/logs/a\\b", "b").file("/srv/C:x", "c");
+        let to = MemoryFs::server().folder("/dest");
+        let summary = copy(&from, &to, &["/srv/logs", "/srv/C:x"], "/dest", Taken::Skip).await.unwrap();
+        assert_eq!(reasons(&summary), []);
+        assert_eq!(to.tree("/dest"), ["C:x", "logs", "logs/12:30.log", "logs/a\\b"]);
     }
 
     #[tokio::test]
