@@ -70,4 +70,5 @@ webkit2gtk = "=2.0"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
+# Also ends git with the programs it started (src/secondary/git_cli/job.rs).
 windows-core = "0.62"

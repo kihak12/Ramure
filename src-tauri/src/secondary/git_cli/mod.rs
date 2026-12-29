@@ -5,6 +5,8 @@ mod branching;
 pub mod cloning;
 mod conflicts;
 mod history;
+#[cfg(windows)]
+mod job;
 mod operations;
 mod refs;
 mod remotes;
