@@ -9,13 +9,42 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use ramure_domain::git::ports::secondary::{Cloning, Found, NotCloned};
 
+#[cfg(windows)]
+use super::job::Job;
 use super::run::{command, text};
 
 /// The clone in progress, if there is one. One at a time.
 #[derive(Default)]
 pub struct Clones {
-    running: Mutex<Option<Child>>,
+    running: Mutex<Option<Running>>,
     stopped: AtomicBool,
+}
+
+/// The git that clones.
+struct Running {
+    git: Child,
+    /// With the programs it starts: the real git when this one is only its launcher, then
+    /// `git-remote-https` or `ssh`. `None` when Windows refused: git is then ended alone.
+    #[cfg(windows)]
+    job: Option<Job>,
+}
+
+impl Running {
+    fn new(git: Child) -> Self {
+        Self {
+            #[cfg(windows)]
+            job: Job::of(&git).inspect_err(|e| log::warn!("The clone may go on after being stopped: {e}")).ok(),
+            git,
+        }
+    }
+
+    fn end(&mut self) {
+        #[cfg(windows)]
+        if let Some(job) = &self.job {
+            job.end();
+        }
+        let _ = self.git.kill();
+    }
 }
 
 fn failed(message: impl Into<String>) -> NotCloned {
@@ -58,10 +87,10 @@ impl Cloning for Clones {
         if let Some(parent) = dest.parent() {
             cmd.current_dir(parent);
         }
-        let mut child = cmd.spawn().map_err(|e| failed(format!("Could not start git: {e}. Check that git is installed.")))?;
-        let mut stderr = child.stderr.take().ok_or_else(|| failed("The output of git is unavailable. Try again."))?;
+        let mut git = cmd.spawn().map_err(|e| failed(format!("Could not start git: {e}. Check that git is installed.")))?;
+        let mut stderr = git.stderr.take().ok_or_else(|| failed("The output of git is unavailable. Try again."))?;
         self.stopped.store(false, Ordering::SeqCst);
-        *slot = Some(child);
+        *slot = Some(Running::new(git));
         drop(slot);
 
         // git rewrites its progress line with carriage returns: each fragment is a state.
@@ -99,8 +128,8 @@ impl Cloning for Clones {
         }
         emit(&pending);
 
-        let child = self.running.lock().map_err(unavailable)?.take();
-        let success = child.and_then(|mut c| c.wait().ok()).is_some_and(|status| status.success());
+        let running = self.running.lock().map_err(unavailable)?.take();
+        let success = running.and_then(|mut r| r.git.wait().ok()).is_some_and(|status| status.success());
         if success {
             Ok(())
         } else if self.stopped.load(Ordering::SeqCst) {
@@ -114,9 +143,9 @@ impl Cloning for Clones {
 
     fn stop(&self) {
         if let Ok(mut slot) = self.running.lock() {
-            if let Some(child) = slot.as_mut() {
+            if let Some(running) = slot.as_mut() {
                 self.stopped.store(true, Ordering::SeqCst);
-                let _ = child.kill();
+                running.end();
             }
         }
     }
@@ -128,9 +157,17 @@ impl Cloning for Clones {
 
 #[cfg(test)]
 mod tests {
-    use crate::secondary::git_cli::scratch::{Scratch, creating};
+    use std::net::TcpListener;
+    use std::sync::{Mutex, mpsc};
+    use std::time::Duration;
+    #[cfg(windows)]
+    use std::{path::Path, process::Command};
+
     use ramure_domain::git::ports::primary::CloneRepository;
-    use std::sync::Mutex;
+
+    #[cfg(windows)]
+    use crate::secondary::git_cli::run::{quiet, text};
+    use crate::secondary::git_cli::scratch::{Scratch, creating};
 
     #[test]
     fn clone_reports_progress_and_cleans_up_after_a_failure() {
@@ -167,25 +204,56 @@ mod tests {
         assert!(clone(&origin.at(), "again").is_ok());
     }
 
-    /// The server takes the connection and does not answer: the clone waits for it.
-    #[test]
-    fn a_clone_in_progress_is_the_only_one_and_can_be_stopped() {
-        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("git://{}/shop.git", server.local_addr().unwrap());
-        let parent = Scratch::new("clone-stop");
+    /// Clones from a server that takes the connection and never answers, then stops the clone: only
+    /// its end can free what waits for it here.
+    fn stop_a_clone_from(scheme: &str) {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("{scheme}://{}/shop.git", server.local_addr().unwrap());
+        let parent = Scratch::new(&format!("clone-stop-{scheme}"));
         let dest = |name: &str| format!("{}/{name}", parent.at());
         let git = creating();
+        let (end, ended) = mpsc::channel();
         std::thread::scope(|scope| {
-            let clone = scope.spawn(|| git.clone_into(&url, &dest("copy"), &|_| {}));
-            let connection = server.accept().unwrap();
+            scope.spawn(|| end.send(git.clone_into(&url, &dest("copy"), &|_| {})));
+            // Kept open until the clone has ended. A failure below closes it, and git then ends.
+            let _connection = server.accept().unwrap();
             let second = git.clone_into(&url, &dest("second"), &|_| {});
             assert_eq!(second.unwrap_err().message, "A clone is already in progress. Wait for it to finish.");
             git.stop();
-            // On Windows, the git of the PATH can be a launcher: the one behind it only ends with
-            // its connection.
-            drop(connection);
-            assert_eq!(clone.join().unwrap().unwrap_err().message, "Clone stopped.");
+            let clone = ended.recv_timeout(Duration::from_secs(10)).expect("git goes on after being stopped");
+            assert_eq!(clone.unwrap_err().message, "Clone stopped.");
         });
         assert!(!parent.0.join("copy").exists() && !parent.0.join("second").exists());
+    }
+
+    #[test]
+    fn a_clone_in_progress_is_the_only_one_and_can_be_stopped() {
+        stop_a_clone_from("git");
+    }
+
+    /// Over HTTP and SSH, another program holds the connection: `git-remote-http`, `ssh`.
+    #[cfg(windows)]
+    #[test]
+    fn the_programs_that_git_starts_stop_with_it() {
+        stop_a_clone_from("http");
+        stop_a_clone_from("ssh");
+    }
+
+    /// The git that the installer of Git for Windows puts in the `PATH` only starts the real one. The
+    /// two tests above run again with it, in a process of their own: the `PATH` is that of a process.
+    #[cfg(windows)]
+    #[test]
+    fn the_git_behind_the_launcher_of_windows_stops_too() {
+        use std::env;
+
+        let core = quiet(Path::new("."), &["--exec-path"]).unwrap();
+        let launcher = Path::new(&core).ancestors().nth(3).unwrap().join("cmd");
+        assert!(launcher.join("git.exe").is_file(), "no launcher in {}", launcher.display());
+        let folders = env::split_paths(&env::var_os("PATH").unwrap()).collect::<Vec<_>>();
+        let path = env::join_paths([launcher].into_iter().chain(folders)).unwrap();
+        let tests = ["a_clone_in_progress_is_the_only_one_and_can_be_stopped", "the_programs_that_git_starts_stop_with_it"];
+        let run = Command::new(env::current_exe().unwrap()).args(tests).env("PATH", path).output().unwrap();
+        let said = text(&run.stdout);
+        assert!(run.status.success() && said.contains("2 passed"), "{said}");
     }
 }
