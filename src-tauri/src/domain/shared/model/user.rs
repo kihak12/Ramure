@@ -1,6 +1,6 @@
 //! The user of this machine.
 
-use std::path::PathBuf;
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 /// Read once, as Ramure starts.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -28,6 +28,15 @@ impl User {
             _ => PathBuf::from(path),
         }
     }
+
+    /// A folder as it is shown: the home folder is written `~`.
+    pub fn shorten(&self, folder: &Path) -> String {
+        match self.home.as_ref().and_then(|home| folder.strip_prefix(home).ok()) {
+            Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
+            Some(rest) => format!("~{MAIN_SEPARATOR}{}", rest.display()),
+            None => folder.display().to_string(),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -44,5 +53,14 @@ mod tests {
         let nobody = User::default();
         assert_eq!(nobody.expand("~/.ssh/id"), PathBuf::from("~/.ssh/id"));
         assert!(nobody.ssh_folder().unwrap_err().starts_with("Home folder not found"));
+    }
+
+    #[test]
+    fn a_folder_of_the_home_folder_is_shown_with_a_tilde() {
+        let ada = User { name: "ada".into(), home: Some("/home/ada".into()) };
+        assert_eq!(ada.shorten(Path::new("/home/ada")), "~");
+        assert_eq!(ada.shorten(&Path::new("/home/ada").join("src")), format!("~{MAIN_SEPARATOR}src"));
+        assert_eq!(ada.shorten(Path::new("/home/adam")), "/home/adam");
+        assert_eq!(User::default().shorten(Path::new("/srv")), "/srv");
     }
 }

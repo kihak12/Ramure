@@ -1,47 +1,25 @@
-//! Log of a terminal session: what was shown, as readable text, in a file.
-//!
-//! The stream of a session (SSH or local) goes through here before the interface: nothing makes
-//! the round trip. Only what is shown is written; what the user types is never recorded on its
-//! own, so a password typed without echo does not appear in it. The domain makes the text
-//! (`render`).
+//! The files of the session logs: readable text, for their owner only.
 
-use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufWriter, Write};
-use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex};
+use std::path::PathBuf;
 
-use ramure_domain::sessions::model::render::Render;
-use ramure_domain::shared::model::user::User;
-use serde::Deserialize;
+use ramure_domain::sessions::ports::secondary::{LogFile, SessionLog};
 
-/// What it takes to open or resume a log.
-#[derive(Debug, Clone, Deserialize)]
-#[cfg_attr(test, derive(serde::Serialize))]
-#[serde(rename_all = "camelCase")]
-pub struct JournalOpen {
-    pub path: String,
-    /// First line of a new file: "Log of test-server, started Nov 11, 2026 at 11:05 PM".
-    pub header: String,
-    /// A line to write before what follows: the resumption after a reconnection.
-    pub note: Option<String>,
-    /// What the terminal showed already, when the log starts during a session.
-    pub backlog: Option<String>,
-}
+pub struct LogFiles;
 
-/// An open log: its file and the rendering of its stream.
-pub struct Journal {
-    path: PathBuf,
+struct Opened {
+    /// As it is shown.
+    path: String,
     file: BufWriter<File>,
-    render: Render,
+    new: bool,
 }
 
-impl Journal {
-    pub fn open(open: &JournalOpen) -> Result<Self, String> {
-        let path = PathBuf::from(&open.path);
-        let shown = path.display().to_string();
-        let failed = |e: std::io::Error| format!("{shown}: {}", explain(&e));
-        if let Some(dir) = path.parent() {
+impl SessionLog for LogFiles {
+    fn open(&self, path: &str) -> Result<Box<dyn LogFile>, String> {
+        let failed = |e: std::io::Error| format!("{path}: {}", explain(&e));
+        let file = PathBuf::from(path);
+        if let Some(dir) = file.parent() {
             fs::create_dir_all(dir).map_err(failed)?;
         }
         let mut options = OpenOptions::new();
@@ -52,46 +30,24 @@ impl Journal {
             // A log can hold sensitive data: readable by its owner only.
             options.mode(0o600);
         }
-        let file = options.open(&path).map_err(failed)?;
-        let fresh = file.metadata().map(|m| m.len() == 0).unwrap_or(true);
-        let mut journal = Journal { path, file: BufWriter::new(file), render: Render::default() };
-        let mut head = String::new();
-        if fresh {
-            head.push_str(&format!("{}\n\n", open.header));
-        }
-        if let Some(note) = &open.note {
-            head.push_str(&format!("\n{note}\n\n"));
-        }
-        if let Some(backlog) = open.backlog.as_deref().filter(|b| !b.trim().is_empty()) {
-            // The last line shown is often the prompt: it stays open, and what is typed next
-            // continues it, as on the screen.
-            let mut lines: Vec<&str> = backlog.trim_end_matches('\n').split('\n').collect();
-            let last = lines.pop().unwrap_or_default();
-            for line in lines {
-                head.push_str(line.trim_end());
-                head.push('\n');
-            }
-            journal.render.resume(last);
-        }
-        journal.file.write_all(head.as_bytes()).map_err(failed)?;
-        journal.file.flush().map_err(failed)?;
-        Ok(journal)
+        let file = options.open(&file).map_err(failed)?;
+        let new = file.metadata().map(|m| m.len() == 0).unwrap_or(true);
+        Ok(Box::new(Opened { path: path.to_string(), file: BufWriter::new(file), new }))
     }
 
-    pub fn feed(&mut self, bytes: &[u8]) {
-        for line in self.render.feed(bytes) {
-            let _ = writeln!(self.file, "{line}");
-        }
-        let _ = self.file.flush();
+    fn create_folder(&self, path: &str) -> Result<(), String> {
+        fs::create_dir_all(path).map_err(|e| format!("{path}: {e}"))
+    }
+}
+
+impl LogFile for Opened {
+    fn is_new(&self) -> bool {
+        self.new
     }
 
-    /// Writes the current line, even unfinished (a prompt), and closes the file.
-    pub fn close(mut self) -> PathBuf {
-        if let Some(line) = self.render.unfinished() {
-            let _ = writeln!(self.file, "{line}");
-        }
-        let _ = self.file.flush();
-        self.path
+    fn add(&mut self, text: &str) -> Result<(), String> {
+        let written = self.file.write_all(text.as_bytes()).and_then(|()| self.file.flush());
+        written.map_err(|e| format!("{}: {}", self.path, explain(&e)))
     }
 }
 
@@ -110,70 +66,16 @@ fn explain(e: &std::io::Error) -> String {
     }
 }
 
-/// The open logs, by session: `ssh:3`, `local:2`.
-static JOURNALS: LazyLock<Mutex<HashMap<String, Journal>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-
-pub fn start(key: &str, open: &JournalOpen) -> Result<String, String> {
-    let journal = Journal::open(open)?;
-    let path = journal.path.display().to_string();
-    let mut journals = JOURNALS.lock().map_err(|_| "The logs are unavailable. Restart Ramure.".to_string())?;
-    if let Some(previous) = journals.insert(key.to_string(), journal) {
-        previous.close();
-    }
-    Ok(path)
-}
-
-/// Gives the log of `key` what the session has just shown, if there is one.
-pub fn feed(key: &str, bytes: &[u8]) {
-    if let Ok(mut journals) = JOURNALS.lock() {
-        if let Some(journal) = journals.get_mut(key) {
-            journal.feed(bytes);
-        }
-    }
-}
-
-/// Closes the log of `key`; returns its path if there was one.
-pub fn stop(key: &str) -> Option<String> {
-    let journal = JOURNALS.lock().ok()?.remove(key)?;
-    Some(journal.close().display().to_string())
-}
-
-/// The default log folder, in view: `Documents/Ramure/Logs`, or `Ramure/Logs` in the home folder
-/// when the system has no Documents folder.
-pub fn default_dir(documents: Option<&Path>, home: Option<&Path>) -> Option<PathBuf> {
-    documents.or(home).map(|base| base.join("Ramure").join("Logs"))
-}
-
-/// The log folder when the setting is empty.
-#[tauri::command]
-pub fn journal_default_dir(app: tauri::AppHandle, user: tauri::State<'_, User>) -> Option<String> {
-    use tauri::Manager;
-    let documents = app.path().document_dir().ok();
-    default_dir(documents.as_deref(), user.home.as_deref()).map(|dir| dir.display().to_string())
-}
-
-/// Opens the log folder in the file manager of the system, creating it if needed.
-#[tauri::command]
-pub fn journal_open_dir(path: String) -> Result<(), String> {
-    let dir = PathBuf::from(&path);
-    fs::create_dir_all(&dir).map_err(|e| format!("{path}: {e}"))?;
-    crate::system::show_folder(&dir)
-}
-
-#[tauri::command]
-pub fn journal_start(key: String, open: JournalOpen) -> Result<String, String> {
-    start(&key, &open)
-}
-
-#[tauri::command]
-pub fn journal_stop(key: String) -> Option<String> {
-    stop(&key)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frozen;
+    use ramure_domain::sessions::model::log::JournalOpen;
+    use ramure_domain::sessions::use_cases::Logs;
+    use std::sync::Arc;
+
+    fn logs() -> Logs {
+        Logs::new(Arc::new(LogFiles))
+    }
 
     #[test]
     fn writes_a_readable_file_and_resumes_after_a_reconnection() {
@@ -186,18 +88,19 @@ mod tests {
             note: None,
             backlog: Some("root@vm:~# uptime\n 23:05:01 up 3 days\nroot@vm:~# ".into()),
         };
-        start("ssh:1", &open).unwrap();
+        let logs = logs();
+        logs.start("ssh:1", &open).unwrap();
         // What is typed after the start continues the prompt already shown.
-        feed("ssh:1", b"echo \x1b[1mok\x1b[0m\r\nok\r\nroot@vm:~# ");
-        feed("other", b"goes nowhere\n");
-        assert!(stop("ssh:1").unwrap().ends_with(".log"));
-        assert_eq!(stop("ssh:1"), None);
+        logs.feed("ssh:1", b"echo \x1b[1mok\x1b[0m\r\nok\r\nroot@vm:~# ");
+        logs.feed("other", b"goes nowhere\n");
+        assert!(logs.stop("ssh:1").unwrap().ends_with(".log"));
+        assert_eq!(logs.stop("ssh:1"), None);
 
         // Resuming after a lost connection: the same file, a line that marks the resumption.
         let resumed = JournalOpen { note: Some("— connection lost, resumed at 11:07 PM —".into()), backlog: None, ..open };
-        start("ssh:2", &resumed).unwrap();
-        feed("ssh:2", b"root@vm:~# exit\r\n");
-        stop("ssh:2");
+        logs.start("ssh:2", &resumed).unwrap();
+        logs.feed("ssh:2", b"root@vm:~# exit\r\n");
+        logs.stop("ssh:2");
 
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
@@ -223,23 +126,8 @@ mod tests {
         // A file in place of the log folder.
         fs::write(dir.join("Logs"), b"").unwrap();
         let open = JournalOpen { path: dir.join("Logs").join("a.log").display().to_string(), header: "x".into(), note: None, backlog: None };
-        let error = start("refused", &open).unwrap_err();
+        let error = logs().start("refused", &open).unwrap_err();
         assert!(error.contains("There is a file where the folder should be"), "{error}");
         let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn the_default_folder_is_in_view() {
-        let docs = Path::new("/home/me/Documents");
-        assert_eq!(default_dir(Some(docs), None).unwrap(), Path::new("/home/me/Documents/Ramure/Logs"));
-        assert_eq!(default_dir(None, Some(Path::new("/home/me"))).unwrap(), Path::new("/home/me/Ramure/Logs"));
-    }
-
-    #[test]
-    fn the_json_is_frozen() {
-        frozen::received("sessions", "JournalOpen", &[
-            JournalOpen { path: "/logs/web.log".into(), header: "web".into(), note: Some("Resumed.".into()), backlog: Some("$ ls\r\n".into()) },
-            JournalOpen { path: "/logs/web.log".into(), header: "web".into(), note: None, backlog: None },
-        ]);
     }
 }

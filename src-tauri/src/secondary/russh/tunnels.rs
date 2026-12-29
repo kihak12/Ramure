@@ -17,107 +17,29 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use async_trait::async_trait;
 use ramure_domain::hosts::model::host::{Tunnel, TunnelKind};
-use russh::client::{self, Handle};
+use ramure_domain::sessions::model::tunnel::{
+    LastFailure, Phase, TunnelState, bind_message, in_use_by, nothing_here, nothing_on_server, refused_by_server,
+};
+use ramure_domain::sessions::ports::secondary::TunnelEngine;
+use russh::client;
 use russh::{Channel, ChannelOpenFailure, ChannelStream};
-use serde::Serialize;
-use tauri::State;
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
+use super::dialer::Connection;
 use super::socks;
-use crate::secondary::russh::dialer::ClientHandler;
 
 /// The SSH connection a group is attached to.
-pub type Link = Arc<Handle<ClientHandler>>;
+type Link = Arc<Connection>;
 
 /// How long a target of this machine has to answer a connection of a remote forward, a SOCKS
 /// client to send its request, and the server to forget a remote forward.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const CANCEL_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// Where a tunnel is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Phase {
-    Starting,
-    Listening,
-    /// The group has no connection: it is being reestablished.
-    Waiting,
-    Stopped,
-    Failed,
-}
-
-/// The last connection the other side refused.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LastFailure {
-    pub message: String,
-    /// In milliseconds since the epoch.
-    pub at: i64,
-}
-
-/// The payload of the `tunnel-state` event.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TunnelState {
-    pub group: String,
-    pub id: String,
-    pub state: Phase,
-    /// Open connections through the tunnel.
-    pub connections: u32,
-    /// When `failed`: why, and what to do.
-    pub error: Option<String>,
-    pub last_failure: Option<LastFailure>,
-}
-
-// The messages the guidelines quote (9.15).
-
-fn in_use_here(port: u16) -> String {
-    format!("Port {port} is already in use on this machine. Change the local port, or stop the program that uses it.")
-}
-
-fn in_use_by(port: u16, owner: &str) -> String {
-    if owner.is_empty() {
-        format!("Port {port} is already in use by the tunnel of another session. Change the local port, or stop that tunnel.")
-    } else {
-        format!("Port {port} is already in use by the tunnel of {owner}. Change the local port, or stop that tunnel.")
-    }
-}
-
-const NEEDS_ADMINISTRATOR: &str = "Ports under 1024 need administrator rights on this machine.";
-
-fn refused_by_server(port: u16) -> String {
-    format!("The server refused to listen on port {port}. It may be in use, or its SSH settings may not allow it.")
-}
-
-/// `host:port`, with an IPv6 address in brackets.
-fn address(host: &str, port: u16) -> String {
-    if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") }
-}
-
-fn nothing_on_server(host: &str, port: u16) -> String {
-    format!("Last connection refused: nothing answers at {} on the server.", address(host, port))
-}
-
-fn nothing_here(host: &str, port: u16) -> String {
-    format!("Last connection refused: nothing answers at {} on this machine.", address(host, port))
-}
-
-/// What a failure to listen on `port` of this machine says. `tunnel`: the owner of the tunnel of
-/// Ramure that holds the port, if one does.
-fn bind_message(port: u16, error: &io::Error, tunnel: Option<&str>) -> String {
-    match error.kind() {
-        io::ErrorKind::AddrInUse => match tunnel {
-            Some(owner) => in_use_by(port, owner),
-            None => in_use_here(port),
-        },
-        io::ErrorKind::PermissionDenied if port < 1024 => NEEDS_ADMINISTRATOR.to_string(),
-        _ => format!("Port {port} could not be opened: {error}"),
-    }
-}
 
 /// The address a remote forward asks the server to listen on, as OpenSSH sends it: the loopback
 /// of the server, or every interface (which the server allows only if its `GatewayPorts` does).
@@ -198,8 +120,8 @@ struct Inner {
     emit: Box<dyn Fn(&TunnelState) + Send + Sync>,
 }
 
-/// The tunnels of every group: managed by Tauri, and held by the client handler of each
-/// connection of a session, which routes the connections of its remote forwards here.
+/// The tunnels of every group. The client handler of each connection of a session holds them too: it
+/// routes the connections of its remote forwards here.
 #[derive(Clone)]
 pub struct Tunnels(Arc<Inner>);
 
@@ -255,9 +177,12 @@ impl Tunnels {
         })
     }
 
-    /// Attaches the connection of a session to its group, once the session is ready: the remote
-    /// forwards ask the server again, and the other tunnels listen.
-    pub fn attach(&self, group: &str, link: &Link) {
+}
+
+#[async_trait]
+impl TunnelEngine<Connection> for Tunnels {
+    /// The remote forwards ask the server again, and the other tunnels listen.
+    fn attach(&self, group: &str, link: &Link) {
         let mut requests = Vec::new();
         {
             let mut groups = self.lock();
@@ -284,9 +209,8 @@ impl Tunnels {
         }
     }
 
-    /// Detaches the connection of a session whose pump has ended, for any reason. The listeners
-    /// stay bound and the open connections are cut: the tunnels wait for the next connection.
-    pub fn detach(&self, group: &str, link: &Link) {
+    /// The listeners stay bound and the open connections are cut.
+    fn detach(&self, group: &str, link: &Link) {
         let mut groups = self.lock();
         let Some(entry) = groups.get_mut(group).filter(|entry| same(&entry.link, link)) else {
             // Forgotten already, or another connection has taken its place.
@@ -302,10 +226,7 @@ impl Tunnels {
         }
     }
 
-    /// Starts `tunnel` in `group`, or starts it again if it runs. A tunnel that cannot listen is
-    /// not an error of the call: it goes to `failed`, with its message.
-    pub async fn start(&self, group: &str, owner: &str, tunnel: Tunnel) -> Result<(), String> {
-        check(group, &tunnel)?;
+    async fn start(&self, group: &str, owner: &str, tunnel: Tunnel) {
         let key = Key {
             group: group.to_string(),
             id: tunnel.id.clone(),
@@ -343,7 +264,7 @@ impl Tunnels {
                     });
                 }
             }
-            return Ok(());
+            return;
         }
 
         let port = tunnel.listen_port;
@@ -376,11 +297,10 @@ impl Tunnels {
                 });
             }
         }
-        Ok(())
     }
 
-    /// Stops the tunnel `id` of `group` and frees its port; the server forgets a remote forward.
-    pub async fn stop(&self, group: &str, id: &str) {
+    /// The server forgets a remote forward.
+    async fn stop(&self, group: &str, id: &str) {
         let removed = {
             let mut groups = self.lock();
             let removed = groups.get_mut(group).and_then(|entry| entry.tunnels.remove(id));
@@ -394,8 +314,7 @@ impl Tunnels {
         }
     }
 
-    /// Stops every tunnel of `group`, frees their ports, and forgets the group.
-    pub async fn close(&self, group: &str) {
+    async fn close(&self, group: &str) {
         let removed = {
             let mut groups = self.lock();
             let removed = groups.remove(group).map(|entry| entry.tunnels).unwrap_or_default();
@@ -409,12 +328,15 @@ impl Tunnels {
         }
     }
 
+}
+
+impl Tunnels {
     /// Asks the server of `link` to listen for the remote forward of `key`.
     async fn forward(self, key: Key, link: Link) {
         let Some(tunnel) = self.tunnel(&key) else { return };
         let address = remote_address(&tunnel);
         let port = tunnel.listen_port;
-        let result = link.tcpip_forward(address, u32::from(port)).await;
+        let result = link.0.tcpip_forward(address, u32::from(port)).await;
         let current = self.update(&key, |running| {
             if !same(&running.link.borrow(), &link) {
                 // Another connection has taken its place meanwhile: it asks for itself.
@@ -433,7 +355,7 @@ impl Tunnels {
         });
         if result.is_ok() && !current && !self.forwards(&key.group, port, &link) {
             // Stopped while the server was answering: it forgets the port again.
-            let _ = tokio::time::timeout(CANCEL_TIMEOUT, link.cancel_tcpip_forward(address, u32::from(port))).await;
+            let _ = tokio::time::timeout(CANCEL_TIMEOUT, link.0.cancel_tcpip_forward(address, u32::from(port))).await;
         }
     }
 
@@ -495,7 +417,7 @@ impl Tunnels {
         link: watch::Receiver<Option<Link>>,
     ) {
         let (host, port) = (tunnel.target_host.as_str(), tunnel.target_port);
-        match conn.channel_open_direct_tcpip(host, u32::from(port), peer.ip().to_string(), u32::from(peer.port())).await {
+        match conn.0.channel_open_direct_tcpip(host, u32::from(port), peer.ip().to_string(), u32::from(peer.port())).await {
             Ok(channel) => self.carry(&key, stream, channel.into_stream(), &conn, link).await,
             Err(russh::Error::ChannelOpenFailure(_)) => self.refused(&key, nothing_on_server(host, port)),
             // The connection is gone: the stream closes.
@@ -517,6 +439,7 @@ impl Tunnels {
             return;
         };
         let opened = conn
+            .0
             .channel_open_direct_tcpip(target.host.as_str(), u32::from(target.port), peer.ip().to_string(), u32::from(peer.port()))
             .await;
         match opened {
@@ -619,25 +542,6 @@ impl Drop for Counted {
     }
 }
 
-/// A malformed call: the interface checks these before it calls.
-fn check(group: &str, tunnel: &Tunnel) -> Result<(), String> {
-    if group.is_empty() || tunnel.id.is_empty() {
-        return Err("This tunnel belongs to no session, or has no identifier: it was not started. Remove it, then add it again.".into());
-    }
-    if tunnel.listen_port == 0 {
-        return Err("Choose a port from 1 to 65535 for the tunnel to listen on.".into());
-    }
-    if tunnel.kind != TunnelKind::Socks {
-        if tunnel.target_host.trim().is_empty() {
-            return Err("Enter the host the tunnel reaches.".into());
-        }
-        if tunnel.target_port == 0 {
-            return Err("Choose a port from 1 to 65535 for the tunnel to reach.".into());
-        }
-    }
-    Ok(())
-}
-
 /// Lets go of a tunnel: its open connections are cut, its listeners end, which frees its port
 /// before this returns, and the server forgets a remote forward.
 async fn shut(mut running: Running) {
@@ -655,7 +559,7 @@ async fn shut(mut running: Running) {
     if let (true, Some(link)) = (forwarded, link) {
         let port = u32::from(running.tunnel.listen_port);
         let address = remote_address(&running.tunnel);
-        let _ = tokio::time::timeout(CANCEL_TIMEOUT, link.cancel_tcpip_forward(address, port)).await;
+        let _ = tokio::time::timeout(CANCEL_TIMEOUT, link.0.cancel_tcpip_forward(address, port)).await;
     }
 }
 
@@ -692,33 +596,11 @@ async fn bind(port: u16, bind_any: bool) -> io::Result<Vec<TcpListener>> {
     Ok(listeners)
 }
 
-/// Starts a tunnel in a group, or starts it again if one with the same `id` runs. `owner`: the
-/// display name of the host, for the message of a port that this tunnel holds when another
-/// group asks for it.
-#[tauri::command]
-pub async fn tunnel_start(tunnels: State<'_, Tunnels>, group: String, owner: String, tunnel: Tunnel) -> Result<(), String> {
-    tunnels.start(&group, &owner, tunnel).await
-}
-
-/// Stops one tunnel and frees its port.
-#[tauri::command]
-pub async fn tunnel_stop(tunnels: State<'_, Tunnels>, group: String, id: String) -> Result<(), String> {
-    tunnels.stop(&group, &id).await;
-    Ok(())
-}
-
-/// Stops every tunnel of a group, frees their ports, and forgets the group: the session is over
-/// for good.
-#[tauri::command]
-pub async fn tunnels_close(tunnels: State<'_, Tunnels>, group: String) -> Result<(), String> {
-    tunnels.close(&group).await;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frozen;
+    use crate::secondary::russh::dialer::ClientHandler;
+    use ramure_domain::sessions::model::tunnel::in_use_here;
     use russh::keys::{Algorithm, HashAlg, PrivateKey};
     use russh::server;
     use tokio::io::AsyncReadExt;
@@ -917,67 +799,7 @@ mod tests {
         };
         let mut handle = client::connect(Arc::new(client::Config::default()), address, handler).await.unwrap();
         assert!(handle.authenticate_none("tester").await.unwrap().success());
-        Arc::new(handle)
-    }
-
-    #[test]
-    fn the_messages_say_what_happened_and_what_to_do() {
-        let in_use = io::Error::from(io::ErrorKind::AddrInUse);
-        assert_eq!(
-            bind_message(5433, &in_use, None),
-            "Port 5433 is already in use on this machine. Change the local port, or stop the program that uses it."
-        );
-        assert_eq!(
-            bind_message(5433, &in_use, Some("web-staging")),
-            "Port 5433 is already in use by the tunnel of web-staging. Change the local port, or stop that tunnel."
-        );
-        let denied = io::Error::from(io::ErrorKind::PermissionDenied);
-        assert_eq!(bind_message(80, &denied, None), "Ports under 1024 need administrator rights on this machine.");
-        // Any other refusal is said in the words of the system.
-        let other = io::Error::new(io::ErrorKind::AddrNotAvailable, "Cannot assign requested address");
-        assert_eq!(bind_message(5433, &other, None), "Port 5433 could not be opened: Cannot assign requested address");
-        assert_eq!(bind_message(5433, &denied, None), "Port 5433 could not be opened: permission denied");
-
-        assert_eq!(
-            refused_by_server(8080),
-            "The server refused to listen on port 8080. It may be in use, or its SSH settings may not allow it."
-        );
-        assert_eq!(
-            nothing_on_server("localhost", 5432),
-            "Last connection refused: nothing answers at localhost:5432 on the server."
-        );
-        assert_eq!(nothing_here("localhost", 3000), "Last connection refused: nothing answers at localhost:3000 on this machine.");
-        assert_eq!(nothing_on_server("::1", 5432), "Last connection refused: nothing answers at [::1]:5432 on the server.");
-    }
-
-    #[test]
-    fn a_malformed_call_is_an_error() {
-        assert!(check("g", &local("t", 5433, 5432)).is_ok());
-        assert!(check("g", &socks_proxy("t", 1080)).is_ok());
-        assert!(check("", &local("t", 5433, 5432)).is_err());
-        assert!(check("g", &local("", 5433, 5432)).is_err());
-        assert!(check("g", &local("t", 0, 5432)).is_err());
-        assert!(check("g", &local("t", 5433, 0)).is_err());
-        assert!(check("g", &Tunnel { target_host: " ".into(), ..remote("t", 8080, 3000) }).is_err());
-    }
-
-    #[test]
-    fn the_event_has_the_shape_of_the_contract() {
-        let state = TunnelState {
-            group: "g".into(),
-            id: "t".into(),
-            state: Phase::Waiting,
-            connections: 2,
-            error: None,
-            last_failure: Some(LastFailure { message: "m".into(), at: 1 }),
-        };
-        assert_eq!(
-            serde_json::to_value(&state).unwrap(),
-            serde_json::json!({
-                "group": "g", "id": "t", "state": "waiting", "connections": 2, "error": null,
-                "lastFailure": { "message": "m", "at": 1 },
-            })
-        );
+        Arc::new(Connection(handle))
     }
 
     #[tokio::test]
@@ -986,32 +808,32 @@ mod tests {
 
         let program = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let taken = program.local_addr().unwrap().port();
-        tunnels.start("a", "web-prod", local("t1", taken, 5432)).await.unwrap();
+        tunnels.start("a", "web-prod", local("t1", taken, 5432)).await;
         let failed = events.until("t1", |s| s.state == Phase::Failed).await;
         assert_eq!(failed.error, Some(in_use_here(taken)));
 
         // Without a connection yet, a tunnel holds its port and waits.
         let port = free_port();
-        tunnels.start("b", "web-staging", local("t2", port, 5432)).await.unwrap();
+        tunnels.start("b", "web-staging", local("t2", port, 5432)).await;
         assert_eq!(events.until("t2", |s| s.state != Phase::Starting).await.state, Phase::Waiting);
         assert!(refused_at_once(port).await, "a waiting tunnel closes a new connection at once");
 
-        tunnels.start("a", "web-prod", local("t3", port, 5432)).await.unwrap();
+        tunnels.start("a", "web-prod", local("t3", port, 5432)).await;
         let failed = events.until("t3", |s| s.state == Phase::Failed).await;
         assert_eq!(
             failed.error.as_deref(),
             Some(format!("Port {port} is already in use by the tunnel of web-staging. Change the local port, or stop that tunnel.").as_str())
         );
         // Even when the other one listens on every interface.
-        tunnels.start("b", "web-staging", Tunnel { bind_any: true, ..local("t2", port, 5432) }).await.unwrap();
+        tunnels.start("b", "web-staging", Tunnel { bind_any: true, ..local("t2", port, 5432) }).await;
         assert_eq!(events.until("t2", |s| s.state != Phase::Starting).await.state, Phase::Waiting);
-        tunnels.start("a", "web-prod", socks_proxy("t3", port)).await.unwrap();
+        tunnels.start("a", "web-prod", socks_proxy("t3", port)).await;
         assert_eq!(events.until("t3", |s| s.state == Phase::Failed).await.error, Some(in_use_by(port, "web-staging")));
 
         // Once that tunnel stops, its port is free: “Retry” works.
         tunnels.stop("b", "t2").await;
         assert_eq!(events.until("t2", |_| true).await.state, Phase::Stopped);
-        tunnels.start("a", "web-prod", local("t3", port, 5432)).await.unwrap();
+        tunnels.start("a", "web-prod", local("t3", port, 5432)).await;
         assert_eq!(events.until("t3", |s| s.state != Phase::Starting).await.state, Phase::Waiting);
 
         tunnels.close("a").await;
@@ -1029,7 +851,7 @@ mod tests {
         tunnels.attach("g", &link);
         let target = echo().await;
         let port = free_port();
-        tunnels.start("g", "vps", local("db", port, target)).await.unwrap();
+        tunnels.start("g", "vps", local("db", port, target)).await;
         assert_eq!(events.until("db", |s| s.state != Phase::Starting).await.state, Phase::Listening);
 
         let mut client = connect_to(port).await;
@@ -1041,7 +863,7 @@ mod tests {
         // Nothing answers at the target: the client is closed, and the tunnel keeps listening.
         let nothing = free_port();
         let dead = free_port();
-        tunnels.start("g", "vps", local("dead", dead, nothing)).await.unwrap();
+        tunnels.start("g", "vps", local("dead", dead, nothing)).await;
         events.until("dead", |s| s.state == Phase::Listening).await;
         let mut client = connect_to(dead).await;
         assert!(closed(&mut client).await);
@@ -1094,7 +916,7 @@ mod tests {
         let target = echo().await;
 
         let port = free_port();
-        tunnels.start("g", "vps", remote("web", port, target)).await.unwrap();
+        tunnels.start("g", "vps", remote("web", port, target)).await;
         assert_eq!(events.until("web", |s| s.state != Phase::Starting).await.state, Phase::Listening);
         let mut client = connect_to(port).await;
         exchange(&mut client, b"ping").await;
@@ -1103,7 +925,7 @@ mod tests {
         events.until("web", |s| s.connections == 0).await;
 
         // The server refuses to listen.
-        tunnels.start("g", "vps", remote("busy", busy, target)).await.unwrap();
+        tunnels.start("g", "vps", remote("busy", busy, target)).await;
         let failed = events.until("busy", |s| s.state != Phase::Starting).await;
         assert_eq!(failed.state, Phase::Failed);
         assert_eq!(
@@ -1114,7 +936,7 @@ mod tests {
         // Nothing answers at the target on this machine.
         let nothing = free_port();
         let dead = free_port();
-        tunnels.start("g", "vps", remote("dead", dead, nothing)).await.unwrap();
+        tunnels.start("g", "vps", remote("dead", dead, nothing)).await;
         events.until("dead", |s| s.state == Phase::Listening).await;
         let mut client = connect_to(dead).await;
         assert!(closed(&mut client).await);
@@ -1152,7 +974,7 @@ mod tests {
         tunnels.attach("g", &link);
         let target = echo().await;
         let port = free_port();
-        tunnels.start("g", "vps", socks_proxy("proxy", port)).await.unwrap();
+        tunnels.start("g", "vps", socks_proxy("proxy", port)).await;
         events.until("proxy", |s| s.state == Phase::Listening).await;
 
         /// Greets the proxy and asks for `request`; returns the reply code.
@@ -1201,14 +1023,5 @@ mod tests {
         events.until("proxy", |s| s.connections == 0).await;
         tunnels.close("g").await;
         assert!(port_is_free(port));
-    }
-
-    #[test]
-    fn the_json_is_frozen() {
-        frozen::sent("sessions", "Phase", &[Phase::Starting, Phase::Listening, Phase::Waiting, Phase::Stopped, Phase::Failed]);
-        let failure = || LastFailure { message: "The target refused the connection.".into(), at: 1_700_000_000 };
-        frozen::sent("sessions", "LastFailure", &[failure()]);
-        let state = TunnelState { group: "tab-1".into(), id: "t1".into(), state: Phase::Failed, connections: 2, error: Some("The port is taken.".into()), last_failure: Some(failure()) };
-        frozen::sent("sessions", "TunnelState", &[state.clone(), TunnelState { error: None, last_failure: None, ..state }]);
     }
 }

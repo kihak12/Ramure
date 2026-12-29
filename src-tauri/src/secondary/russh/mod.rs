@@ -2,5 +2,6 @@
 
 pub mod dialer;
 pub mod sftp;
-pub mod socks;
+mod socks;
+mod terminal;
 pub mod tunnels;

@@ -15,23 +15,32 @@ use ramure_domain::hosts::use_cases::exchange_hosts::Exchange;
 use ramure_domain::hosts::use_cases::manage_hosts::Hosts;
 use ramure_domain::hosts::use_cases::manage_keys::Keys;
 use ramure_domain::hosts::use_cases::manage_secrets::Secrets;
-use ramure_domain::sessions::ports::primary::SignIn;
+use ramure_domain::sessions::ports::primary::{KeepSessionLog, RunLocalTerminal, RunSshSession, RunTunnels, SignIn};
+use ramure_domain::sessions::ports::secondary::TunnelEngine;
+use ramure_domain::sessions::use_cases::Logs;
+use ramure_domain::sessions::use_cases::keep_session_log::KeepLogs;
+use ramure_domain::sessions::use_cases::run_local_terminal::LocalTerminals;
+use ramure_domain::sessions::use_cases::run_ssh_session::SshSessions;
+use ramure_domain::sessions::use_cases::run_tunnels::SessionTunnels;
 use ramure_domain::sessions::use_cases::sign_in::SshSignIn;
 use ramure_domain::shared::model::user::User;
-use tauri::{App, Builder, Emitter, Manager, Wry};
+use tauri::{App, Builder, Manager, Wry};
 
 use crate::primary::tauri::dropped;
+use crate::primary::tauri::sessions::tunnel_changes;
 use crate::secondary::ftp::FtpClient;
 use crate::secondary::keyring::SystemKeyring;
 use crate::secondary::local_fs::LocalFs;
+use crate::secondary::log_files::LogFiles;
 use crate::secondary::openssh::OpenSsh;
+use crate::secondary::pty::Pty;
 use crate::secondary::russh::dialer::{Connection, Dialer};
 use crate::secondary::russh::sftp::Subsystem;
 use crate::secondary::russh::tunnels::Tunnels;
 use crate::secondary::sqlite::Store;
 use crate::secondary::system::imports::SystemHostFiles;
 use crate::secondary::system::{self, System};
-use crate::{appicon, config_folder, git, local, shell, ssh, update};
+use crate::{appicon, config_folder, git, shell, update};
 
 /// What starts before the window and waits for nothing: the PATH of the login shell, for the hooks
 /// that git runs.
@@ -50,12 +59,10 @@ pub fn states(builder: Builder<Wry>) -> Builder<Wry> {
     builder
         .manage(Arc::new(keys) as Arc<dyn ManageKeys>)
         .manage(Arc::new(secrets) as Arc<dyn ManageSecrets>)
-        .manage(ssh::SshState::default())
         .manage(Arc::new(browse) as Arc<dyn BrowseFiles>)
         .manage(Arc::new(transfers) as Arc<dyn TransferFiles>)
         .manage(places)
         .manage(dropped::Dragged::default())
-        .manage(local::LocalState::default())
         .manage(git::clone::CloneState::default())
         .manage(update::Updates::default())
         .manage(appicon::AppIcon::default())
@@ -72,18 +79,12 @@ pub fn setup(app: &App) -> Result<(), String> {
             log::warn!("host book not saved: {e}");
             Store::in_memory()
         })?;
-    // Every change of a tunnel goes to the interface.
-    let events = app.handle().clone();
-    let tunnels = Tunnels::new(move |state| {
-        let _ = events.emit("tunnel-state", state);
-    });
-    app.manage(tunnels.clone());
-    hosts(app, Arc::new(store), tunnels);
+    hosts(app, Arc::new(store));
     Ok(())
 }
 
 /// The host book, and the connections to its hosts.
-fn hosts(app: &App, store: Arc<Store>, tunnels: Tunnels) {
+fn hosts(app: &App, store: Arc<Store>) {
     let user = app.state::<User>().inner().clone();
     let (openssh, keyring, system) = (Arc::new(OpenSsh(user.clone())), Arc::new(SystemKeyring), Arc::new(System));
     let book = Book { hosts: store.clone(), clock: system.clone(), ids: system.clone() };
@@ -97,14 +98,16 @@ fn hosts(app: &App, store: Arc<Store>, tunnels: Tunnels) {
     }) as Arc<dyn ManageHosts>);
     let files = Arc::new(SystemHostFiles(user.clone()));
     app.manage(Arc::new(Exchange::new(book, openssh.clone(), openssh.clone(), files, keyring.clone(), user.clone())) as Arc<dyn ExchangeHosts>);
+    // Every change of a tunnel goes to the interface.
+    let tunnels = Tunnels::new(tunnel_changes(app.handle().clone()));
     let ssh: Arc<dyn SignIn<Connection>> = Arc::new(SshSignIn {
-        dialer: Arc::new(Dialer { tunnels }),
+        dialer: Arc::new(Dialer { tunnels: tunnels.clone() }),
         known_hosts: openssh.clone(),
         keys: openssh,
         secrets: keyring.clone(),
         user,
     });
-    app.manage(ssh.clone());
+    sessions(app, ssh.clone(), Arc::new(tunnels));
     app.manage(Arc::new(Connect {
         places: app.state::<Arc<Places>>().inner().clone(),
         ssh,
@@ -114,4 +117,16 @@ fn hosts(app: &App, store: Arc<Store>, tunnels: Tunnels) {
         certificates: store,
         clock: system,
     }) as Arc<dyn ConnectToHost>);
+}
+
+/// The terminals, of the servers and of this machine, their logs and the tunnels.
+fn sessions(app: &App, ssh: Arc<dyn SignIn<Connection>>, tunnels: Arc<dyn TunnelEngine<Connection>>) {
+    let user = app.state::<User>().inner().clone();
+    let (files, system) = (Arc::new(LogFiles), Arc::new(System));
+    let logs = Arc::new(Logs::new(files.clone()));
+    app.manage(Arc::new(SshSessions::new(ssh, tunnels.clone(), logs.clone(), system.clone())) as Arc<dyn RunSshSession>);
+    app.manage(Arc::new(SessionTunnels { engine: tunnels }) as Arc<dyn RunTunnels>);
+    app.manage(Arc::new(LocalTerminals::new(Arc::new(Pty(user.clone())), logs.clone(), user.clone())) as Arc<dyn RunLocalTerminal>);
+    let documents = app.path().document_dir().ok();
+    app.manage(Arc::new(KeepLogs { logs, files, file_manager: system, documents, user }) as Arc<dyn KeepSessionLog>);
 }

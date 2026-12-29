@@ -6,11 +6,13 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use ramure_domain::hosts::model::known_host::ServerKey;
-use ramure_domain::sessions::ports::secondary::{KeyAnswer, SshConnection, SshDialer, TrustServer, Unreached};
+use ramure_domain::sessions::model::terminal::Size;
+use ramure_domain::sessions::ports::secondary::{KeyAnswer, SshConnection, SshDialer, SshTerminal, TrustServer, Unreached};
 use russh::client::{self, Handle};
 use russh::keys::{self, HashAlg, PrivateKeyWithHashAlg, PublicKey, PublicKeyOrCertificate};
 use russh::{ChannelOpenFailure, Disconnect};
 
+use super::terminal::Terminal;
 use super::tunnels::Tunnels;
 
 pub struct Dialer {
@@ -130,6 +132,10 @@ impl SshConnection for Connection {
             }
         }
         None
+    }
+
+    async fn open_terminal(&self, size: Size) -> Result<Box<dyn SshTerminal>, String> {
+        Ok(Box::new(Terminal::open(&self.0, size).await.map_err(|e| e.to_string())?))
     }
 
     async fn close(&self) {

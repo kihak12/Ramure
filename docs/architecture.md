@@ -54,7 +54,7 @@ direction:
 | `compare` | the comparison of two texts | `git`, for the line diff they share |
 | `desktop` | the icon, the updates, the other programs | |
 | `settings` | what the user chose | |
-| `shared` | the user of this machine, the clock, the identifiers, the events | |
+| `shared` | the user of this machine, the clock, the identifiers, the file manager | |
 
 Every context may use `shared`.
 
@@ -94,8 +94,13 @@ What was settled there holds for the next contexts:
   authenticates a connection `C`. It knows the port `SshConnection`, and not that russh is behind it;
   `compose` says what `C` is.
 - **A use case starts nothing in the background.** What goes on after its answer is another method,
-  that waits: `until_lost` returns when a connection drops. The command runs it beside, and sends
-  the event.
+  that waits: `until_lost` returns when a connection drops, `until_closed` when a session ends. The
+  command runs it beside, and sends the event.
+- **What an adapter says at any time goes to a function that `compose` gives it.** The state of a
+  tunnel changes with its connections, whatever the domain asks: `Tunnels` receives the function that
+  sends `tunnel-state`, which is in `primary` with the other events.
+- **What several use cases share is built once, by `compose`.** `Logs` holds the open logs: both
+  kinds of terminal write in them, and the user starts and stops them. It is a value, not a static.
 
 **The tests.** A use case is tested on the ports in memory of `secondary/memory/`, without a
 database, a keyring, a disk or a server: `MemoryFs` even cuts its connection in the middle of a

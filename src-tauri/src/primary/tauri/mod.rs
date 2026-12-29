@@ -4,3 +4,4 @@
 pub mod dropped;
 pub mod files;
 pub mod hosts;
+pub mod sessions;

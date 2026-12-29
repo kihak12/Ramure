@@ -1,23 +1,19 @@
-//! Local terminals: the shell of the user in a pseudo-terminal, on their own machine.
-//!
-//! The same contract as SSH sessions: the interface writes and resizes through commands
-//! (`local_write`, `local_resize`, `local_close`), receives the output as raw bytes on a Tauri
-//! channel, and learns that the shell ended through the `local-closed` event. The pseudo-terminal
-//! is ConPTY on Windows and openpty elsewhere (crate `portable-pty`).
+//! The local terminals: the shell of the user in a pseudo-terminal, which is ConPTY on Windows and
+//! openpty elsewhere (crate `portable-pty`).
 
-use std::collections::HashMap;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Mutex;
 
-use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
-use serde::Serialize;
-use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::{AppHandle, Emitter, Manager, State};
+use portable_pty::{Child, ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use ramure_domain::sessions::model::terminal::Size;
+use ramure_domain::sessions::ports::secondary::{LocalShell, LocalTerminal, ShellEnd, ShellProcess, StartedShell};
+use ramure_domain::shared::model::user::User;
+
+/// The shell of this user.
+pub struct Pty(pub User);
 
 /// What is kept of an open terminal to talk to it.
-struct Local {
+struct Terminal {
     writer: Box<dyn Write + Send>,
     master: Box<dyn MasterPty + Send>,
     killer: Box<dyn ChildKiller + Send + Sync>,
@@ -25,32 +21,7 @@ struct Local {
     shell_pid: Option<u32>,
 }
 
-#[derive(Default)]
-pub struct LocalState {
-    terminals: Mutex<HashMap<u32, Local>>,
-    next_id: AtomicU32,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Opened {
-    id: u32,
-    /// The shell started, as it is shown: `bash`, `zsh`, `powershell`.
-    shell: String,
-    /// The starting folder.
-    cwd: String,
-    /// The log asked for could not be opened: why. The terminal opens all the same.
-    journal_failed: Option<String>,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Closed {
-    id: u32,
-    exit_status: Option<u32>,
-    /// The signal that stopped the shell, if it did not end by itself.
-    signal: Option<String>,
-}
+struct Process(Box<dyn Child + Send + Sync>);
 
 /// The shell of the user: PowerShell on Windows, `$SHELL` elsewhere, `/bin/sh` for want of anything better.
 fn default_shell() -> PathBuf {
@@ -61,144 +32,87 @@ fn default_shell() -> PathBuf {
     }
 }
 
-/// The home folder of the user.
-fn home_dir() -> Option<PathBuf> {
-    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-    std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_dir())
-}
-
-/// The folder to open the terminal in: `wanted` if it exists, otherwise the home folder.
-fn start_dir(wanted: Option<&str>) -> PathBuf {
-    wanted
-        .map(PathBuf::from)
-        .filter(|p| p.is_dir())
-        .or_else(home_dir)
-        .unwrap_or_else(|| PathBuf::from("."))
-}
-
-/// A folder as it is shown: the home folder is written `~`.
-fn shown(dir: &std::path::Path) -> String {
-    match home_dir().and_then(|home| dir.strip_prefix(&home).ok().map(|rest| rest.to_path_buf())) {
-        Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
-        Some(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
-        None => dir.display().to_string(),
-    }
-}
-
 /// The short name of a shell: `/usr/bin/zsh` gives `zsh`, `powershell.exe` gives `powershell`.
 fn shell_name(shell: &std::path::Path) -> String {
     shell.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| shell.display().to_string())
 }
 
-fn with_terminal<T>(state: &LocalState, id: u32, f: impl FnOnce(&mut Local) -> Result<T, String>) -> Result<T, String> {
-    let mut terminals = state.terminals.lock().map_err(|_| "The terminals are unavailable. Restart Ramure.".to_string())?;
-    let terminal = terminals.get_mut(&id).ok_or_else(|| "This terminal is closed.".to_string())?;
-    f(terminal)
+fn pty_size(size: Size) -> PtySize {
+    let most = |n: u32| u16::try_from(n).unwrap_or(u16::MAX);
+    PtySize { rows: most(size.rows), cols: most(size.cols), pixel_width: 0, pixel_height: 0 }
 }
 
-/// Opens a local terminal of `cols` × `rows`, in `cwd` or the home folder.
-#[tauri::command]
-pub fn local_open(
-    app: AppHandle,
-    state: State<'_, LocalState>,
-    cols: u16,
-    rows: u16,
-    cwd: Option<String>,
-    journal: Option<crate::journal::JournalOpen>,
-    on_data: Channel,
-) -> Result<Opened, String> {
-    let size = PtySize { rows: rows.max(2), cols: cols.max(2), pixel_width: 0, pixel_height: 0 };
-    let pair = native_pty_system().openpty(size).map_err(|e| format!("The pseudo-terminal could not be opened: {e}."))?;
-
-    let shell = default_shell();
-    let dir = start_dir(cwd.as_deref());
-    let mut command = CommandBuilder::new(&shell);
-    command.cwd(&dir);
-    command.env("TERM", "xterm-256color");
-    command.env("COLORTERM", "truecolor");
-    if cfg!(windows) {
-        command.arg("-NoLogo");
+impl Pty {
+    /// The home folder of the user.
+    fn home(&self) -> Option<PathBuf> {
+        self.0.home.clone().filter(|p| p.is_dir())
     }
-    let mut child = pair
-        .slave
-        .spawn_command(command)
-        .map_err(|e| {
+
+    /// The folder to open the terminal in: `wanted` if it exists, otherwise the home folder.
+    fn start_dir(&self, wanted: Option<&str>) -> PathBuf {
+        wanted.map(PathBuf::from).filter(|p| p.is_dir()).or_else(|| self.home()).unwrap_or_else(|| PathBuf::from("."))
+    }
+}
+
+impl LocalShell for Pty {
+    fn start(&self, size: Size, cwd: Option<&str>) -> Result<StartedShell, String> {
+        let pair = native_pty_system().openpty(pty_size(size)).map_err(|e| format!("The pseudo-terminal could not be opened: {e}."))?;
+
+        let shell = default_shell();
+        let folder = self.start_dir(cwd);
+        let mut command = CommandBuilder::new(&shell);
+        command.cwd(&folder);
+        command.env("TERM", "xterm-256color");
+        command.env("COLORTERM", "truecolor");
+        if cfg!(windows) {
+            command.arg("-NoLogo");
+        }
+        let child = pair.slave.spawn_command(command).map_err(|e| {
             let what = if cfg!(windows) { "Check that PowerShell is installed." } else { "Check the SHELL variable of your account." };
             format!("{} could not start: {e}. {what}", shell.display())
         })?;
-    // The slave side now belongs to the shell: keeping it open would delay the end of reading.
-    drop(pair.slave);
+        // The slave side now belongs to the shell: keeping it open would delay the end of reading.
+        drop(pair.slave);
 
-    let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
-    let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
-    let killer = child.clone_killer();
-    let shell_pid = child.process_id();
+        let output = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
+        let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+        let (killer, shell_pid) = (child.clone_killer(), child.process_id());
+        Ok(StartedShell {
+            name: shell_name(&shell),
+            folder,
+            terminal: Box::new(Terminal { writer, master: pair.master, killer, shell_pid }),
+            output,
+            process: Box::new(Process(child)),
+        })
+    }
+}
 
-    let id = state.next_id.fetch_add(1, Ordering::Relaxed) + 1;
-    state
-        .terminals
-        .lock()
-        .map_err(|_| "The terminals are unavailable. Restart Ramure.".to_string())?
-        .insert(id, Local { writer, master: pair.master, killer, shell_pid });
+impl LocalTerminal for Terminal {
+    fn write(&mut self, data: &[u8]) -> Result<(), String> {
+        self.writer.write_all(data).and_then(|_| self.writer.flush()).map_err(|e| e.to_string())
+    }
 
-    // The log of every session of the host opens before the first read.
-    let key = format!("local:{id}");
-    let journal_failed = journal.as_ref().and_then(|open| crate::journal::start(&key, open).err());
+    fn resize(&self, size: Size) -> Result<(), String> {
+        self.master.resize(pty_size(size)).map_err(|e| e.to_string())
+    }
 
-    // Reading blocks: a thread of its own passes the output on to the interface, and to the log.
-    std::thread::spawn(move || {
-        let mut buffer = [0u8; 16 * 1024];
-        loop {
-            match reader.read(&mut buffer) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    crate::journal::feed(&key, &buffer[..n]);
-                    if on_data.send(InvokeResponseBody::Raw(buffer[..n].to_vec())).is_err() {
-                        break;
-                    }
-                }
-            }
-        }
-        crate::journal::stop(&key);
-    });
+    fn stop(&mut self) -> Result<(), String> {
+        self.killer.kill().map_err(|e| e.to_string())
+    }
 
-    // A second thread waits for the shell to end, puts the terminal away, and tells the interface.
-    std::thread::spawn(move || {
-        let status = child.wait().ok();
-        if let Ok(mut terminals) = app.state::<LocalState>().terminals.lock() {
-            terminals.remove(&id);
-        }
-        let closed = Closed {
-            id,
-            exit_status: status.as_ref().map(|status| status.exit_code()),
+    fn runs_a_program(&self) -> Option<bool> {
+        foreground_is_program(self.master.as_ref(), self.shell_pid)
+    }
+}
+
+impl ShellProcess for Process {
+    fn wait(&mut self) -> ShellEnd {
+        let status = self.0.wait().ok();
+        ShellEnd {
+            code: status.as_ref().map(|status| status.exit_code()),
             signal: status.as_ref().and_then(|status| status.signal().map(str::to_string)),
-        };
-        let _ = app.emit("local-closed", closed);
-    });
-
-    Ok(Opened { id, shell: shell_name(&shell), cwd: shown(&dir), journal_failed })
-}
-
-#[tauri::command]
-pub fn local_write(state: State<'_, LocalState>, id: u32, data: String) -> Result<(), String> {
-    with_terminal(&state, id, |t| {
-        t.writer.write_all(data.as_bytes()).and_then(|_| t.writer.flush()).map_err(|e| e.to_string())
-    })
-}
-
-#[tauri::command]
-pub fn local_resize(state: State<'_, LocalState>, id: u32, cols: u16, rows: u16) -> Result<(), String> {
-    with_terminal(&state, id, |t| {
-        t.master
-            .resize(PtySize { rows: rows.max(2), cols: cols.max(2), pixel_width: 0, pixel_height: 0 })
-            .map_err(|e| e.to_string())
-    })
-}
-
-/// Closes the terminal: the shell is stopped, and `local-closed` follows.
-#[tauri::command]
-pub fn local_close(state: State<'_, LocalState>, id: u32) -> Result<(), String> {
-    with_terminal(&state, id, |t| t.killer.kill().map_err(|e| e.to_string()))
+        }
+    }
 }
 
 /// Is a program other than the shell itself running in the foreground of the terminal?
@@ -217,25 +131,11 @@ fn foreground_is_program(_master: &dyn MasterPty, _shell_pid: Option<u32>) -> Op
     None
 }
 
-/// For each terminal of `ids`, in order: `true` if a program runs in it, `false` if the shell
-/// waits at its prompt or the terminal is closed, `null` if there is no way to know. The interface
-/// uses it before closing a tab or the window (guidelines, section 9.20).
-#[tauri::command]
-pub fn local_busy(state: State<'_, LocalState>, ids: Vec<u32>) -> Result<Vec<Option<bool>>, String> {
-    let terminals = state.terminals.lock().map_err(|_| "The terminals are unavailable. Restart Ramure.".to_string())?;
-    Ok(ids
-        .iter()
-        .map(|id| match terminals.get(id) {
-            Some(terminal) => foreground_is_program(terminal.master.as_ref(), terminal.shell_pid),
-            None => Some(false),
-        })
-        .collect())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frozen;
+    #[cfg(unix)]
+    use std::io::Read;
 
     #[test]
     fn a_shell_is_named_by_its_file_name() {
@@ -245,9 +145,14 @@ mod tests {
 
     #[test]
     fn a_missing_folder_falls_back_to_the_home_folder() {
-        let home = home_dir().unwrap_or_else(|| PathBuf::from("."));
-        assert_eq!(start_dir(Some("/this/folder/does/not/exist")), home);
-        assert_eq!(start_dir(None), home);
+        let home = std::env::temp_dir();
+        let ada = Pty(User { name: "ada".into(), home: Some(home.clone()) });
+        assert_eq!(ada.start_dir(Some("/this/folder/does/not/exist")), home);
+        assert_eq!(ada.start_dir(None), home);
+        let here = std::env::current_dir().unwrap();
+        assert_eq!(ada.start_dir(here.to_str()), here);
+        // Without a home folder either, the one Ramure runs in.
+        assert_eq!(Pty(User::default()).start_dir(None), PathBuf::from("."));
     }
 
     #[cfg(unix)]
@@ -265,6 +170,24 @@ mod tests {
         let _ = reader.read_to_string(&mut output);
         assert!(child.wait().expect("exit").success());
         assert!(output.contains("ramure-42"), "output: {output:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_shell_of_the_user_is_written_to_read_and_waited_for() {
+        let ada = Pty(User { name: "ada".into(), home: Some(std::env::temp_dir()) });
+        let StartedShell { folder, mut terminal, mut output, mut process, .. } = ada.start(Size::new(80, 24), None).unwrap();
+        assert_eq!(folder, std::env::temp_dir());
+        let reading = std::thread::spawn(move || {
+            let mut text = String::new();
+            let _ = output.read_to_string(&mut text);
+            text
+        });
+        terminal.resize(Size::new(120, 40)).unwrap();
+        terminal.write(b"echo ramure-$((40 + 2)); exit 3\n").unwrap();
+        assert_eq!(process.wait(), ShellEnd { code: Some(3), signal: None });
+        drop(terminal);
+        assert!(reading.join().unwrap().contains("ramure-42"));
     }
 
     /// Waits for `condition` to become true, two seconds at most.
@@ -309,17 +232,5 @@ mod tests {
 
         writer.write_all(b"exit\n").expect("exit");
         let _ = child.wait();
-    }
-
-    #[test]
-    fn the_json_is_frozen() {
-        frozen::sent("sessions", "Opened", &[
-            Opened { id: 1, shell: "bash".into(), cwd: "/home/ada".into(), journal_failed: Some("The log could not be opened.".into()) },
-            Opened { id: 1, shell: "bash".into(), cwd: "/home/ada".into(), journal_failed: None },
-        ]);
-        frozen::sent("sessions", "Closed (local)", &[
-            Closed { id: 1, exit_status: Some(130), signal: Some("SIGINT".into()) },
-            Closed { id: 1, exit_status: None, signal: None },
-        ]);
     }
 }

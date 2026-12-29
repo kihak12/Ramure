@@ -5,23 +5,9 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Shows `dir` in the file manager of the system: File Explorer on Windows, `open` on macOS, the
-/// default file manager elsewhere (`xdg-open`). The error says what to do: open it by hand.
-pub fn show_folder(dir: &Path) -> Result<(), String> {
-    let (program, target) = if cfg!(windows) {
-        // File Explorer reads a path with forward slashes as a name: it opens Documents instead.
-        ("explorer", dir.display().to_string().replace('/', "\\"))
-    } else if cfg!(target_os = "macos") {
-        ("open", dir.display().to_string())
-    } else {
-        ("xdg-open", dir.display().to_string())
-    };
-    std::process::Command::new(program)
-        .arg(&target)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("The file manager could not open the folder: open “{}” by hand. ({e})", dir.display()))
-}
+use ramure_domain::shared::ports::secondary::FileManager;
+
+use crate::secondary::system::System;
 
 /// Opens a folder that exists, such as that of a repository, in the file manager (guidelines, 9.2).
 #[tauri::command]
@@ -30,7 +16,7 @@ pub fn open_folder(path: String) -> Result<(), String> {
     if !dir.is_dir() {
         return Err(format!("The folder “{path}” no longer exists. It may have been moved or deleted."));
     }
-    show_folder(&dir)
+    System.show(&dir)
 }
 
 /// Where `program` is: a path as it is, if it is a file; a bare name, searched in the folders of

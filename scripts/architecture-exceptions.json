@@ -40,10 +40,6 @@
       "src/lib/ssh/types.ts"
     ],
     "domain/sessions": [
-      "src-tauri/src/journal.rs",
-      "src-tauri/src/local.rs",
-      "src-tauri/src/ssh/mod.rs",
-      "src-tauri/src/ssh/tunnels.rs",
       "src/lib/ssh/cd.ts",
       "src/lib/ssh/reasons.ts"
     ],
@@ -178,9 +174,6 @@
       "src/lib/ui/veil.ts",
       "src/lib/ui/wheel.ts"
     ],
-    "secondary/russh": [
-      "src-tauri/src/ssh/socks.rs"
-    ],
     "secondary/system": [
       "src-tauri/src/shell.rs"
     ],
@@ -233,33 +226,9 @@
       "std::process",
       "tauri"
     ],
-    "src-tauri/src/journal.rs": [
-      "src-tauri/src/system.rs",
-      "std::fs",
-      "tauri"
-    ],
-    "src-tauri/src/local.rs": [
-      "portable_pty",
-      "std::env",
-      "tauri"
-    ],
-    "src-tauri/src/ssh/mod.rs": [
-      "russh",
-      "src-tauri/src/secondary/russh/dialer.rs",
-      "tauri"
-    ],
-    "src-tauri/src/ssh/tunnels.rs": [
-      "russh",
-      "src-tauri/src/secondary/russh/dialer.rs",
-      "src-tauri/src/ssh/socks.rs",
-      "std::net",
-      "tauri",
-      "tokio::net",
-      "tokio::spawn",
-      "tokio::task"
-    ],
     "src-tauri/src/system.rs": [
       "arboard",
+      "src-tauri/src/secondary/system/mod.rs",
       "std::env",
       "std::fs",
       "std::process",

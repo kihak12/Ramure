@@ -1,4 +1,5 @@
-// Mirror of the structures of the SSH module (src-tauri/src/ssh).
+// Mirror of the structures of the SSH module (src-tauri/src/domain/hosts/model and
+// src-tauri/src/domain/sessions/model).
 
 /** SSH: `auto`, `keyFile` or `password`; FTP: `password` or `anonymous`. */
 export type AuthKind = 'auto' | 'keyFile' | 'password' | 'anonymous';

@@ -10,8 +10,6 @@ mod ide;
 mod primary;
 mod secondary;
 mod shell;
-#[path = "domain/sessions/use_cases/run_ssh_session.rs"]
-mod ssh;
 mod system;
 mod update;
 
@@ -22,8 +20,6 @@ use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_window_state::StateFlags;
 
 pub use primary::sequence_editor::run as sequence_editor;
-use secondary::russh::tunnels;
-use secondary::{log_files as journal, pty as local};
 
 /// What the window keeps from one launch to the next: its size, its place and whether it is
 /// maximized (guidelines, 4.2). Not whether it is shown: it always opens.
@@ -131,22 +127,22 @@ pub fn run() {
             git::conflict::git_conflict_read,
             git::conflict::git_conflict_write,
             primary::tauri::hosts::ssh_defaults,
-            ssh::ssh_connect,
-            ssh::ssh_test,
+            primary::tauri::sessions::ssh_connect,
+            primary::tauri::sessions::ssh_test,
             primary::tauri::hosts::secrets_available,
             primary::tauri::hosts::secrets_held,
             primary::tauri::hosts::secret_forget,
-            ssh::ssh_write,
-            ssh::ssh_resize,
-            ssh::ssh_close,
-            tunnels::tunnel_start,
-            tunnels::tunnel_stop,
-            tunnels::tunnels_close,
-            local::local_open,
-            journal::journal_start,
-            journal::journal_stop,
-            journal::journal_default_dir,
-            journal::journal_open_dir,
+            primary::tauri::sessions::ssh_write,
+            primary::tauri::sessions::ssh_resize,
+            primary::tauri::sessions::ssh_close,
+            primary::tauri::sessions::tunnel_start,
+            primary::tauri::sessions::tunnel_stop,
+            primary::tauri::sessions::tunnels_close,
+            primary::tauri::sessions::local_open,
+            primary::tauri::sessions::journal_start,
+            primary::tauri::sessions::journal_stop,
+            primary::tauri::sessions::journal_default_dir,
+            primary::tauri::sessions::journal_open_dir,
             system::open_folder,
             system::clipboard_text,
             ide::ide_list,
@@ -157,10 +153,10 @@ pub fn run() {
             system::open_copy_dir,
             system::file_stamp,
             system::open_copies_clean,
-            local::local_write,
-            local::local_resize,
-            local::local_close,
-            local::local_busy,
+            primary::tauri::sessions::local_write,
+            primary::tauri::sessions::local_resize,
+            primary::tauri::sessions::local_close,
+            primary::tauri::sessions::local_busy,
             primary::tauri::hosts::hosts_list,
             primary::tauri::hosts::host_save,
             primary::tauri::hosts::certificate_trusted,

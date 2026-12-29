@@ -46,11 +46,6 @@ struct FtpSignedIn {
 }
 
 impl<C> Connect<C> {
-    /// The milliseconds since `started`; none if the clock was set back.
-    fn since(&self, started: i64) -> f64 {
-        (self.clock.now() - started).max(0) as f64
-    }
-
     /// Signs in to an FTP host: the password typed, or kept in the keyring, and the certificate of
     /// the server trusted for this time or for good. A kept password the server refuses is
     /// forgotten.
@@ -127,7 +122,7 @@ impl<C: Send + 'static> ConnectToHost for Connect<C> {
         let remote = self.sftp.start(connection).await.map_err(SshError::other)?;
         let home = start_folder(&*remote).await;
         let id = self.places.add(remote).map_err(SshError::other)?;
-        Ok(SftpOpened { id, home, known_host, learn_failed, auth_method, connect_ms: self.since(started), keep_failed })
+        Ok(SftpOpened { id, home, known_host, learn_failed, auth_method, connect_ms: self.clock.since(started), keep_failed })
     }
 
     async fn ftp(&self, params: FtpParams) -> Result<SftpOpened, ConnectError> {
@@ -135,13 +130,13 @@ impl<C: Send + 'static> ConnectToHost for Connect<C> {
         let FtpSignedIn { ftp, learn_failed, keep_failed } = self.ftp_sign_in(&params, true).await?;
         let home = start_folder(&*ftp).await;
         let id = self.places.add(ftp).map_err(ConnectError::other)?;
-        Ok(SftpOpened { id, home, known_host: true, learn_failed, auth_method: ftp_method(&params), connect_ms: self.since(started), keep_failed })
+        Ok(SftpOpened { id, home, known_host: true, learn_failed, auth_method: ftp_method(&params), connect_ms: self.clock.since(started), keep_failed })
     }
 
     async fn test_ftp(&self, params: FtpParams, folder: Option<String>) -> Result<FtpTested, ConnectError> {
         let started = self.clock.now();
         let FtpSignedIn { ftp, learn_failed, .. } = self.ftp_sign_in(&params, false).await?;
-        let connect_ms = self.since(started);
+        let connect_ms = self.clock.since(started);
         let folder = match folder.map(|f| f.trim().to_string()).filter(|f| !f.is_empty()) {
             Some(folder) => folder,
             None => start_folder(&*ftp).await,
