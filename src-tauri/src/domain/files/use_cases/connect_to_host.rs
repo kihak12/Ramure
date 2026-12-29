@@ -1,8 +1,6 @@
 //! Opening the connection of a pane of the file explorer (module Files): over SFTP, or over FTP for
 //! the hosts that have no SSH.
 
-pub mod dropped;
-
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

@@ -3,7 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 
 // Files dragged onto the window from the system: Explorer, the Files of Ubuntu, any other program
 // (guidelines, 9.24, "A drop from the system"). The page sees the drag, but the webview hides the
-// paths of its files: they are read beside it, in src-tauri/src/files/dropped.rs.
+// paths of its files: they are read beside it, in src-tauri/src/primary/tauri/dropped.rs.
 
 /** What the page posts with the files of a drop, on Windows. Kept in step with `dropped.rs`. */
 const DROPPED = 'ramure:dropped-files';

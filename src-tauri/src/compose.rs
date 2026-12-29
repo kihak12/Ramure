@@ -19,6 +19,7 @@ use ramure_domain::sessions::use_cases::sign_in::SshSignIn;
 use ramure_domain::shared::model::user::User;
 use tauri::{App, Builder, Emitter, Manager, Wry};
 
+use crate::primary::tauri::dropped;
 use crate::secondary::keyring::SystemKeyring;
 use crate::secondary::local_fs::LocalFs;
 use crate::secondary::openssh::OpenSsh;
@@ -50,7 +51,7 @@ pub fn states(builder: Builder<Wry>) -> Builder<Wry> {
         .manage(Arc::new(browse) as Arc<dyn BrowseFiles>)
         .manage(Arc::new(transfers) as Arc<dyn TransferFiles>)
         .manage(places)
-        .manage(files::dropped::Dragged::default())
+        .manage(dropped::Dragged::default())
         .manage(local::LocalState::default())
         .manage(git::clone::CloneState::default())
         .manage(update::Updates::default())
