@@ -5,6 +5,7 @@
 // Each of the two uses what its tests need.
 #![allow(dead_code)]
 
+pub mod desktop;
 pub mod files;
 pub mod git;
 pub mod hosts;

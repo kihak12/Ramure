@@ -1,36 +1,24 @@
-//! The IDEs found on the computer, and opening the folder of a repository in one (guidelines, 9.2
-//! and 9.18, "IDE"). Ramure looks for the IDEs of a known list: on Linux in the applications of
-//! the system (`.desktop` files, snap and flatpak included), in the scripts of JetBrains Toolbox
-//! and in the `PATH`; on Windows in their usual folders, the scripts of JetBrains Toolbox and the
-//! `PATH`.
+//! The IDEs found on the computer (guidelines, 9.2 and 9.18, "IDE"). Ramure looks for the IDEs of a
+//! known list: on Linux in the applications of the system (`.desktop` files, snap and flatpak
+//! included), in the scripts of JetBrains Toolbox and in the `PATH`; on Windows in their usual
+//! folders, the scripts of JetBrains Toolbox and the `PATH`.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
-use serde::{Deserialize, Serialize};
+use ramure_domain::desktop::model::ide::{FOLDER, Ide};
+use ramure_domain::desktop::ports::secondary::Ides;
 
-/// The place of the folder among the arguments of an IDE: `%F` or `%U` of a `.desktop` file.
-pub const FOLDER: &str = "{folder}";
+use super::System;
 
-/// An IDE that can be opened.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Ide {
-    /// Its key, the same from one launch to the next: "webstorm"; a program added by hand is
-    /// keyed by its path.
-    pub id: String,
-    /// Its full name, in the settings and the menu: "WebStorm", "Visual Studio Code".
-    pub name: String,
-    /// Its short name, the label of the toolbar: "WebStorm", "VS Code".
-    pub short: String,
-    /// The program and its arguments; one of them is `FOLDER`.
-    pub command: Vec<String>,
-    /// Where it was found, as the settings show it.
-    pub path: String,
-    /// Its own icon, read from the system, as a `data:` URL; none when it is not found, and the
-    /// angle brackets of Ramure stand for it (guidelines, 7).
-    pub icon: Option<String>,
+impl Ides for System {
+    fn installed(&self) -> Vec<Ide> {
+        find_all(&Places::of_system())
+    }
+
+    fn icon(&self, program: &Path, name: &str) -> Option<String> {
+        beside(program, name)
+    }
 }
 
 /// An IDE of the known list.
@@ -131,21 +119,21 @@ const KNOWN: &[Known] = &[
 
 /// Where to look: the folders of the system, given rather than read so that the tests can make
 /// their own.
-pub struct Places {
-    pub windows: bool,
+struct Places {
+    windows: bool,
     /// The folders that hold `applications/*.desktop` (Linux).
-    pub data_dirs: Vec<PathBuf>,
+    data_dirs: Vec<PathBuf>,
     /// The scripts of JetBrains Toolbox.
-    pub toolbox: Option<PathBuf>,
+    toolbox: Option<PathBuf>,
     /// The folders of the `PATH`.
-    pub path: Vec<PathBuf>,
+    path: Vec<PathBuf>,
     /// The variables that start the Windows places: `LOCALAPPDATA`, `ProgramFiles`.
-    pub vars: Vec<(String, PathBuf)>,
+    vars: Vec<(String, PathBuf)>,
 }
 
 impl Places {
     /// The places of this computer.
-    pub fn of_system() -> Places {
+    fn of_system() -> Places {
         let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
         let env_dir = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
         let mut data_dirs = Vec::new();
@@ -166,7 +154,7 @@ impl Places {
 }
 
 /// The IDEs found in `places`, in the order of the known list, each once.
-pub fn find_all(places: &Places) -> Vec<Ide> {
+fn find_all(places: &Places) -> Vec<Ide> {
     let desktops = if places.windows { Vec::new() } else { desktop_files(&places.data_dirs) };
     KNOWN.iter().filter_map(|known| find(known, places, &desktops)).collect()
 }
@@ -428,55 +416,9 @@ fn windows_place(parts: &[&str], vars: &[(String, PathBuf)]) -> Option<PathBuf> 
     at.is_file().then_some(at)
 }
 
-/// A program chosen by hand ("Add another…"): keyed by its path, named by its file.
-pub fn program(path: &str) -> Result<Ide, String> {
-    let found = crate::system::find_program(path).ok_or_else(|| format!("No program named {} was found. Choose the program of your IDE.", path.trim()))?;
-    let name = found.file_stem().and_then(|s| s.to_str()).unwrap_or("IDE").to_string();
-    let shown = found.display().to_string();
-    let icon = beside(&found, &name);
-    Ok(Ide { id: shown.clone(), name: name.clone(), short: name, command: vec![shown.clone(), FOLDER.into()], path: shown, icon })
-}
-
-/// Opens `folder` in the IDE whose command is `command`. The IDE runs on its own; Ramure waits for
-/// it on a thread, so that no finished process lingers.
-pub fn open(command: &[String], folder: &str) -> Result<(), String> {
-    let (program, args) = command.split_first().ok_or("This IDE has no command. Look again for the IDEs in the “Git” section of the settings.")?;
-    let args: Vec<&str> = args.iter().map(|a| if a == FOLDER { folder } else { a.as_str() }).collect();
-    let mut child = Command::new(program)
-        .args(&args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("{program} could not be started: {e}. Look again for the IDEs in the “Git” section of the settings."))?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn ide_list() -> Result<Vec<Ide>, String> {
-    tauri::async_runtime::spawn_blocking(|| find_all(&Places::of_system())).await.map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub fn ide_program(path: String) -> Result<Ide, String> {
-    program(&path)
-}
-
-#[tauri::command]
-pub fn ide_open(command: Vec<String>, folder: String) -> Result<(), String> {
-    if !Path::new(&folder).is_dir() {
-        return Err(format!("The folder “{folder}” no longer exists. Open the repository again from where it is now."));
-    }
-    open(&command, &folder)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frozen;
     use std::fs;
 
     struct Scratch(PathBuf);
@@ -592,40 +534,5 @@ mod tests {
         let found = find_all(&Places { vars: vec![("ProgramFiles".into(), s.0.join("pf")), ("LOCALAPPDATA".into(), s.0.join("local"))], ..places(true) });
         let paths: Vec<_> = found.iter().map(|i| (i.id.as_str(), i.path.clone())).collect();
         assert_eq!(paths, [("code", code.display().to_string()), ("webstorm", newest.display().to_string())]);
-    }
-
-    #[test]
-    fn the_folder_takes_its_place_among_the_arguments() {
-        let s = Scratch::new("open");
-        let out = s.0.join("args");
-        let script = s.file("ide.sh", &format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n", out.display()));
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
-            open(&[script.display().to_string(), "--new-window".into(), FOLDER.into(), "@@".into()], "/some folder").unwrap();
-            for _ in 0..50 {
-                if out.exists() && fs::read_to_string(&out).unwrap().lines().count() == 3 {
-                    break;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(20));
-            }
-            assert_eq!(fs::read_to_string(&out).unwrap(), "--new-window\n/some folder\n@@\n");
-        }
-        let _ = script;
-        assert!(open(&[], "/tmp").is_err());
-    }
-
-    #[test]
-    fn the_json_is_frozen() {
-        let ide = Ide {
-            id: "vscode".into(),
-            name: "Visual Studio Code".into(),
-            short: "VS Code".into(),
-            command: vec!["/usr/bin/code".into(), "--new-window".into()],
-            path: "/usr/bin/code".into(),
-            icon: Some("data:image/png;base64,iVBORw0KGgo=".into()),
-        };
-        frozen::received("desktop", "Ide", &[ide.clone(), Ide { icon: None, ..ide }]);
     }
 }

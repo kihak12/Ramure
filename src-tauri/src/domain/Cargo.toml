@@ -15,7 +15,8 @@ path = "lib.rs"
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
-# They only compute: reading the files of hosts that other programs, and Ramure itself, write.
+# They only compute: reading the files of hosts that other programs, and Ramure itself, write, and
+# the images of the icon that the interface draws.
 serde_json = "1.0"
 base64 = "0.23"
 roxmltree = "0.20"

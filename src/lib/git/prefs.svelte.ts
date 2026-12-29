@@ -71,7 +71,7 @@ export interface Settings {
   startModule: StartModule;
 }
 
-/** An IDE that can be opened (`src-tauri/src/ide.rs`): `command` holds `{folder}`. */
+/** An IDE that can be opened (`src-tauri/src/domain/desktop/model/ide.rs`): `command` holds `{folder}`. */
 export interface Ide {
   id: string;
   name: string;
