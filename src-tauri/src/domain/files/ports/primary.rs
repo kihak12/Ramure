@@ -2,10 +2,35 @@
 
 use async_trait::async_trait;
 
+use crate::files::model::connection::{ConnectError, FtpParams, FtpTested, SftpOpened, SftpParams};
 use crate::files::model::entry::{Existing, Listing, Moved, Stamp};
 use crate::files::model::error::FsError;
 use crate::files::model::place::Place;
 use crate::files::model::transfer::{Progress, Summary, TransferParams};
+use crate::sessions::model::sign_in::SshError;
+
+/// Opens the connections of the panes. Each is then a place, by its id.
+#[async_trait]
+pub trait ConnectToHost: Send + Sync {
+    /// Opens an SFTP connection: the same connection, fingerprint check and authentication as a
+    /// terminal, then the `sftp` subsystem instead of a shell.
+    async fn sftp(&self, params: SftpParams) -> Result<SftpOpened, SshError>;
+
+    /// Opens a connection to an FTP host (guidelines, 9.24).
+    async fn ftp(&self, params: FtpParams) -> Result<SftpOpened, ConnectError>;
+
+    /// "Test connection" for an FTP host: signs in, lists `folder` (or the folder the session opens
+    /// in), then closes. It keeps no secret.
+    async fn test_ftp(&self, params: FtpParams, folder: Option<String>) -> Result<FtpTested, ConnectError>;
+
+    /// Waits until the connection `id` drops, even while nobody uses it, and forgets it. False if it
+    /// was closed before.
+    async fn until_lost(&self, id: u32) -> bool;
+
+    /// Closes the connection of a pane, SFTP or FTP. A transfer that still uses it fails, as it
+    /// would on a lost connection.
+    async fn close(&self, id: u32) -> Result<(), String>;
+}
 
 #[async_trait]
 pub trait BrowseFiles: Send + Sync {

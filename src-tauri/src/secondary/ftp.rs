@@ -10,6 +10,7 @@
 //! trusts it for this time or for good, and a certificate trusted for good that changes is said
 //! as such.
 
+use std::fmt;
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
@@ -19,14 +20,14 @@ use std::task::{ready, Context, Poll};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use async_trait::async_trait;
+use ramure_domain::files::model::connection::{ConnectError, Security, Unverified};
 use ramure_domain::files::model::entry::{Entry, Kind, Listing, Meta, Stamp, seconds};
 use ramure_domain::files::model::error::FsError;
 use ramure_domain::files::model::paths::{self, Paths};
-use ramure_domain::files::ports::secondary::{FileSystem, Reader, Writer};
+use ramure_domain::files::ports::secondary::{FileSystem, FtpDialer, FtpTarget, Reader, TrustCertificate, Writer};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{CertificateError, DigitallySignedStruct, SignatureScheme};
-use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use suppaftp::list::{File, ListParser};
 use suppaftp::tokio::{AsyncRustlsConnector, AsyncRustlsStream, ImplAsyncFtpStream, TransferStream};
@@ -45,53 +46,13 @@ const STALE: Duration = Duration::from_secs(15);
 /// The copy connections that wait for the next copy.
 const SPARE: usize = 2;
 
-/// How the connection is protected, as the host form says it (guidelines, 9.21).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Security {
-    /// `AUTH TLS` on the usual port, 21: what most providers call FTPS.
-    #[default]
-    Explicit,
-    /// TLS from the first byte, on port 990.
-    Implicit,
-    /// Plain FTP: the password and the files travel in clear.
-    None,
-}
-
-impl Security {
-    pub fn tls(self) -> bool {
-        self != Security::None
-    }
-}
-
-/// What a certificate that could not be verified is, for the panel that asks (guidelines, 9.24).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Unverified {
-    /// SHA-256 of the certificate, in pairs of capitals: `AB:12:…`.
-    pub fingerprint: String,
-    /// `selfSigned`, `otherName`, `expired`, `notYetValid`, `unknownIssuer` or `other`.
-    pub reason: String,
-    /// For `otherName`: the names it is issued for.
-    pub names: Vec<String>,
-    /// For `other`: what the check said.
-    pub detail: String,
-    /// The common name, or the organization, of who issued it.
-    pub issued_by: String,
-    /// Seconds since 1970.
-    pub valid_from: Option<i64>,
-    pub valid_until: Option<i64>,
-    /// The certificate trusted for good before, when it is another one: it changed.
-    pub previous: Option<String>,
-}
-
 /// SHA-256 of a certificate, as FileZilla and the browsers show it.
 pub fn fingerprint(der: &[u8]) -> String {
     Sha256::digest(der).iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(":")
 }
 
 /// What the certificate says of itself: who issued it, to whom, until when.
-fn describe(der: &[u8], error: &rustls::Error, previous: Option<String>) -> Unverified {
+fn describe(der: &[u8], error: &rustls::Error) -> Unverified {
     use x509_cert::der::Decode;
     use x509_cert::ext::pkix::name::GeneralName;
     use x509_cert::ext::pkix::SubjectAltName;
@@ -146,7 +107,7 @@ fn describe(der: &[u8], error: &rustls::Error, previous: Option<String>) -> Unve
         issued_by,
         valid_from,
         valid_until,
-        previous,
+        previous: None,
     }
 }
 
@@ -160,16 +121,19 @@ fn ip_text(bytes: &[u8]) -> Option<String> {
 }
 
 /// The system's check, then the certificates the user trusted: one verified by the system passes,
-/// renewed or not; one it refuses passes only if its fingerprint was trusted.
-#[derive(Debug)]
+/// renewed or not; one it refuses passes only if it is trusted.
 struct Verifier {
     system: Arc<dyn ServerCertVerifier>,
-    /// Trusted for this time, by an answer to the panel.
-    accepted: Option<String>,
-    /// Trusted for good, kept in the host book.
-    remembered: Option<String>,
+    trusts: TrustCertificate,
     /// The certificate refused last, for the panel.
     refused: Mutex<Option<Unverified>>,
+}
+
+/// Asked for by rustls: a function has nothing to show.
+impl fmt::Debug for Verifier {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Verifier").finish_non_exhaustive()
+    }
 }
 
 impl ServerCertVerifier for Verifier {
@@ -184,13 +148,11 @@ impl ServerCertVerifier for Verifier {
         match self.system.verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now) {
             Ok(verified) => Ok(verified),
             Err(error) => {
-                let print = fingerprint(end_entity);
-                if self.accepted.as_deref() == Some(print.as_str()) || self.remembered.as_deref() == Some(print.as_str()) {
+                if (self.trusts)(&fingerprint(end_entity)) {
                     return Ok(ServerCertVerified::assertion());
                 }
-                let previous = self.remembered.clone();
                 if let Ok(mut refused) = self.refused.lock() {
-                    *refused = Some(describe(end_entity, &error, previous));
+                    *refused = Some(describe(end_entity, &error));
                 }
                 Err(error)
             }
@@ -218,36 +180,6 @@ impl ServerCertVerifier for Verifier {
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
         self.system.supported_verify_schemes()
     }
-}
-
-/// Why a connection could not be opened. The interface asks for what is missing, or says why.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum ConnectError {
-    /// No password was given and none is kept; `refused`: the kept one was refused, and forgotten.
-    NeedPassword { refused: bool },
-    /// The server refused the user or the password typed.
-    Auth { message: String },
-    /// The certificate could not be verified: the user decides (guidelines, 9.24).
-    Certificate(Box<Unverified>),
-    Other { message: String },
-}
-
-impl ConnectError {
-    fn other(message: impl Into<String>) -> Self {
-        ConnectError::Other { message: message.into() }
-    }
-}
-
-/// What a connection needs to open, and to open again.
-#[derive(Clone)]
-pub struct Target {
-    pub host: String,
-    pub port: u16,
-    pub security: Security,
-    /// `anonymous` for an anonymous login.
-    pub user: String,
-    pub password: String,
 }
 
 /// The text of a reply, without its code.
@@ -281,7 +213,7 @@ type Spare = Arc<Mutex<Vec<(Client, Instant)>>>;
 
 /// The connection of a pane of an FTP host.
 pub struct Ftp {
-    target: Target,
+    target: FtpTarget,
     tls: Option<Arc<rustls::ClientConfig>>,
     /// The folder the server opens the session in.
     home: String,
@@ -296,11 +228,11 @@ pub struct Ftp {
 }
 
 /// The configuration of TLS for a connection, with its verifier.
-fn tls_config(accepted: Option<String>, remembered: Option<String>) -> Result<(Arc<rustls::ClientConfig>, Arc<Verifier>), ConnectError> {
+fn tls_config(trusts: TrustCertificate) -> Result<(Arc<rustls::ClientConfig>, Arc<Verifier>), ConnectError> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let system = rustls_platform_verifier::Verifier::new(provider.clone())
         .map_err(|e| ConnectError::other(format!("The certificates of this machine could not be read: {e}")))?;
-    let verifier = Arc::new(Verifier { system: Arc::new(system), accepted, remembered, refused: Mutex::new(None) });
+    let verifier = Arc::new(Verifier { system: Arc::new(system), trusts, refused: Mutex::new(None) });
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|e| ConnectError::other(format!("TLS could not be set up: {e}")))?
@@ -311,13 +243,13 @@ fn tls_config(accepted: Option<String>, remembered: Option<String>) -> Result<(A
 }
 
 /// Opens and signs in one connection. `verifier` is read when TLS fails, for the certificate.
-async fn open(target: &Target, tls: Option<&Arc<rustls::ClientConfig>>, verifier: Option<&Verifier>) -> Result<Client, ConnectError> {
+async fn open(target: &FtpTarget, tls: Option<&Arc<rustls::ClientConfig>>, verifier: Option<&Verifier>) -> Result<Client, ConnectError> {
     reach(target, tls, verifier, true).await
 }
 
 /// Opens one connection, secured as `target` says, and signs it in when `sign_in`; without it,
 /// the connection stops once TLS is set up: the certificate is known, no password has gone.
-async fn reach(target: &Target, tls: Option<&Arc<rustls::ClientConfig>>, verifier: Option<&Verifier>, sign_in: bool) -> Result<Client, ConnectError> {
+async fn reach(target: &FtpTarget, tls: Option<&Arc<rustls::ClientConfig>>, verifier: Option<&Verifier>, sign_in: bool) -> Result<Client, ConnectError> {
     let place = format!("{}:{}", target.host, target.port);
     let refused_certificate = || verifier.and_then(|v| v.refused.lock().ok().and_then(|mut r| r.take())).map(|u| ConnectError::Certificate(Box::new(u)));
     let stream = tokio::time::timeout(REACH, tokio::net::TcpStream::connect((target.host.as_str(), target.port)))
@@ -441,11 +373,10 @@ fn utc_seconds(year: i64, month: i64, day: i64, hour: i64, minute: i64, second: 
 }
 
 impl Ftp {
-    /// Opens the connection of a pane. `accepted`: the fingerprint the user trusted this time;
-    /// `remembered`: the one trusted for good for this server.
-    pub async fn connect(target: Target, accepted: Option<String>, remembered: Option<String>) -> Result<Ftp, ConnectError> {
+    /// Opens the connection of a pane.
+    async fn connect(target: FtpTarget, trusts: TrustCertificate) -> Result<Ftp, ConnectError> {
         let (tls, verifier) = if target.security.tls() {
-            let (config, verifier) = tls_config(accepted, remembered)?;
+            let (config, verifier) = tls_config(trusts)?;
             (Some(config), Some(verifier))
         } else {
             (None, None)
@@ -472,18 +403,6 @@ impl Ftp {
             lost: AtomicBool::new(false),
         };
         Ok(ftp)
-    }
-
-    /// Checks the certificate of an FTPS server before any password is asked for: TLS only, then
-    /// the connection closes (guidelines, 9.24). Plain FTP has none to check.
-    pub async fn check_certificate(target: &Target, accepted: Option<String>, remembered: Option<String>) -> Result<(), ConnectError> {
-        if !target.security.tls() {
-            return Ok(());
-        }
-        let (config, verifier) = tls_config(accepted, remembered)?;
-        let mut client = reach(target, Some(&config), Some(&verifier), false).await?;
-        let _ = tokio::time::timeout(Duration::from_secs(5), client.quit()).await;
-        Ok(())
     }
 
     /// A connection that is still open, or none: a NOOP tells after a wait.
@@ -817,6 +736,26 @@ impl FileSystem for Ftp {
     }
 }
 
+/// Opens the FTP connections.
+pub struct FtpClient;
+
+#[async_trait]
+impl FtpDialer for FtpClient {
+    async fn dial(&self, target: FtpTarget, trusts: TrustCertificate) -> Result<Arc<dyn FileSystem>, ConnectError> {
+        Ok(Arc::new(Ftp::connect(target, trusts).await?))
+    }
+
+    async fn check_certificate(&self, target: &FtpTarget, trusts: TrustCertificate) -> Result<(), ConnectError> {
+        if !target.security.tls() {
+            return Ok(());
+        }
+        let (config, verifier) = tls_config(trusts)?;
+        let mut client = reach(target, Some(&config), Some(&verifier), false).await?;
+        let _ = tokio::time::timeout(Duration::from_secs(5), client.quit()).await;
+        Ok(())
+    }
+}
+
 type Finishing = Pin<Box<dyn Future<Output = Result<(), FtpError>> + Send>>;
 
 /// A file being read or written over a connection of its own. The end of the file, or the close
@@ -904,13 +843,56 @@ impl AsyncWrite for Copying {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frozen;
 
     #[test]
     fn a_fingerprint_is_written_in_pairs_of_capitals() {
         let print = fingerprint(b"certificate");
         assert_eq!(print.len(), 32 * 3 - 1);
         assert!(print.split(':').all(|pair| pair.len() == 2 && pair.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_lowercase())));
+    }
+
+    /// This machine, that knows no certificate.
+    #[derive(Debug)]
+    struct KnowsNone;
+
+    impl ServerCertVerifier for KnowsNone {
+        fn verify_server_cert(
+            &self,
+            _: &CertificateDer<'_>,
+            _: &[CertificateDer<'_>],
+            _: &ServerName<'_>,
+            _: &[u8],
+            _: UnixTime,
+        ) -> Result<ServerCertVerified, rustls::Error> {
+            Err(rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer))
+        }
+
+        fn verify_tls12_signature(&self, _: &[u8], _: &CertificateDer<'_>, _: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
+            unreachable!()
+        }
+
+        fn verify_tls13_signature(&self, _: &[u8], _: &CertificateDer<'_>, _: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
+            unreachable!()
+        }
+
+        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+            vec![]
+        }
+    }
+
+    #[test]
+    fn a_certificate_this_machine_refuses_passes_only_if_it_is_trusted() {
+        let trusted = fingerprint(b"trusted");
+        let verifier = Verifier { system: Arc::new(KnowsNone), trusts: trusting(Some(trusted)), refused: Mutex::new(None) };
+        let passes = |certificate: &[u8]| {
+            let name = ServerName::try_from("ftp.example.org").unwrap();
+            verifier.verify_server_cert(&CertificateDer::from(certificate), &[], &name, &[], UnixTime::now()).is_ok()
+        };
+        assert!(passes(b"trusted"));
+        assert_eq!(*verifier.refused.lock().unwrap(), None);
+        assert!(!passes(b"another"));
+        let refused = verifier.refused.lock().unwrap().take().unwrap();
+        assert_eq!((refused.fingerprint, refused.reason.as_str()), (fingerprint(b"another"), "unknownIssuer"));
     }
 
     #[test]
@@ -952,7 +934,7 @@ mod tests {
 
     /// An FTP server for the tests that need one: `RAMURE_FTP_TEST` names it as
     /// `user:password@host:port:explicit|implicit|none`. Without it, those tests return at once.
-    fn test_target() -> Option<Target> {
+    fn test_target() -> Option<FtpTarget> {
         let spec = std::env::var("RAMURE_FTP_TEST").ok()?;
         let read = || {
             let (account, rest) = spec.rsplit_once('@')?;
@@ -965,9 +947,14 @@ mod tests {
                 "none" => Security::None,
                 _ => return None,
             };
-            Some(Target { host: host.into(), port, security, user: user.into(), password: password.into() })
+            Some(FtpTarget { host: host.into(), port, security, user: user.into(), password: password.into() })
         };
         Some(read().expect("RAMURE_FTP_TEST is user:password@host:port:explicit|implicit|none"))
+    }
+
+    /// Trusts this certificate, and no other.
+    fn trusting(certificate: Option<String>) -> TrustCertificate {
+        Box::new(move |fingerprint| certificate.as_deref() == Some(fingerprint))
     }
 
     #[tokio::test]
@@ -976,7 +963,7 @@ mod tests {
         let Some(target) = test_target() else { return };
         // A self-signed certificate is asked about, then trusted for this time.
         let accepted = if target.security.tls() {
-            match Ftp::connect(target.clone(), None, None).await {
+            match Ftp::connect(target.clone(), trusting(None)).await {
                 Err(ConnectError::Certificate(unverified)) => {
                     assert_eq!(unverified.reason, "selfSigned");
                     assert!(unverified.valid_until.is_some());
@@ -989,13 +976,13 @@ mod tests {
             None
         };
         // The certificate is known before any password: none is sent to check it.
-        let blank = Target { password: String::new(), ..target.clone() };
-        let checked = Ftp::check_certificate(&blank, None, None).await;
+        let blank = FtpTarget { password: String::new(), ..target.clone() };
+        let checked = FtpClient.check_certificate(&blank, trusting(None)).await;
         assert_eq!(matches!(checked, Err(ConnectError::Certificate(_))), accepted.is_some(), "{checked:?}");
-        assert!(Ftp::check_certificate(&blank, accepted.clone(), None).await.is_ok());
-        let wrong = Target { password: "not-it".into(), ..target.clone() };
-        assert!(matches!(Ftp::connect(wrong, accepted.clone(), None).await, Err(ConnectError::Auth { .. })));
-        let ftp = Ftp::connect(target, accepted, None).await.unwrap();
+        assert!(FtpClient.check_certificate(&blank, trusting(accepted.clone())).await.is_ok());
+        let wrong = FtpTarget { password: "not-it".into(), ..target.clone() };
+        assert!(matches!(Ftp::connect(wrong, trusting(accepted.clone())).await, Err(ConnectError::Auth { .. })));
+        let ftp = Ftp::connect(target, trusting(accepted)).await.unwrap();
         let base = paths::remote_join(&ftp.home().await.unwrap(), &format!("ramure-ftp-{}", uuid::Uuid::new_v4()));
         ftp.mkdir(&base).await.unwrap();
         assert_eq!(ftp.resolve(&base).await.unwrap(), base);
@@ -1042,28 +1029,5 @@ mod tests {
         ftp.remove_file(&file).await.unwrap();
         ftp.remove_dir(&base).await.unwrap();
         ftp.close().await;
-    }
-
-    #[test]
-    fn the_json_is_frozen() {
-        frozen::received("files", "Security", &[Security::Explicit, Security::Implicit, Security::None]);
-        let unverified = Unverified {
-            fingerprint: "SHA256:AA:BB".into(),
-            reason: "selfSigned".into(),
-            names: vec!["ftp.example.org".into()],
-            detail: "unknown issuer".into(),
-            issued_by: "Example".into(),
-            valid_from: Some(1_700_000_000),
-            valid_until: Some(1_800_000_000),
-            previous: Some("SHA256:CC:DD".into()),
-        };
-        let bare = Unverified { names: vec![], valid_from: None, valid_until: None, previous: None, ..unverified.clone() };
-        frozen::sent("files", "ConnectError", &[
-            ConnectError::NeedPassword { refused: true },
-            ConnectError::Auth { message: "The server refused the password.".into() },
-            ConnectError::Certificate(Box::new(unverified.clone())),
-            ConnectError::Other { message: "The server does not answer.".into() },
-        ]);
-        frozen::sent("files", "Unverified", &[unverified, bare]);
     }
 }

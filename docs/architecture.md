@@ -93,6 +93,9 @@ What was settled there holds for the next contexts:
 - **What only the adapters look into crosses the domain as a type parameter.** `SignIn<C>` opens and
   authenticates a connection `C`. It knows the port `SshConnection`, and not that russh is behind it;
   `compose` says what `C` is.
+- **A use case starts nothing in the background.** What goes on after its answer is another method,
+  that waits: `until_lost` returns when a connection drops. The command runs it beside, and sends
+  the event.
 
 **The tests.** A use case is tested on the ports in memory of `secondary/memory/`, without a
 database, a keyring, a disk or a server: `MemoryFs` even cuts its connection in the middle of a

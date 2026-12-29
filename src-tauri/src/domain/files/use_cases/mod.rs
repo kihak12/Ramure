@@ -1,6 +1,7 @@
 //! What Ramure does with the files. Only `compose` names these: the others use the primary ports.
 
 pub mod browse_files;
+pub mod connect_to_host;
 pub mod transfer_files;
 
 use std::collections::HashMap;

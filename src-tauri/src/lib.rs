@@ -3,7 +3,6 @@
 
 mod appicon;
 mod compose;
-mod files;
 #[cfg(test)]
 mod frozen;
 mod git;
@@ -56,7 +55,7 @@ pub fn run() {
         // not used: the window then opens where the system puts it.
         .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(WINDOW_STATE).build())
         // A file dropped where nothing takes it never replaces the page (guidelines, 9.24).
-        .plugin(files::dropped::guard());
+        .plugin(primary::tauri::dropped::guard());
     compose::states(builder)
         // Every window takes the icon that the user chose, as it opens (guidelines, 13.7).
         .on_page_load(|webview, payload| {
@@ -73,7 +72,7 @@ pub fn run() {
                 let _ = window.show();
                 let _ = window.set_focus();
                 // The files dropped onto the window from the system (guidelines, 9.24).
-                files::dropped::listen(&window);
+                primary::tauri::dropped::listen(&window);
             }
             compose::setup(app)?;
             if cfg!(debug_assertions) {
@@ -176,11 +175,11 @@ pub fn run() {
             primary::tauri::hosts::ssh_keys_list,
             primary::tauri::hosts::ssh_key_generate,
             primary::tauri::hosts::ssh_key_import,
-            files::dropped::files_dragged,
-            files::sftp_connect,
-            files::ftp_connect,
-            files::ftp_test,
-            files::sftp_close,
+            primary::tauri::dropped::files_dragged,
+            primary::tauri::files::sftp_connect,
+            primary::tauri::files::ftp_connect,
+            primary::tauri::files::ftp_test,
+            primary::tauri::files::sftp_close,
             primary::tauri::files::files_home,
             primary::tauri::files::files_list,
             primary::tauri::files::files_mkdir,

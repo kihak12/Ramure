@@ -15,7 +15,6 @@
       "src-tauri/src/update.rs"
     ],
     "domain/files": [
-      "src-tauri/src/files/mod.rs",
       "src/lib/files/opening.ts",
       "src/lib/files/speed.ts",
       "src/lib/files/types.ts"
@@ -153,9 +152,6 @@
       "src/lib/settings/settings.svelte.ts",
       "src/lib/settings/theme.svelte.ts"
     ],
-    "primary/tauri": [
-      "src-tauri/src/files/dropped.rs"
-    ],
     "primary/ui": [
       "src/lib/ui/Announcements.svelte",
       "src/lib/ui/Choice.svelte",
@@ -198,12 +194,6 @@
       "png",
       "src-tauri/src/lib.rs",
       "std::fs",
-      "tauri"
-    ],
-    "src-tauri/src/files/mod.rs": [
-      "src-tauri/src/secondary/ftp.rs",
-      "src-tauri/src/secondary/russh/dialer.rs",
-      "src-tauri/src/secondary/russh/sftp.rs",
       "tauri"
     ],
     "src-tauri/src/git/cleanup.rs": [

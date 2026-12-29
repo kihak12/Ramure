@@ -5,11 +5,15 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll};
 
 use async_trait::async_trait;
+use ramure_domain::files::model::connection::{ConnectError, Security, Unverified};
 use ramure_domain::files::model::entry::{Entry, Kind, Listing, Meta, Stamp};
 use ramure_domain::files::model::error::FsError;
 use ramure_domain::files::model::paths::Paths;
-use ramure_domain::files::ports::secondary::{FileSystem, Reader, Writer};
+use ramure_domain::files::ports::secondary::{FileSystem, FtpDialer, FtpTarget, Reader, SftpStarter, TrustCertificate, Writer};
+use ramure_domain::sessions::ports::secondary::SshConnection;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+
+use super::sessions::MemoryServer;
 
 /// The date of every file: they are told apart by their size.
 const WRITTEN: i64 = 1_700_000_000;
@@ -95,6 +99,11 @@ impl MemoryFs {
     pub fn cut_after(self, bytes: usize) -> Self {
         self.state().left = Some(bytes);
         self
+    }
+
+    /// Cuts the connection now.
+    pub fn cut(&self) {
+        self.state().lost = true;
     }
 
     /// The text of a file; none when there is no file there.
@@ -364,5 +373,91 @@ impl AsyncWrite for Open {
 
     fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
         Poll::Ready(self.state.lock().unwrap().pass(0).map(drop))
+    }
+}
+
+/// The files that SFTP shows on an SSH server; none on a server that has no SFTP.
+#[derive(Clone)]
+pub struct MemorySftp(pub Option<MemoryFs>);
+
+#[async_trait]
+impl SftpStarter<MemoryServer> for MemorySftp {
+    async fn start(&self, connection: MemoryServer) -> Result<Arc<dyn FileSystem>, String> {
+        match &self.0 {
+            Some(files) => Ok(Arc::new(files.clone())),
+            None => {
+                connection.close().await;
+                Err("The server did not start SFTP.".into())
+            }
+        }
+    }
+}
+
+/// An FTP server, that remembers what it was asked.
+#[derive(Clone)]
+pub struct MemoryFtp {
+    pub files: MemoryFs,
+    user: String,
+    password: String,
+    /// The fingerprint of its certificate, that this machine cannot verify.
+    certificate: Option<String>,
+    /// What is said of it when nothing answers.
+    down: Option<String>,
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+impl MemoryFtp {
+    pub fn new(user: &str, password: &str) -> Self {
+        MemoryFtp { files: MemoryFs::server(), user: user.into(), password: password.into(), certificate: None, down: None, asked: Arc::default() }
+    }
+
+    pub fn certificate(self, fingerprint: &str) -> Self {
+        MemoryFtp { certificate: Some(fingerprint.into()), ..self }
+    }
+
+    pub fn down(self, said: &str) -> Self {
+        MemoryFtp { down: Some(said.into()), ..self }
+    }
+
+    /// What was asked since the last call, in order.
+    pub fn asked(&self) -> Vec<String> {
+        std::mem::take(&mut self.asked.lock().unwrap())
+    }
+
+    /// Connects, up to the certificate.
+    fn reach(&self, target: &FtpTarget, trusts: &TrustCertificate) -> Result<(), ConnectError> {
+        self.asked.lock().unwrap().push(format!("reach {}:{}", target.host, target.port));
+        if let Some(said) = &self.down {
+            return Err(ConnectError::other(said.as_str()));
+        }
+        match &self.certificate {
+            Some(fingerprint) if target.security != Security::None && !trusts(fingerprint) => Err(ConnectError::Certificate(Box::new(Unverified {
+                fingerprint: fingerprint.clone(),
+                reason: "selfSigned".into(),
+                names: vec![],
+                detail: String::new(),
+                issued_by: String::new(),
+                valid_from: None,
+                valid_until: None,
+                previous: None,
+            }))),
+            _ => Ok(()),
+        }
+    }
+}
+
+#[async_trait]
+impl FtpDialer for MemoryFtp {
+    async fn dial(&self, target: FtpTarget, trusts: TrustCertificate) -> Result<Arc<dyn FileSystem>, ConnectError> {
+        self.reach(&target, &trusts)?;
+        self.asked.lock().unwrap().push(format!("sign in {} with {}", target.user, target.password));
+        if (&target.user, &target.password) != (&self.user, &self.password) {
+            return Err(ConnectError::Auth { message: "The server refused the user or the password.".into() });
+        }
+        Ok(Arc::new(self.files.clone()))
+    }
+
+    async fn check_certificate(&self, target: &FtpTarget, trusts: TrustCertificate) -> Result<(), ConnectError> {
+        self.reach(target, &trusts)
     }
 }
