@@ -4,6 +4,10 @@
 
 use std::sync::Arc;
 
+use ramure_domain::files::ports::primary::{BrowseFiles, TransferFiles};
+use ramure_domain::files::use_cases::Places;
+use ramure_domain::files::use_cases::browse_files::Browse;
+use ramure_domain::files::use_cases::transfer_files::Transfers;
 use ramure_domain::hosts::ports::primary::{ExchangeHosts, ManageHosts, ManageKeys, ManageSecrets};
 use ramure_domain::hosts::use_cases::Book;
 use ramure_domain::hosts::use_cases::exchange_hosts::Exchange;
@@ -14,6 +18,7 @@ use ramure_domain::shared::model::user::User;
 use tauri::{App, Builder, Emitter, Manager, Wry};
 
 use crate::secondary::keyring::SystemKeyring;
+use crate::secondary::local_fs::LocalFs;
 use crate::secondary::openssh::OpenSsh;
 use crate::secondary::sqlite::Store;
 use crate::secondary::system::imports::SystemHostFiles;
@@ -32,11 +37,16 @@ pub fn states(builder: Builder<Wry>) -> Builder<Wry> {
     let user = system::user();
     let keys = Keys { files: Arc::new(OpenSsh(user.clone())) };
     let secrets = Secrets { store: Arc::new(SystemKeyring), user: user.clone() };
+    let places = Arc::new(Places::of(Arc::new(LocalFs(user.clone()))));
+    let browse = Browse { places: places.clone() };
+    let transfers = Transfers::new(places.clone(), Arc::new(System));
     builder
         .manage(Arc::new(keys) as Arc<dyn ManageKeys>)
         .manage(Arc::new(secrets) as Arc<dyn ManageSecrets>)
         .manage(ssh::SshState::default())
-        .manage(files::FilesState::of(user.clone()))
+        .manage(Arc::new(browse) as Arc<dyn BrowseFiles>)
+        .manage(Arc::new(transfers) as Arc<dyn TransferFiles>)
+        .manage(places)
         .manage(files::dropped::Dragged::default())
         .manage(local::LocalState::default())
         .manage(git::clone::CloneState::default())

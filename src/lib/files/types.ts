@@ -36,7 +36,7 @@ export interface Listing {
 
 export type FsError = { kind: 'lost' } | { kind: 'canceled' } | { kind: 'other'; message: string };
 
-/** A certificate of an FTPS server that this machine could not verify (src-tauri/src/files/ftp.rs). */
+/** A certificate of an FTPS server that this machine could not verify (src-tauri/src/secondary/ftp.rs). */
 export interface Unverified {
   fingerprint: string;
   reason: 'selfSigned' | 'otherName' | 'expired' | 'notYetValid' | 'unknownIssuer' | 'other';
@@ -105,7 +105,7 @@ export interface Summary {
   failed: { path: string; reason: string }[];
 }
 
-/** What a copy does with a name the folder it goes into already has (src-tauri/src/files/transfer.rs). */
+/** What a copy does with a name the folder it goes into already has (src-tauri/src/domain/files/model/transfer.rs). */
 export type Taken = 'skip' | 'replace' | 'keepBoth';
 
 /**

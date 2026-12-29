@@ -5,99 +5,26 @@
 //! on; a lost connection or a cancel stops it. A file left half written is deleted: the files
 //! already copied stay.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex};
 
-use ramure_domain::files::model::paths;
-use serde::{Deserialize, Serialize};
-use tauri::ipc::Channel;
-use tauri::State;
+use async_trait::async_trait;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use super::{FilesState, Fs, FsError, Kind, Meta, Place};
+use super::Places;
+use crate::files::model::entry::{Kind, Meta};
+use crate::files::model::error::FsError;
+use crate::files::model::paths;
+use crate::files::model::transfer::{Failure, Progress, Summary, Taken, TransferParams, numbered};
+use crate::files::ports::primary::{Report, TransferFiles};
+use crate::files::ports::secondary::FileSystem;
+use crate::shared::ports::secondary::Clock;
 
 /// The size of a read: large enough for the parallel requests of SFTP to fill the network.
 const CHUNK: usize = 256 * 1024;
-/// The least time between two progress reports.
-const REPORT_EVERY: Duration = Duration::from_millis(100);
-
-#[derive(Deserialize)]
-#[cfg_attr(test, derive(serde::Serialize))]
-#[serde(rename_all = "camelCase")]
-pub struct TransferParams {
-    /// Chosen by the interface: `transfer_cancel` names it.
-    id: u32,
-    from: Place,
-    to: Place,
-    /// Files and folders of `from`.
-    sources: Vec<String>,
-    /// The folder of `to` they are copied into.
-    dest: String,
-    /// What to do with an item whose name `dest` already has.
-    #[serde(default)]
-    taken: Taken,
-}
-
-/// What a copy does with an item whose name the folder it goes into already has.
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
-#[cfg_attr(test, derive(serde::Serialize))]
-#[serde(rename_all = "camelCase")]
-pub enum Taken {
-    /// It is left out.
-    #[default]
-    Skip,
-    /// It replaces what is there; a folder is merged into the one there.
-    Replace,
-    /// It is copied under a free name, "report (1).pdf", and both are kept.
-    KeepBoth,
-}
-
-/// `name` with the number `n`: "report (1).pdf", the number before the extension of a file, after
-/// the whole name of a folder or of a file whose only dot leads (".bashrc (1)").
-pub fn numbered(name: &str, is_dir: bool, n: u32) -> String {
-    let (stem, ext) = match name.rfind('.') {
-        Some(dot) if !is_dir && dot > 0 => name.split_at(dot),
-        _ => (name, ""),
-    };
-    format!("{stem} ({n}){ext}")
-}
-
-#[derive(Clone, Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Progress {
-    /// Still counting what there is to copy.
-    pub counting: bool,
-    pub files_total: u64,
-    pub files_done: u64,
-    pub bytes_total: u64,
-    pub bytes_done: u64,
-    /// The file being copied, from the folder it is copied into.
-    pub current: String,
-}
-
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Failure {
-    pub path: String,
-    pub reason: String,
-}
-
-#[derive(Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Summary {
-    pub files: u64,
-    pub folders: u64,
-    pub bytes: u64,
-    /// Names left out because the folder already had them.
-    pub skipped: Vec<String>,
-    /// Names copied under another one because the folder already had them: [name, new name].
-    pub renamed: Vec<(String, String)>,
-    /// Links to folders, which are not followed: what they lead to is not copied.
-    pub links: Vec<String>,
-    /// What could not be copied, and why. The rest was.
-    pub failed: Vec<Failure>,
-}
+/// The least time between two progress reports, in milliseconds.
+const REPORT_EVERY: i64 = 100;
 
 /// One thing to copy: a folder to create, or a file to write.
 struct Item {
@@ -115,7 +42,7 @@ enum Followed {
     Nothing,
 }
 
-async fn follow(fs: &Fs, path: &str, meta: Meta) -> Result<Followed, FsError> {
+async fn follow(fs: &dyn FileSystem, path: &str, meta: Meta) -> Result<Followed, FsError> {
     if meta.kind != Kind::Link {
         return Ok(match meta.kind {
             Kind::Dir => Followed::Folder,
@@ -137,8 +64,8 @@ fn stop_if_canceled(cancel: &AtomicBool) -> Result<(), FsError> {
 
 /// What a transfer copies, from where to where.
 pub struct Job<'a> {
-    pub from: &'a Fs,
-    pub to: &'a Fs,
+    pub from: &'a dyn FileSystem,
+    pub to: &'a dyn FileSystem,
     /// The two places are one: a file is never copied onto itself, nor a folder into itself.
     pub same: bool,
     pub sources: &'a [String],
@@ -154,24 +81,23 @@ async fn count(job: &Job<'_>, cancel: &AtomicBool, summary: &mut Summary) -> Res
     let Job { from, to, same, sources, dest, taken } = *job;
     let mut items = Vec::new();
     // The names of a server are not trusted: one may be a path that leads out of the folder.
-    let to_local = matches!(to, Fs::Local(_)) && !matches!(from, Fs::Local(_));
-    let refused = |name: &str| to_local && !paths::stays_in_folder(name, cfg!(windows));
+    let refused = |name: &str| !from.trusts_names() && !to.paths().accepts(name);
     // The names this copy brings, and the free names it chose: none is given twice.
-    let mut claimed: std::collections::HashSet<String> = sources.iter().map(|source| from.name_of(source)).collect();
+    let mut claimed: std::collections::HashSet<String> = sources.iter().map(|source| from.paths().name_of(source)).collect();
     for source in sources {
         stop_if_canceled(cancel)?;
-        let name = from.name_of(source);
+        let name = from.paths().name_of(source);
         if refused(&name) {
             summary.failed.push(Failure { path: name, reason: NOT_A_NAME.into() });
             continue;
         }
-        let mut target = to.join(dest, &name);
+        let mut target = to.paths().join(dest, &name);
         let mut rel = name.clone();
         if same && target == *source {
             summary.failed.push(Failure { path: name, reason: "It is already in this folder.".into() });
             continue;
         }
-        if same && paths::inside(source, dest, matches!(from, Fs::Local(_))) {
+        if same && from.paths().inside(source, dest) {
             summary.failed.push(Failure { path: name, reason: "A folder cannot be copied into itself.".into() });
             continue;
         }
@@ -196,12 +122,12 @@ async fn count(job: &Job<'_>, cancel: &AtomicBool, summary: &mut Summary) -> Res
                 let fresh = loop {
                     let candidate = numbered(&name, is_dir, n);
                     n += 1;
-                    if !claimed.contains(&candidate) && to.lstat(&to.join(dest, &candidate)).await?.is_none() {
+                    if !claimed.contains(&candidate) && to.lstat(&to.paths().join(dest, &candidate)).await?.is_none() {
                         break candidate;
                     }
                 };
                 claimed.insert(fresh.clone());
-                target = to.join(dest, &fresh);
+                target = to.paths().join(dest, &fresh);
                 summary.renamed.push((name.clone(), fresh.clone()));
                 rel = fresh;
             } else if there.is_dir() != is_dir {
@@ -239,7 +165,7 @@ async fn count(job: &Job<'_>, cancel: &AtomicBool, summary: &mut Summary) -> Res
                             summary.failed.push(Failure { path: format!("{rel}/{child}"), reason: NOT_A_NAME.into() });
                             continue;
                         }
-                        let (src, dst, rel) = (from.join(&src, &child), to.join(&dst, &child), format!("{rel}/{child}"));
+                        let (src, dst, rel) = (from.paths().join(&src, &child), to.paths().join(&dst, &child), format!("{rel}/{child}"));
                         match follow(from, &src, meta).await? {
                             Followed::Folder if meta.kind == Kind::Link => summary.links.push(rel),
                             Followed::Folder => pending.push((src, dst, rel)),
@@ -259,12 +185,12 @@ async fn count(job: &Job<'_>, cancel: &AtomicBool, summary: &mut Summary) -> Res
 /// Copies one file: the bytes written, or why it could not be copied. A lost connection or a
 /// cancel stops the whole transfer.
 async fn copy_file(
-    from: &Fs,
-    to: &Fs,
+    from: &dyn FileSystem,
+    to: &dyn FileSystem,
     item: &Item,
     cancel: &AtomicBool,
     progress: &mut Progress,
-    report: &mut impl FnMut(&Progress, bool),
+    report: &mut (impl FnMut(&Progress, bool) + Send),
 ) -> Result<Result<u64, String>, FsError> {
     let lost = || from.is_lost() || to.is_lost();
     let mut reader = match from.reader(&item.src).await {
@@ -274,9 +200,9 @@ async fn copy_file(
     };
     // The file is written under a name of its own, then renamed: a file already there is replaced
     // only by a whole one, and a transfer that stops leaves no half file under the real name.
-    let name = to.name_of(&item.dst);
-    let part = match to.parent_of(&item.dst) {
-        Some(dir) => to.join(&dir, &paths::part_name(&name)),
+    let name = to.paths().name_of(&item.dst);
+    let part = match to.paths().parent_of(&item.dst) {
+        Some(dir) => to.paths().join(&dir, &paths::part_name(&name)),
         None => return Ok(Err("The root of the disk cannot be written.".into())),
     };
     let mut writer = match to.writer(&part).await {
@@ -316,7 +242,7 @@ async fn copy_file(
     let outcome = match outcome {
         Ok(()) => {
             if let Some(mode) = item.meta.mode {
-                to.set_mode(&part, mode).await;
+                to.set_mode(&part, mode & 0o7777).await;
             }
             put_in_place(to, &part, &item.dst).await.map_err(|e| match e {
                 FsError::Lost => Err(FsError::Lost),
@@ -341,25 +267,19 @@ async fn copy_file(
     }
 }
 
-/// Gives the written file its real name, in place of the file that may be there. A server
-/// refuses to rename onto a file that exists (SFTP version 3): the old one goes first, once the
+/// Gives the written file its real name, in place of the file that may be there. A server may
+/// refuse to rename onto a file that exists (SFTP version 3): the old one goes first, once the
 /// new one is whole.
-async fn put_in_place(to: &Fs, part: &str, dst: &str) -> Result<(), FsError> {
-    match to {
-        // The system replaces the file in one step, on Windows as on Linux.
-        Fs::Local(_) => to.rename(part, dst).await,
-        Fs::Remote(_) | Fs::Ftp(_) => {
-            if to.lstat(dst).await?.is_some() {
-                to.remove_file(dst).await?;
-            }
-            to.rename(part, dst).await
-        }
+async fn put_in_place(to: &dyn FileSystem, part: &str, dst: &str) -> Result<(), FsError> {
+    if !to.replaces_in_one_step() && to.lstat(dst).await?.is_some() {
+        to.remove_file(dst).await?;
     }
+    to.rename(part, dst).await
 }
 
 /// Copies `sources` into the folder `dest`. `report` hears the progress, at most every 100 ms
 /// unless it is asked for at once (`true`).
-pub async fn run(job: &Job<'_>, cancel: &AtomicBool, mut report: impl FnMut(&Progress, bool)) -> Result<Summary, FsError> {
+pub async fn run(job: &Job<'_>, cancel: &AtomicBool, mut report: impl FnMut(&Progress, bool) + Send) -> Result<Summary, FsError> {
     let Job { from, to, dest, .. } = *job;
     let mut summary = Summary::default();
     let mut progress = Progress { counting: true, ..Progress::default() };
@@ -418,264 +338,308 @@ pub async fn run(job: &Job<'_>, cancel: &AtomicBool, mut report: impl FnMut(&Pro
     Ok(summary)
 }
 
-/// Copies files and folders from one place to another, and says the progress on `on_progress`.
-/// It returns once the transfer is over.
-#[tauri::command]
-pub async fn transfer_start(state: State<'_, FilesState>, params: TransferParams, on_progress: Channel<Progress>) -> Result<Summary, FsError> {
-    let from = state.fs(params.from)?;
-    let to = state.fs(params.to)?;
-    let cancel = Arc::new(AtomicBool::new(false));
-    if let Ok(mut transfers) = state.transfers.lock() {
-        transfers.insert(params.id, cancel.clone());
-    }
-    let mut last = Instant::now() - REPORT_EVERY;
-    let job = Job {
-        from: &from,
-        to: &to,
-        same: params.from == params.to,
-        sources: &params.sources,
-        dest: &params.dest,
-        taken: params.taken,
-    };
-    let result = run(&job, &cancel, |progress, now| {
-        if now || last.elapsed() >= REPORT_EVERY {
-            last = Instant::now();
-            let _ = on_progress.send(progress.clone());
-        }
-    })
-    .await;
-    if let Ok(mut transfers) = state.transfers.lock() {
-        transfers.remove(&params.id);
-    }
-    result
+pub struct Transfers {
+    places: Arc<Places>,
+    clock: Arc<dyn Clock>,
+    /// The transfers under way, by the id the interface gave them: setting the flag cancels one.
+    under_way: Mutex<HashMap<u32, Arc<AtomicBool>>>,
 }
 
-/// Stops a transfer: the file being written is deleted, the files already copied stay.
-#[tauri::command]
-pub fn transfer_cancel(state: State<'_, FilesState>, id: u32) {
-    if let Some(flag) = state.transfers.lock().ok().and_then(|transfers| transfers.get(&id).cloned()) {
-        flag.store(true, Ordering::Relaxed);
+impl Transfers {
+    pub fn new(places: Arc<Places>, clock: Arc<dyn Clock>) -> Self {
+        Transfers { places, clock, under_way: Mutex::default() }
+    }
+}
+
+#[async_trait]
+impl TransferFiles for Transfers {
+    async fn start(&self, params: TransferParams, report: &mut Report<'_>) -> Result<Summary, FsError> {
+        let from = self.places.at(params.from)?;
+        let to = self.places.at(params.to)?;
+        let cancel = Arc::new(AtomicBool::new(false));
+        if let Ok(mut under_way) = self.under_way.lock() {
+            under_way.insert(params.id, cancel.clone());
+        }
+        let job = Job {
+            from: &*from,
+            to: &*to,
+            same: params.from == params.to,
+            sources: &params.sources,
+            dest: &params.dest,
+            taken: params.taken,
+        };
+        let mut last = None;
+        let result = run(&job, &cancel, |progress: &Progress, at_once: bool| {
+            let now = self.clock.now();
+            // A clock set back does not silence what is left of the transfer.
+            if at_once || last.is_none_or(|last: i64| (now - last).abs() >= REPORT_EVERY) {
+                last = Some(now);
+                report(progress);
+            }
+        })
+        .await;
+        if let Ok(mut under_way) = self.under_way.lock() {
+            under_way.remove(&params.id);
+        }
+        result
+    }
+
+    fn cancel(&self, id: u32) {
+        if let Some(flag) = self.under_way.lock().ok().and_then(|under_way| under_way.get(&id).cloned()) {
+            flag.store(true, Ordering::Relaxed);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frozen;
-    use ramure_domain::shared::model::user::User;
-    use std::path::PathBuf;
+    use crate::files::model::place::Place;
+    use crate::memory::files::MemoryFs;
+    use crate::memory::shared::Counter;
 
-    fn scratch(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ramure-{tag}-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    fn s(path: &std::path::Path) -> String {
-        path.to_string_lossy().to_string()
-    }
-
-    async fn copy(sources: &[PathBuf], dest: &std::path::Path, replace: bool) -> Result<Summary, FsError> {
-        copy_as(sources, dest, if replace { Taken::Replace } else { Taken::Skip }).await
-    }
-
-    async fn copy_as(sources: &[PathBuf], dest: &std::path::Path, taken: Taken) -> Result<Summary, FsError> {
-        let sources: Vec<String> = sources.iter().map(|p| s(p)).collect();
+    async fn copy(from: &MemoryFs, to: &MemoryFs, sources: &[&str], dest: &str, taken: Taken) -> Result<Summary, FsError> {
+        let sources: Vec<String> = sources.iter().map(|source| source.to_string()).collect();
         let cancel = AtomicBool::new(false);
-        let dest = s(dest);
-        let job = Job { from: &Fs::Local(User::default()), to: &Fs::Local(User::default()), same: true, sources: &sources, dest: &dest, taken };
-        run(&job, &cancel, |_, _| {}).await
+        run(&Job { from, to, same: false, sources: &sources, dest, taken }, &cancel, |_, _| {}).await
+    }
+
+    /// The same, from one folder to another of one place.
+    async fn copy_within(fs: &MemoryFs, sources: &[&str], dest: &str, taken: Taken) -> Result<Summary, FsError> {
+        let sources: Vec<String> = sources.iter().map(|source| source.to_string()).collect();
+        let cancel = AtomicBool::new(false);
+        run(&Job { from: fs, to: fs, same: true, sources: &sources, dest, taken }, &cancel, |_, _| {}).await
+    }
+
+    fn reasons(summary: &Summary) -> Vec<(&str, &str)> {
+        summary.failed.iter().map(|failure| (failure.path.as_str(), failure.reason.as_str())).collect()
     }
 
     #[tokio::test]
     async fn a_folder_is_copied_with_what_it_holds() {
-        let src = scratch("src");
-        let dest = scratch("dest");
-        std::fs::create_dir_all(src.join("site/css")).unwrap();
-        std::fs::write(src.join("site/index.html"), b"<h1>hi</h1>").unwrap();
-        std::fs::write(src.join("site/css/main.css"), vec![7u8; 600_000]).unwrap();
-        std::fs::create_dir_all(src.join("site/empty")).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::write(src.join("site/run.sh"), b"#!/bin/sh\n").unwrap();
-            std::fs::set_permissions(src.join("site/run.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
-            std::os::unix::fs::symlink(&dest, src.join("site/elsewhere")).unwrap();
-        }
-
-        let summary = copy(&[src.join("site")], &dest, false).await.unwrap();
-        assert_eq!(std::fs::read(dest.join("site/index.html")).unwrap(), b"<h1>hi</h1>");
-        assert_eq!(std::fs::read(dest.join("site/css/main.css")).unwrap().len(), 600_000);
-        assert!(dest.join("site/empty").is_dir());
-        assert_eq!(summary.folders, 3);
-        assert!(summary.failed.is_empty(), "{:?}", summary.failed);
-        // Nothing is left under the name of a file being written.
-        let names: Vec<String> = std::fs::read_dir(dest.join("site")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
-        assert!(names.iter().all(|n| !n.ends_with(".ramure-part")), "{names:?}");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(dest.join("site/run.sh")).unwrap().permissions().mode() & 0o777, 0o755);
-            // A link to a folder is not followed.
-            assert_eq!(summary.links, vec!["site/elsewhere".to_string()]);
-            assert!(!dest.join("site/elsewhere").exists());
-        }
-        std::fs::remove_dir_all(&src).unwrap();
-        std::fs::remove_dir_all(&dest).unwrap();
+        let big = "7".repeat(600_000);
+        let machine = MemoryFs::machine()
+            .file("/src/site/index.html", "<h1>hi</h1>")
+            .file("/src/site/css/main.css", &big)
+            .folder("/src/site/empty")
+            .file("/src/site/run.sh", "#!/bin/sh\n")
+            .mode("/src/site/run.sh", 0o755)
+            .link("/src/site/elsewhere", "/home/ada")
+            .link("/src/site/home.html", "/src/site/index.html")
+            .link("/src/site/broken", "/nowhere");
+        let server = MemoryFs::server().folder("/srv");
+        let summary = copy(&machine, &server, &["/src/site"], "/srv", Taken::Skip).await.unwrap();
+        // The links to a file are copied as files, and nothing is left under the name of a file
+        // being written.
+        assert_eq!(server.tree("/srv"), ["site", "site/css", "site/css/main.css", "site/empty", "site/home.html", "site/index.html", "site/run.sh"]);
+        assert_eq!(server.text("/srv/site/css/main.css"), Some(big));
+        assert_eq!(server.text("/srv/site/home.html").as_deref(), Some("<h1>hi</h1>"));
+        assert_eq!(server.mode_of("/srv/site/run.sh"), Some(0o755));
+        assert_eq!((summary.folders, summary.files), (3, 4));
+        // A link to a folder is not followed, and one that leads nowhere is said.
+        assert_eq!(summary.links, ["site/elsewhere"]);
+        assert_eq!(reasons(&summary), [("site/broken", "It is neither a file nor a folder.")]);
     }
 
     #[tokio::test]
     async fn a_name_already_there_is_skipped_or_replaced() {
-        let src = scratch("src");
-        let dest = scratch("dest");
-        std::fs::write(src.join("a.txt"), b"new").unwrap();
-        std::fs::write(dest.join("a.txt"), b"old").unwrap();
+        // This machine replaces the file in one step; a server refuses the rename, and the old file
+        // goes first.
+        for to in [MemoryFs::machine(), MemoryFs::server()] {
+            let from = MemoryFs::machine().file("/src/a.txt", "new");
+            let to = to.file("/dest/a.txt", "old");
+            let summary = copy(&from, &to, &["/src/a.txt"], "/dest", Taken::Skip).await.unwrap();
+            assert_eq!((summary.files, summary.skipped.as_slice()), (0, ["a.txt".to_string()].as_slice()));
+            assert_eq!(to.text("/dest/a.txt").as_deref(), Some("old"));
 
-        let summary = copy(&[src.join("a.txt")], &dest, false).await.unwrap();
-        assert_eq!(summary.skipped, vec!["a.txt".to_string()]);
-        assert_eq!(std::fs::read(dest.join("a.txt")).unwrap(), b"old");
-
-        let summary = copy(&[src.join("a.txt")], &dest, true).await.unwrap();
-        assert_eq!(summary.files, 1);
-        assert_eq!(std::fs::read(dest.join("a.txt")).unwrap(), b"new");
-        std::fs::remove_dir_all(&src).unwrap();
-        std::fs::remove_dir_all(&dest).unwrap();
-    }
-
-    #[test]
-    fn a_number_goes_before_the_extension_of_a_file() {
-        assert_eq!(numbered("report.pdf", false, 1), "report (1).pdf");
-        assert_eq!(numbered("archive.tar.gz", false, 2), "archive.tar (2).gz");
-        assert_eq!(numbered(".bashrc", false, 1), ".bashrc (1)");
-        assert_eq!(numbered("notes", false, 1), "notes (1)");
-        assert_eq!(numbered("site.v2", true, 1), "site.v2 (1)");
+            let summary = copy(&from, &to, &["/src/a.txt"], "/dest", Taken::Replace).await.unwrap();
+            assert_eq!((summary.files, reasons(&summary)), (1, vec![]));
+            assert_eq!(to.text("/dest/a.txt").as_deref(), Some("new"));
+            assert_eq!(to.tree("/dest"), ["a.txt"]);
+        }
     }
 
     #[tokio::test]
     async fn keeping_both_copies_under_the_first_free_name() {
-        let src = scratch("src");
-        let dest = scratch("dest");
-        std::fs::write(src.join("a.txt"), b"new").unwrap();
-        std::fs::write(src.join("a (1).txt"), b"other").unwrap();
-        std::fs::create_dir_all(src.join("conf")).unwrap();
-        std::fs::write(src.join("conf/x"), b"x").unwrap();
-        std::fs::write(dest.join("a.txt"), b"old").unwrap();
-        std::fs::write(dest.join("a (2).txt"), b"older").unwrap();
-        std::fs::create_dir_all(dest.join("conf")).unwrap();
-
-        let summary = copy_as(&[src.join("a.txt"), src.join("a (1).txt"), src.join("conf")], &dest, Taken::KeepBoth).await.unwrap();
+        let from = MemoryFs::machine().file("/src/a.txt", "new").file("/src/a (1).txt", "other").file("/src/conf/x", "x");
+        let to = MemoryFs::server().file("/dest/a.txt", "old").file("/dest/a (2).txt", "older").folder("/dest/conf");
+        let summary = copy(&from, &to, &["/src/a.txt", "/src/a (1).txt", "/src/conf"], "/dest", Taken::KeepBoth).await.unwrap();
         // "a (1).txt" is a name this copy brings, "a (2).txt" one the folder has: "a (3).txt" is free.
-        assert_eq!(summary.renamed, vec![("a.txt".to_string(), "a (3).txt".to_string()), ("conf".to_string(), "conf (1)".to_string())]);
-        assert_eq!(std::fs::read(dest.join("a.txt")).unwrap(), b"old");
-        assert_eq!(std::fs::read(dest.join("a (3).txt")).unwrap(), b"new");
-        assert_eq!(std::fs::read(dest.join("a (1).txt")).unwrap(), b"other");
-        assert_eq!(std::fs::read(dest.join("a (2).txt")).unwrap(), b"older");
+        assert_eq!(summary.renamed, [("a.txt".to_string(), "a (3).txt".to_string()), ("conf".to_string(), "conf (1)".to_string())]);
         // A folder is copied whole beside the one there, never merged.
-        assert_eq!(std::fs::read(dest.join("conf (1)/x")).unwrap(), b"x");
-        assert!(!dest.join("conf/x").exists());
-        std::fs::remove_dir_all(&src).unwrap();
-        std::fs::remove_dir_all(&dest).unwrap();
+        assert_eq!(to.tree("/dest"), ["a (1).txt", "a (2).txt", "a (3).txt", "a.txt", "conf", "conf (1)", "conf (1)/x"]);
+        let texts = ["a.txt", "a (1).txt", "a (2).txt", "a (3).txt"].map(|name| to.text(&format!("/dest/{name}")).unwrap());
+        assert_eq!(texts, ["old", "other", "older", "new"]);
     }
 
     #[tokio::test]
     async fn a_folder_replaces_a_folder_by_merging_but_never_a_file() {
-        let src = scratch("src");
-        let dest = scratch("dest");
-        std::fs::create_dir_all(src.join("conf")).unwrap();
-        std::fs::write(src.join("conf/a"), b"new").unwrap();
-        std::fs::create_dir_all(dest.join("conf")).unwrap();
-        std::fs::write(dest.join("conf/a"), b"old").unwrap();
-        std::fs::write(dest.join("conf/b"), b"kept").unwrap();
-        std::fs::create_dir_all(src.join("data")).unwrap();
-        std::fs::write(dest.join("data"), b"a file").unwrap();
-
-        let summary = copy(&[src.join("conf"), src.join("data")], &dest, true).await.unwrap();
-        assert_eq!(std::fs::read(dest.join("conf/a")).unwrap(), b"new");
-        assert_eq!(std::fs::read(dest.join("conf/b")).unwrap(), b"kept");
-        assert_eq!(summary.failed.len(), 1);
-        assert_eq!(summary.failed[0].path, "data");
-        assert_eq!(std::fs::read(dest.join("data")).unwrap(), b"a file");
-        std::fs::remove_dir_all(&src).unwrap();
-        std::fs::remove_dir_all(&dest).unwrap();
+        let from = MemoryFs::machine().file("/src/conf/a", "new").folder("/src/data").file("/src/notes", "a file");
+        let to = MemoryFs::server().file("/dest/conf/a", "old").file("/dest/conf/b", "kept").file("/dest/data", "a file").folder("/dest/notes");
+        let summary = copy(&from, &to, &["/src/conf", "/src/data", "/src/notes"], "/dest", Taken::Replace).await.unwrap();
+        assert_eq!(to.text("/dest/conf/a").as_deref(), Some("new"));
+        assert_eq!(to.text("/dest/conf/b").as_deref(), Some("kept"));
+        assert_eq!(to.text("/dest/data").as_deref(), Some("a file"));
+        assert_eq!(
+            reasons(&summary),
+            [
+                ("data", "The folder has a file of that name: rename one of them first."),
+                ("notes", "The folder has a folder of that name: rename one of them first.")
+            ]
+        );
     }
 
     #[tokio::test]
     async fn a_file_is_never_copied_onto_itself_nor_a_folder_into_itself() {
-        let src = scratch("src");
-        std::fs::write(src.join("a.txt"), b"keep me").unwrap();
-        std::fs::create_dir_all(src.join("app/build")).unwrap();
+        let server = MemoryFs::server().file("/srv/a.txt", "keep me").folder("/srv/app/build");
+        let summary = copy_within(&server, &["/srv/a.txt"], "/srv", Taken::Replace).await.unwrap();
+        assert_eq!(reasons(&summary), [("a.txt", "It is already in this folder.")]);
+        assert_eq!(server.text("/srv/a.txt").as_deref(), Some("keep me"));
+        let summary = copy_within(&server, &["/srv/app"], "/srv/app/build", Taken::Replace).await.unwrap();
+        assert_eq!(reasons(&summary), [("app", "A folder cannot be copied into itself.")]);
+        assert_eq!(server.tree("/srv/app"), ["build"]);
+    }
 
-        let summary = copy(&[src.join("a.txt")], &src, true).await.unwrap();
-        assert_eq!(summary.failed[0].reason, "It is already in this folder.");
-        assert_eq!(std::fs::read(src.join("a.txt")).unwrap(), b"keep me");
+    #[tokio::test]
+    async fn a_name_that_leads_out_of_the_folder_is_refused_on_this_machine() {
+        let server = MemoryFs::server().file("/srv/site/index.html", "hi").lie("/srv/site", "../../.bashrc");
+        let machine = MemoryFs::machine().folder("/dest");
+        let summary = copy(&server, &machine, &["/srv/site"], "/dest", Taken::Replace).await.unwrap();
+        assert_eq!(reasons(&summary), [("site/../../.bashrc", NOT_A_NAME)]);
+        assert_eq!(machine.tree("/dest"), ["site", "site/index.html"]);
+    }
 
-        let summary = copy(&[src.join("app")], &src.join("app/build"), true).await.unwrap();
-        assert_eq!(summary.failed[0].reason, "A folder cannot be copied into itself.");
-        assert!(!src.join("app/build/app").exists());
-        std::fs::remove_dir_all(&src).unwrap();
+    #[tokio::test]
+    async fn what_cannot_be_copied_is_said_and_the_rest_goes_on() {
+        let from = MemoryFs::server().file("/srv/site/a", "a").file("/srv/site/secret", "b").file("/srv/site/private/c", "c").file("/srv/site/z", "z");
+        let from = from.deny("/srv/site/secret").deny("/srv/site/private");
+        let to = MemoryFs::machine().folder("/dest");
+        let summary = copy(&from, &to, &["/srv/site", "/srv/gone"], "/dest", Taken::Skip).await.unwrap();
+        assert_eq!(
+            reasons(&summary),
+            [
+                ("site/private", "Access denied to /srv/site/private."),
+                ("gone", "It no longer exists."),
+                ("site/secret", "Access denied to /srv/site/secret.")
+            ]
+        );
+        assert_eq!(to.tree("/dest"), ["site", "site/a", "site/z"]);
+        // The folder to copy into has to be there.
+        let gone = copy(&from, &to, &["/srv/site"], "/nowhere", Taken::Skip).await.unwrap_err();
+        assert_eq!(gone.message(), "/nowhere does not exist, or no longer does.");
+        let file = copy(&from, &to, &["/srv/site"], "/dest/site/a", Taken::Skip).await.unwrap_err();
+        assert_eq!(file.message(), "/dest/site/a is not a folder.");
+    }
+
+    #[tokio::test]
+    async fn a_connection_cut_while_reading_stops_the_transfer_and_leaves_no_half_file() {
+        // The first file goes through, and the connection is cut in the middle of the second one.
+        let server = MemoryFs::server().file("/srv/a", "a".repeat(1000)).file("/srv/b", "b".repeat(1000)).file("/srv/c", "c").cut_after(1500);
+        let machine = MemoryFs::machine().file("/dest/b", "old");
+        let stopped = copy(&server, &machine, &["/srv/a", "/srv/b", "/srv/c"], "/dest", Taken::Replace).await;
+        assert_eq!(stopped.unwrap_err(), FsError::Lost);
+        assert_eq!(machine.tree("/dest"), ["a", "b"]);
+        assert_eq!(machine.text("/dest/a").map(|text| text.len()), Some(1000));
+        // The file that was to be replaced is still the old one.
+        assert_eq!(machine.text("/dest/b").as_deref(), Some("old"));
+    }
+
+    #[tokio::test]
+    async fn a_connection_cut_while_writing_never_touches_the_file_under_its_name() {
+        let machine = MemoryFs::machine().file("/src/b", "b".repeat(1000)).file("/src/c", "c");
+        let server = MemoryFs::server().file("/srv/b", "old").cut_after(400);
+        let stopped = copy(&machine, &server, &["/src/b", "/src/c"], "/srv", Taken::Replace).await;
+        assert_eq!(stopped.unwrap_err(), FsError::Lost);
+        assert_eq!(server.text("/srv/b").as_deref(), Some("old"));
+        // The part that went through cannot be deleted any more: it keeps the name of a part.
+        assert_eq!(server.tree("/srv"), [".b.ramure-part", "b"]);
+    }
+
+    #[tokio::test]
+    async fn a_connection_already_lost_is_said_as_such() {
+        let (server, machine) = (MemoryFs::server().file("/srv/a", "a"), MemoryFs::machine().folder("/dest"));
+        server.close().await;
+        assert_eq!(copy(&server, &machine, &["/srv/a"], "/dest", Taken::Skip).await.unwrap_err(), FsError::Lost);
+        assert_eq!(copy(&machine, &server, &["/dest"], "/srv", Taken::Skip).await.unwrap_err(), FsError::Lost);
     }
 
     #[tokio::test]
     async fn a_canceled_transfer_stops_before_copying() {
-        let src = scratch("src");
-        let dest = scratch("dest");
-        std::fs::write(src.join("a.txt"), b"x").unwrap();
-        let cancel = AtomicBool::new(true);
-        let (sources, dest_path) = ([s(&src.join("a.txt"))], s(&dest));
-        let job = Job { from: &Fs::Local(User::default()), to: &Fs::Local(User::default()), same: true, sources: &sources, dest: &dest_path, taken: Taken::Skip };
-        let result = run(&job, &cancel, |_, _| {}).await;
-        assert_eq!(result.unwrap_err(), FsError::Canceled);
-        assert!(!dest.join("a.txt").exists());
-        std::fs::remove_dir_all(&src).unwrap();
-        std::fs::remove_dir_all(&dest).unwrap();
+        let (from, to) = (MemoryFs::machine().file("/src/a.txt", "x"), MemoryFs::server().folder("/dest"));
+        let sources = ["/src/a.txt".to_string()];
+        let job = Job { from: &from, to: &to, same: false, sources: &sources, dest: "/dest", taken: Taken::Skip };
+        assert_eq!(run(&job, &AtomicBool::new(true), |_, _| {}).await.unwrap_err(), FsError::Canceled);
+        assert!(to.tree("/dest").is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_transfer_canceled_in_the_middle_of_a_file_deletes_its_part() {
+        let (from, to) = (MemoryFs::machine().file("/src/a", "a").file("/src/b", "b".repeat(3 * CHUNK)), MemoryFs::server().folder("/dest"));
+        let sources = ["/src/a".to_string(), "/src/b".to_string()];
+        let job = Job { from: &from, to: &to, same: false, sources: &sources, dest: "/dest", taken: Taken::Skip };
+        let cancel = AtomicBool::new(false);
+        let mut last = Progress::default();
+        let stopped = run(&job, &cancel, |progress, _| {
+            cancel.store(progress.bytes_done > CHUNK as u64, Ordering::Relaxed);
+            last = progress.clone();
+        })
+        .await;
+        assert_eq!(stopped.unwrap_err(), FsError::Canceled);
+        assert_eq!((last.current.as_str(), last.bytes_done), ("b", 1 + CHUNK as u64));
+        assert_eq!(to.tree("/dest"), ["a"]);
     }
 
     #[tokio::test]
     async fn the_progress_counts_bytes_and_files() {
-        let src = scratch("src");
-        let dest = scratch("dest");
-        std::fs::write(src.join("a"), vec![1u8; 1000]).unwrap();
-        std::fs::write(src.join("b"), vec![1u8; 500]).unwrap();
-        let cancel = AtomicBool::new(false);
+        let (from, to) = (MemoryFs::machine().file("/src/a", "1".repeat(1000)).file("/src/b", "1".repeat(500)), MemoryFs::server().folder("/dest"));
+        let sources = ["/src/a".to_string(), "/src/b".to_string()];
+        let job = Job { from: &from, to: &to, same: false, sources: &sources, dest: "/dest", taken: Taken::Skip };
         let mut last = Progress::default();
-        let (sources, dest_path) = ([s(&src.join("a")), s(&src.join("b"))], s(&dest));
-        let job = Job { from: &Fs::Local(User::default()), to: &Fs::Local(User::default()), same: true, sources: &sources, dest: &dest_path, taken: Taken::Skip };
-        run(&job, &cancel, |p, _| last = p.clone()).await.unwrap();
+        run(&job, &AtomicBool::new(false), |p, _| last = p.clone()).await.unwrap();
         assert_eq!((last.files_done, last.files_total, last.bytes_done, last.bytes_total), (2, 2, 1500, 1500));
         assert!(!last.counting);
-        std::fs::remove_dir_all(&src).unwrap();
-        std::fs::remove_dir_all(&dest).unwrap();
     }
 
-    #[test]
-    fn the_json_is_frozen() {
-        frozen::received("files", "Taken", &[Taken::Skip, Taken::Replace, Taken::KeepBoth]);
-        frozen::received("files", "TransferParams", &[TransferParams {
+    /// A transfer as the interface asks for it, from this machine to the first connection.
+    fn asked(sources: &[&str]) -> TransferParams {
+        TransferParams {
             id: 7,
             from: Place::Local,
-            to: Place::Remote { id: 3 },
-            sources: vec!["/home/ada/a.txt".into()],
-            dest: "/srv/www".into(),
-            taken: Taken::KeepBoth,
-        }]);
-        frozen::sent("files", "Progress (transfer)", &[Progress {
-            counting: true,
-            files_total: 4,
-            files_done: 1,
-            bytes_total: 4096,
-            bytes_done: 1024,
-            current: "a.txt".into(),
-        }]);
-        let failure = || Failure { path: "/home/ada/b.txt".into(), reason: "Permission denied.".into() };
-        frozen::sent("files", "Failure (transfer)", &[failure()]);
-        frozen::sent("files", "Summary", &[Summary {
-            files: 3,
-            folders: 1,
-            bytes: 4096,
-            skipped: vec!["c.txt".into()],
-            renamed: vec![("a.txt".into(), "a (2).txt".into())],
-            links: vec!["latest".into()],
-            failed: vec![failure()],
-        }]);
+            to: Place::Remote { id: 1 },
+            sources: sources.iter().map(|source| source.to_string()).collect(),
+            dest: "/srv".into(),
+            taken: Taken::Skip,
+        }
+    }
+
+    fn transfers(machine: MemoryFs, server: &MemoryFs) -> Transfers {
+        let places = Places::of(Arc::new(machine));
+        assert_eq!(places.add(Arc::new(server.clone())), Ok(1));
+        Transfers::new(Arc::new(places), Arc::new(Counter::default()))
+    }
+
+    #[tokio::test]
+    async fn the_progress_is_said_at_the_steps_and_from_time_to_time_between_them() {
+        // The clock advances by 1 ms at each piece: one report in a hundred is due.
+        let server = MemoryFs::server().folder("/srv");
+        let transfers = transfers(MemoryFs::machine().file("/src/big", vec![1; 250 * CHUNK]), &server);
+        let mut said = Vec::new();
+        let summary = transfers.start(asked(&["/src/big"]), &mut |p: &Progress| said.push(p.bytes_done / CHUNK as u64)).await.unwrap();
+        assert_eq!(summary.bytes, 250 * CHUNK as u64);
+        assert_eq!(said, [0, 0, 0, 100, 200, 250]);
+        assert!(transfers.under_way.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_transfer_is_canceled_by_its_id() {
+        let server = MemoryFs::server().folder("/srv");
+        let transfers = transfers(MemoryFs::machine().file("/src/a", "a"), &server);
+        // Another id, or a transfer that is over: nothing happens.
+        transfers.cancel(8);
+        let stopped = transfers.start(asked(&["/src/a"]), &mut |_: &Progress| transfers.cancel(7)).await;
+        assert_eq!(stopped.unwrap_err(), FsError::Canceled);
+        assert!(server.tree("/srv").is_empty());
+        let unknown = TransferParams { to: Place::Remote { id: 2 }, ..asked(&["/src/a"]) };
+        assert_eq!(transfers.start(unknown, &mut |_: &Progress| {}).await.unwrap_err(), FsError::Lost);
     }
 }

@@ -430,11 +430,11 @@ cd src-tauri && RAMURE_TEST_REPO=/path/to/repository cargo test real_repo -- --n
 | `scripts/` | Checks run by `npm run check`, the script that sets the version, the tool that derives the application icons from the logo, the one that runs the servers of the tests, and the one that takes screenshots of the application on Linux |
 | `.github/workflows/` | The checks of every pull request, and the release workflow, which builds the installers on Windows and Ubuntu |
 | `src-tauri/frozen/` | What the interface relies on, compared by the tests: the commands and the events, the JSON of the types, the command log |
-| `src-tauri/src/domain/` | The rules, in a crate of their own, `ramure-domain`: the host book and its imports, lane computation, partial patches, the text of the session logs |
-| `src-tauri/src/primary/`, `src-tauri/src/secondary/` | What drives the core, such as the commands of the host book, and what it drives, such as SQLite, the system keyring and the files of OpenSSH; `compose.rs` connects them to the domain |
+| `src-tauri/src/domain/` | The rules, in a crate of their own, `ramure-domain`: the host book and its imports, the file explorer and its transfers, lane computation, partial patches, the text of the session logs |
+| `src-tauri/src/primary/`, `src-tauri/src/secondary/` | What drives the core, such as the commands of the host book and of the file explorer, and what it drives, such as SQLite, the system keyring, the files of OpenSSH, and the folders of this machine and of the hosts over SFTP or FTP; `compose.rs` connects them to the domain |
 | `src-tauri/src/git/` | Running git, the log parser |
 | `src-tauri/src/ssh/` | russh sessions and tunnels |
-| `src-tauri/src/files/` | The file explorer: folders of this machine and of the hosts over SFTP or FTP, transfers between them |
+| `src-tauri/src/files/` | The connections of the file explorer, over SFTP or FTP, and the files dropped on its window |
 | `.claude/` | For Claude Code: the `design-reviewer` subagent, which reviews interface changes against the design guidelines, the `ux-designer` subagent, which proposes improvements to a screen, and the trials that measure them |
 
 The interface touches neither the disk nor the network: it calls the commands of the Rust core.

@@ -21,6 +21,8 @@ base64 = "0.23"
 roxmltree = "0.20"
 # The ports that wait for something, such as the keyring, are async.
 async-trait = "0.1"
+# Only to read and to write a file as it comes: no network, no disk.
+tokio = { version = "1.54.1", default-features = false, features = ["io-util"] }
 
 [dev-dependencies]
 tokio = { version = "1.54.1", features = ["rt", "macros"] }
