@@ -9,11 +9,11 @@ This document is the reference for where the code goes and what it may use, in R
 document disagree, this document is right; a rule changes here first, then in
 `scripts/check-architecture.mjs`.
 
-**The interface is on its way there.** The Rust code follows this rule. The files of the interface
-are in the three folders, but their stores and components still call Tauri and `localStorage`
-themselves, and hold rules that belong to the domain: its ports, its use cases and `compose.ts` are
-still to come. The imports to remove are listed in `scripts/architecture-exceptions.json`
-([what is left](#what-is-left)).
+**The interface is on its way there.** The Rust code follows this rule. In the interface, what is
+outside the window is behind secondary ports, but the stores still hold rules that belong to the
+domain: until its use cases and its primary ports exist, a store calls the secondary ports itself.
+Some folders of `primary` also use one another against the table below: those imports are listed in
+`scripts/architecture-exceptions.json` ([what is left](#what-is-left)).
 
 ## Three folders, one rule
 
@@ -150,15 +150,35 @@ In `src/primary/`, each folder shows one context, and may use only the folders o
 | `git` | the repositories | `sessions`, for the terminal under a repository; `settings`, `app`, `ui` |
 | `compare` | the comparator | `settings`, `app`, `ui` |
 
-Two technologies are each in one folder: `@tauri-apps/*` in `src/secondary/tauri/`, and
-`localStorage` in `src/secondary/storage/`.
+In `src/secondary/`, each technology is in one folder, and nowhere else:
+
+| Folder | What it reaches |
+|---|---|
+| `tauri` | `@tauri-apps/*`: the core, with one adapter per context; the pickers of the system; the windows |
+| `storage` | `localStorage`: what is kept from one launch to the next |
+| `worker` | the worker that compares two texts |
+
+**How a screen gets its ports.** `src/primary/app/ports.ts` holds them, by their types only:
+`ports.git`, `ports.picker`… `src/compose.ts` builds the adapters and puts them there. It is the
+first import of `main.ts`, since the settings are read as their module loads, before the first
+paint. The components of `primary/ui` know no port: what they need comes with what they are given,
+such as the picker behind the "Browse…" button of a dialog.
+
+- **A port says what is asked, not how the core is called.** `ports.git.at(path).stage(paths)`: the
+  name of the command, its arguments and the envelope of an event stay in the adapter.
+- **Listening is a promise.** It resolves once the core or the other window can be heard, with the
+  function that stops it.
+- **What is kept is read as an older version wrote it.** The names and the form of the values of
+  `SettingsStorage` do not change; who reads one checks it.
 
 ## Between Rust and the interface
 
 The two sides meet on the names of the commands and of the events, their arguments, and their JSON.
 All are frozen in `src-tauri/frozen/`, which `cargo test` compares with the code: either side can
 then move without the other noticing. A change that is wanted writes the files again (README,
-"Check").
+"Check"). `npm test` compares the adapters of `src/secondary/tauri/` with the same list: a command
+that does not exist, an argument with another name or an event that is never sent fails there, and
+so does a command that no adapter calls.
 
 ## Where to put new code
 
@@ -170,6 +190,8 @@ then move without the other noticing. A change that is wanted writes the files a
   Git, a host or a transfer rather than about the screen, it belongs there.
 - **A type that crosses from Rust** is mirrored in the `model/types.ts` of the same context: a
   session in `domain/sessions`, a host and its tunnels in `domain/hosts`.
+- **A command the interface calls:** a method of the port of its context in `src/domain`, its line in
+  `src/secondary/tauri/`, and its call in `scripts/adapters.test.mjs`.
 - **A new file** goes to one of the three folders: the check refuses any other place.
 
 ## The check
@@ -191,7 +213,8 @@ These are for the review.
 ### What is left
 
 `scripts/architecture-exceptions.json` lists, by file, the forbidden imports written before the
-rule. Only files of the interface are left.
+rule. What is left is between the folders of `src/primary`, and one file of `src/domain` that reads
+a type of the settings.
 
 **The list only gets shorter.** The check fails on a forbidden import that is not in it, and also on
 an entry that is no longer needed: removing the import means removing its entry. When a file moves,

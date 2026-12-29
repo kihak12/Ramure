@@ -375,7 +375,8 @@ npm test
 ```
 
 `npm test` runs the tests of the interface's own logic, such as the order of the lines kept from
-a conflict; Node reads the TypeScript files as they are.
+a conflict; Node reads the TypeScript files as they are. It also compares what the interface asks of
+the core with the commands and the events listed in `src-tauri/frozen/interface.txt`.
 
 Every pull request runs these three commands on Windows and Ubuntu, in the workflow
 `.github/workflows/checks.yml`.
@@ -425,7 +426,7 @@ cd src-tauri && RAMURE_TEST_REPO=/path/to/repository cargo test real_repo -- --n
 
 | Folder | Content |
 | --- | --- |
-| `src/` | The interface, in Svelte 5: the screens in `primary/`, a folder each, on the shared components of `primary/ui/`; the rules it applies in `domain/`, in plain TypeScript that `npm test` reads; the comparison of texts, apart from the window, in `secondary/`; the design tokens are in `app.css` |
+| `src/` | The interface, in Svelte 5: the screens in `primary/`, a folder each, on the shared components of `primary/ui/`; the rules it applies in `domain/`, in plain TypeScript that `npm test` reads; what reaches the core, the system, the settings kept and the comparison of texts in `secondary/`; the design tokens are in `app.css` |
 | `docs/` | The [architecture](docs/architecture.md): where the code goes and what it may use; the [design guidelines](docs/design-guidelines.md), [how to release](docs/releasing.md), the logo in `logo/`, and screenshots of the application in `screenshots/` |
 | `scripts/` | Checks run by `npm run check`, the script that sets the version, the tool that derives the application icons from the logo, the one that runs the servers of the tests, and the one that takes screenshots of the application on Linux |
 | `.github/workflows/` | The checks of every pull request, and the release workflow, which builds the installers on Windows and Ubuntu |
