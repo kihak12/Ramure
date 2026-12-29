@@ -29,6 +29,7 @@ use tauri::{App, Builder, Manager, Wry};
 use crate::primary::tauri::dropped;
 use crate::primary::tauri::sessions::tunnel_changes;
 use crate::secondary::ftp::FtpClient;
+use crate::secondary::git_cli::shell;
 use crate::secondary::keyring::SystemKeyring;
 use crate::secondary::local_fs::LocalFs;
 use crate::secondary::log_files::LogFiles;
@@ -40,7 +41,7 @@ use crate::secondary::russh::tunnels::Tunnels;
 use crate::secondary::sqlite::Store;
 use crate::secondary::system::imports::SystemHostFiles;
 use crate::secondary::system::{self, System};
-use crate::{appicon, config_folder, git, shell, update};
+use crate::{appicon, config_folder, git, update};
 
 /// What starts before the window and waits for nothing: the PATH of the login shell, for the hooks
 /// that git runs.

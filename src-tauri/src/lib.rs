@@ -9,7 +9,6 @@ mod git;
 mod ide;
 mod primary;
 mod secondary;
-mod shell;
 mod system;
 mod update;
 
@@ -92,7 +91,7 @@ pub fn run() {
             update::update_download,
             update::update_cancel,
             update::update_install,
-            git::git_log,
+            secondary::git_cli::run::git_log,
             git::work::git_status,
             git::work::git_diff_file,
             git::work::git_commit_detail,

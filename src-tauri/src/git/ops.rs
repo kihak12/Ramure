@@ -999,7 +999,7 @@ refs/tags/v1\x1fddd\x1feee\x1f\x1f\x1f \n";
         assert!(history(&mut j, dir, &HistoryOp::Reset { sha: first, mode: "harder".into() }).is_err());
 
         // The backups must not clutter the graph.
-        let log = crate::git::log::load(dir, None).unwrap();
+        let log = crate::secondary::git_cli::history::load(dir, None).unwrap();
         assert!(log.commits.iter().all(|c| c.subject != "revert" && !c.refs.iter().any(|r| r.name.contains("ramure"))));
     }
 

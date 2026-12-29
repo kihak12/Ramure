@@ -7,7 +7,7 @@ use std::time::Instant;
 use ramure_domain::git::model::graph;
 use serde::Serialize;
 
-use super::{CommandLog, ms, step, text};
+use super::run::{CommandLog, ms, step, text};
 
 /// Fields separated by 0x1f, commits ended by 0x1e: neither of these bytes appears in a subject.
 const FORMAT: &str = "--format=%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1e";
