@@ -1,7 +1,8 @@
-// Tests of the choice of the program that opens a file (src/lib/files/opening.ts). Run by `npm test`.
+// Tests of the choice of the program that opens a file (src/domain/files/model/opening.ts). Run by
+// `npm test`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { exceptionFor, extensionOf, matchFor, matches } from '../src/lib/files/opening.ts';
+import { exceptionFor, extensionOf, matchFor, matches } from '../src/domain/files/model/opening.ts';
 
 test('the extension of a name, in lower case, none for a name with no dot or a dotfile', () => {
   assert.equal(extensionOf('nginx.CONF'), '.conf');

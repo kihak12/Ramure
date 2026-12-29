@@ -1,9 +1,9 @@
-// Tests of the curve of the motions written frame by frame (src/lib/ui/motion.ts) and of the
-// notches of a wheel (src/lib/ui/wheel.ts). Run by `npm test`.
+// Tests of the curve of the motions written frame by frame (src/primary/ui/motion.ts) and of the
+// notches of a wheel (src/primary/ui/wheel.ts). Run by `npm test`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cubicBezier, curve } from '../src/lib/ui/motion.ts';
-import { isNotch } from '../src/lib/ui/wheel.ts';
+import { cubicBezier, curve } from '../src/primary/ui/motion.ts';
+import { isNotch } from '../src/primary/ui/wheel.ts';
 
 const near = (a, b, by = 1e-4) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`);
 

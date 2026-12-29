@@ -1,10 +1,10 @@
-// Tests of the icon of a file told by its name (src/lib/ui/fileKind.ts). Run by `npm test`.
+// Tests of the icon of a file told by its name (src/primary/ui/fileKind.ts). Run by `npm test`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readdirSync, readFileSync } from 'node:fs';
-import { fileHue, fileIcon, hues, known } from '../src/lib/ui/fileKind.ts';
+import { fileHue, fileIcon, hues, known } from '../src/primary/ui/fileKind.ts';
 
-const folder = (style) => new URL(`../src/lib/ui/file-icons/${style}/`, import.meta.url);
+const folder = (style) => new URL(`../src/primary/ui/file-icons/${style}/`, import.meta.url);
 const icons = (style) => readdirSync(folder(style)).filter((n) => n.endsWith('.svg')).map((n) => n.slice(0, -4)).sort();
 
 test('an extension with an icon of its own takes it, whatever its case', () => {

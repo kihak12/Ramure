@@ -1,8 +1,8 @@
-// Tests of the alignment of the three columns of the conflict editor (src/lib/git/threeway.ts).
-// Run by `npm test`.
+// Tests of the alignment of the three columns of the conflict editor
+// (src/domain/git/model/threeway.ts). Run by `npm test`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { align } from '../src/lib/git/threeway.ts';
+import { align } from '../src/domain/git/model/threeway.ts';
 
 const lines = (...keys) => keys.map((key) => ({ key, height: 18 }));
 const head = (n) => ({ key: `\u0000conflict ${n}`, height: 24 });

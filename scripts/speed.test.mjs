@@ -1,8 +1,9 @@
-// Tests of the speed of a transfer and its time left (src/lib/files/speed.ts). Run by `npm test`.
+// Tests of the speed of a transfer and its time left (src/domain/files/model/speed.ts). Run by
+// `npm test`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Meter, speed, spokenPace, spokenSpeed, timeLeft, took } from '../src/lib/files/speed.ts';
-import { size } from '../src/lib/files/sizes.ts';
+import { Meter, speed, spokenPace, spokenSpeed, timeLeft, took } from '../src/domain/files/model/speed.ts';
+import { size } from '../src/domain/files/model/sizes.ts';
 
 /** A copy at a steady `perSecond`, sampled every 100 ms from `from` to `to` (ms). */
 function steady(meter, perSecond, from, to, bytes = 0) {

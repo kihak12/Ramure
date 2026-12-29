@@ -130,7 +130,7 @@
 
 /* Dark theme. The same values are written twice, since CSS has no way to share them: once for
    whoever follows the system, once for whoever chose "Dark" in the settings (`data-theme` on the
-   root, set by src/lib/settings/theme.svelte.ts). The two blocks change together. */
+   root, set by src/primary/settings/theme.svelte.ts). The two blocks change together. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']),
   [data-palette='slate']:not([data-theme='light']) {
@@ -834,7 +834,7 @@ dialog {
   color: var(--ink);
 }
 
-/* A focus given by a script: the same ring (see lib/ui/focus.ts). */
+/* A focus given by a script: the same ring (see primary/ui/focus.ts). */
 .focus-ring:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;

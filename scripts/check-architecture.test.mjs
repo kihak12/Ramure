@@ -151,17 +151,13 @@ test('a file that only the tests build follows no rule', () => {
 });
 
 test('an exception lets one import through, and is refused once it is no longer needed', () => {
-  const old = 'src/lib/ui/dates.ts';
-  const files = { [old]: "import { invoke } from '@tauri-apps/api/core';" };
-  const toMove = { 'primary/ui': [old] };
-  assert.deepEqual(run(files, { toMove, imports: { [old]: ['@tauri-apps/api'] } }), []);
-  assert.deepEqual(run(files, { toMove }), [`${old}:1 uses @tauri-apps/api: only secondary/tauri may use it`]);
-  assert.deepEqual(run({ [old]: '' }, { toMove, imports: { [old]: ['@tauri-apps/api'], 'src/gone.ts': ['a'] } }), [
-    `${old} no longer uses @tauri-apps/api: remove it from “imports”`,
-    'src/gone.ts is gone: remove it from “imports”',
-  ]);
-  assert.deepEqual(run({ 'src/primary/ui/dates.ts': '' }, { toMove: { 'primary/ui': [old, 'src/primary/ui/dates.ts'] } }), [
-    `${old} has moved: remove it from “toMove”`,
-    'src/primary/ui/dates.ts is in its folder: remove it from “toMove”',
+  const path = 'src/primary/ui/dates.ts';
+  const files = { [path]: "import { invoke } from '@tauri-apps/api/core';" };
+  const imports = { [path]: ['@tauri-apps/api'] };
+  assert.deepEqual(run(files, { imports }), []);
+  assert.deepEqual(run(files), [`${path}:1 uses @tauri-apps/api: only secondary/tauri may use it`]);
+  assert.deepEqual(run({ [path]: '' }, { imports: { ...imports, 'src/gone.ts': ['a'] } }), [
+    `${path} no longer uses @tauri-apps/api: remove it from the list`,
+    'src/gone.ts is gone: remove it from the list',
   ]);
 });

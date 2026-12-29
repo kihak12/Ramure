@@ -9,8 +9,10 @@ This document is the reference for where the code goes and what it may use, in R
 document disagree, this document is right; a rule changes here first, then in
 `scripts/check-architecture.mjs`.
 
-**The interface is on its way there.** The Rust code follows this rule; most of the interface was
-written before it. What does not follow it yet is listed in `scripts/architecture-exceptions.json`
+**The interface is on its way there.** The Rust code follows this rule. The files of the interface
+are in the three folders, but their stores and components still call Tauri and `localStorage`
+themselves, and hold rules that belong to the domain: its ports, its use cases and `compose.ts` are
+still to come. The imports to remove are listed in `scripts/architecture-exceptions.json`
 ([what is left](#what-is-left)).
 
 ## Three folders, one rule
@@ -166,7 +168,9 @@ then move without the other noticing. A change that is wanted writes the files a
   port, and an adapter in `secondary`.
 - **A decision:** in `domain`, with a test. If a component or a command holds an `if` that is about
   Git, a host or a transfer rather than about the screen, it belongs there.
-- **A new file** goes to one of the three folders, even while its neighbors have not moved.
+- **A type that crosses from Rust** is mirrored in the `model/types.ts` of the same context: a
+  session in `domain/sessions`, a host and its tunnels in `domain/hosts`.
+- **A new file** goes to one of the three folders: the check refuses any other place.
 
 ## The check
 
@@ -186,13 +190,8 @@ These are for the review.
 
 ### What is left
 
-`scripts/architecture-exceptions.json` lists what was written before the rule. Only files of the
-interface are left:
-
-- **`toMove`**: by folder of the target, the files that are not there yet. Until it moves, a file
-  follows the rule of that folder. A file that mixes several is listed under the strictest one, and
-  its imports show what has to leave it.
-- **`imports`**: by file, the forbidden imports that are left.
+`scripts/architecture-exceptions.json` lists, by file, the forbidden imports written before the
+rule. Only files of the interface are left.
 
 **The list only gets shorter.** The check fails on a forbidden import that is not in it, and also on
 an entry that is no longer needed: removing the import means removing its entry. When a file moves,

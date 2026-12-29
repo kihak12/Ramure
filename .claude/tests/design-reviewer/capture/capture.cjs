@@ -3,7 +3,7 @@
 //
 //   node .claude/tests/design-reviewer/capture/capture.cjs <output folder>
 //
-// Run it once the change is copied into src/lib/git/ (see the README of the test).
+// Run it once the change is copied into src/primary/git/ (see the README of the test).
 // A one-off tool, outside the dependencies of the project: it needs Playwright and its Chromium.
 const { spawn } = require('node:child_process');
 const { mkdirSync, writeFileSync } = require('node:fs');

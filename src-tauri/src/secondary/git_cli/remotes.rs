@@ -31,7 +31,7 @@ impl Remotes for Repo {
         }
         // In English: the interface reads “(non-fast-forward)” in a refused push, the branch
         // and its remote counterpart having diverged after a rebase or an amend, to offer a
-        // force push (src/lib/git/repo.svelte.ts, REJECTED).
+        // force push (src/primary/git/repo.svelte.ts, REJECTED).
         self.step_with(&args, Opts { envs: &ENGLISH, ..Opts::default() }).map(|out| report(&out))
     }
 

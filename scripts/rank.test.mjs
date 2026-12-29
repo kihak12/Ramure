@@ -1,8 +1,8 @@
-// Tests of how the command palette finds and orders its commands (src/lib/ui/rank.ts). Run by
+// Tests of how the command palette finds and orders its commands (src/primary/app/rank.ts). Run by
 // `npm test`: Node reads the TypeScript file as it is.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { initials, rank, score } from '../src/lib/ui/rank.ts';
+import { initials, rank, score } from '../src/primary/app/rank.ts';
 
 const titles = (commands) => commands.map((c) => c.title);
 

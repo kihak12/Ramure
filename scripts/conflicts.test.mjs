@@ -1,8 +1,8 @@
-// Tests of the order of the lines kept from a conflict (src/lib/git/conflicts.ts). Run by
+// Tests of the order of the lines kept from a conflict (src/domain/git/model/conflicts.ts). Run by
 // `npm test`: Node reads the TypeScript file as it is.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { choose, emptyPick, isDecided, keepSide, lineBreak, locate, parseConflicts, resolved, setAside, sideStatus, splitLines } from '../src/lib/git/conflicts.ts';
+import { choose, emptyPick, isDecided, keepSide, lineBreak, locate, parseConflicts, resolved, setAside, sideStatus, splitLines } from '../src/domain/git/model/conflicts.ts';
 
 const settings = {
   ours: ['port = 8443', 'workers = 8'],

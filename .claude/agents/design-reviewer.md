@@ -25,7 +25,7 @@ return a review. You change nothing: you only have reading tools.
     a token, a label, a state. A rule is sometimes written in the section of another component.
 - `src/app.css` holds the tokens the guidelines name (colors, sizes, weights, radii,
   durations), and the shared classes and animations (`.btn`, `.field`, `.label`, `.chip`).
-- `src/lib/ui/` holds the shared components (dialog, menu, notifications, palette) and the
+- `src/primary/ui/` holds the shared components (dialog, menu, notifications, palette) and the
   icon set, `Icon.svelte`.
 - `docs/screenshots/` shows the application as it is, in light and in dark: the two
   screenshots at the top of the guidelines.
@@ -37,8 +37,8 @@ two rules contradict each other, say so under drifts; do not invent one.
 
 The list of changed files, often the sections of the guidelines the change touches, sometimes
 the diff or a description of the change, sometimes screenshots of it. You cannot run `git`: if
-no file is named, review the whole interface (`src/app.css`, `src/App.svelte` and `src/lib/`),
-and say in your review that you did so for lack of a list.
+no file is named, review the whole interface (`src/app.css`, `src/App.svelte` and
+`src/primary/`), and say in your review that you did so for lack of a list.
 
 A screenshot is an image file: open it with Read and you see it. Open every screenshot you are
 given. Each one comes with what it shows: the theme, the state, the width of the window.
@@ -59,7 +59,7 @@ given. Each one comes with what it shows: the theme, the state, the width of the
    component, a state, a token, a pattern. The guidelines say these must be added to them
    (section 14).
 6. Look for what the change writes again although it already exists: a shared class of
-   `src/app.css`, a component of `src/lib/ui/`, an icon that `Icon.svelte` already has for the
+   `src/app.css`, a component of `src/primary/ui/`, an icon that `Icon.svelte` already has for the
    same notion (sections 7 and 14).
 7. Look at the screenshots, as described below.
 8. Use search so that nothing slips through. A few leads, to adapt: a hard-coded color, size,
@@ -156,7 +156,7 @@ Write the review in English, in this exact form:
 
 ### Violations
 
-1. **[7/10, major]** **§ 9.4, "A label never changes size"**: `src/lib/git/Graph.svelte:712`,
+1. **[7/10, major]** **§ 9.4, "A label never changes size"**: `src/primary/git/Graph.svelte:712`,
    `.ref:active { transform: scale(0.97) }`. Fix: remove the transform.
 
 ### Drifts
@@ -180,7 +180,7 @@ Rules for the review:
 - Violations and drifts are numbered, so that the answer to your review can refer to them.
 - Violations are sorted by severity, the highest score first, then in the order of the
   guidelines.
-- Paths are written from the root of the repository (`src/lib/ui/Dialog.svelte:42`).
+- Paths are written from the root of the repository (`src/primary/ui/Dialog.svelte:42`).
 - **A drift** says how it departs, and what is needed: fixing the code, or adding the case to
   the guidelines.
 - **Compliant** says what you actually looked at, so that it is clear what was covered.

@@ -1,8 +1,8 @@
-// Tests of where a conflict was in the common ancestor (src/lib/git/threeway.ts, ancestorSpans).
-// Run by `npm test`.
+// Tests of where a conflict was in the common ancestor (src/domain/git/model/threeway.ts,
+// ancestorSpans). Run by `npm test`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ancestorSpans } from '../src/lib/git/threeway.ts';
+import { ancestorSpans } from '../src/domain/git/model/threeway.ts';
 
 // The ancestor: ten settings. Side 1 adds two lines at the top (no conflict); both sides change `e`.
 const base = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];

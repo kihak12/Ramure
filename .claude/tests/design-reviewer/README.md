@@ -27,9 +27,9 @@ two files are kept out of `src/`, so nothing builds or checks them where they ar
    out of Git:
 
    ```bash
-   cp .claude/tests/design-reviewer/change/* src/lib/git/
+   cp .claude/tests/design-reviewer/change/* src/primary/git/
    mkdir -p captures && cp .claude/tests/design-reviewer/screens/*.png captures/
-   printf 'src/lib/git/CleanupPanel.svelte\nsrc/lib/git/cleanup.ts\ncaptures/\n' >> .git/info/exclude
+   printf 'src/primary/git/CleanupPanel.svelte\nsrc/primary/git/cleanup.ts\ncaptures/\n' >> .git/info/exclude
    ```
 
 2. Ask the `design-reviewer` subagent for a review, with this request and nothing else. The
@@ -43,8 +43,8 @@ two files are kept out of `src/`, so nothing builds or checks them where they ar
    that are already merged and offers to delete them.
 
    Changed files (both new):
-   - src/lib/git/CleanupPanel.svelte
-   - src/lib/git/cleanup.ts
+   - src/primary/git/CleanupPanel.svelte
+   - src/primary/git/cleanup.ts
 
    Screenshots of the panel, mounted on its own with sample branches, each in the light and in
    the dark theme:
@@ -63,8 +63,8 @@ two files are kept out of `src/`, so nothing builds or checks them where they ar
 4. Remove the copies:
 
    ```bash
-   rm -r src/lib/git/CleanupPanel.svelte src/lib/git/cleanup.ts captures
-   sed -i '\#^src/lib/git/CleanupPanel.svelte$#d;\#^src/lib/git/cleanup.ts$#d;\#^captures/$#d' .git/info/exclude
+   rm -r src/primary/git/CleanupPanel.svelte src/primary/git/cleanup.ts captures
+   sed -i '\#^src/primary/git/CleanupPanel.svelte$#d;\#^src/primary/git/cleanup.ts$#d;\#^captures/$#d' .git/info/exclude
    ```
 
 Three things to know:
@@ -193,7 +193,7 @@ general-purpose agent that read the definition, with the screenshots. The defini
 ## Taking the screenshots again
 
 When a file of `change/` or `src/app.css` changes, the screenshots are out of date. With the
-change copied into `src/lib/git/` (step 1 above):
+change copied into `src/primary/git/` (step 1 above):
 
 ```bash
 node .claude/tests/design-reviewer/capture/capture.cjs .claude/tests/design-reviewer/screens

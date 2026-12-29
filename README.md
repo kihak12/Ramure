@@ -425,7 +425,7 @@ cd src-tauri && RAMURE_TEST_REPO=/path/to/repository cargo test real_repo -- --n
 
 | Folder | Content |
 | --- | --- |
-| `src/` | Svelte 5 interface: `lib/git/`, `lib/ssh/`, `lib/files/`, `lib/compare/`, `lib/settings/`, `lib/ui/`; the design tokens are in `app.css` |
+| `src/` | The interface, in Svelte 5: the screens in `primary/`, a folder each, on the shared components of `primary/ui/`; the rules it applies in `domain/`, in plain TypeScript that `npm test` reads; the comparison of texts, apart from the window, in `secondary/`; the design tokens are in `app.css` |
 | `docs/` | The [architecture](docs/architecture.md): where the code goes and what it may use; the [design guidelines](docs/design-guidelines.md), [how to release](docs/releasing.md), the logo in `logo/`, and screenshots of the application in `screenshots/` |
 | `scripts/` | Checks run by `npm run check`, the script that sets the version, the tool that derives the application icons from the logo, the one that runs the servers of the tests, and the one that takes screenshots of the application on Linux |
 | `.github/workflows/` | The checks of every pull request, and the release workflow, which builds the installers on Windows and Ubuntu |

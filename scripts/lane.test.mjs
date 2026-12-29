@@ -1,9 +1,10 @@
-// Tests of the branch that a lane of the graph stands for (src/lib/git/lane.ts). The rows are
-// those that the core gives (src-tauri/src/domain/git/model/graph.rs): for each row, the column of its commit
-// and its segments toward the next row, [start column, end column, lane]. Run by `npm test`.
+// Tests of the branch that a lane of the graph stands for (src/domain/git/model/lane.ts). The rows
+// are those that the core gives (src-tauri/src/domain/git/model/graph.rs): for each row, the column
+// of its commit and its segments toward the next row, [start column, end column, lane]. Run by
+// `npm test`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { laneRun, onRun, passes } from '../src/lib/git/lane.ts';
+import { laneRun, onRun, passes } from '../src/domain/git/model/lane.ts';
 
 const row = (lane, edges, wip = false) => ({ lane, edges, wip });
 const commitsOn = (rows, run) => rows.map((_, i) => i).filter((i) => onRun(run, rows, i));
