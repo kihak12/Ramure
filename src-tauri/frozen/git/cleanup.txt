@@ -1,0 +1,42 @@
+git_branches_audit: every branch
+    reads    git for-each-ref --format=%(refname)%1f%(objectname)%1f%(upstream:short)%1f%(upstream:track)%1f%(HEAD) refs/heads refs/remotes
+    reads    git remote
+    reads    git for-each-ref --format=%(refname) --merged=refs/heads/main refs/heads
+    reads    git for-each-ref --format=%(refname) --merged=refs/remotes/origin/main refs/heads
+    reads    git worktree list --porcelain
+    reads    git merge-tree --write-tree <sha 1> <sha 2>
+    reads    git merge-tree --write-tree <sha 1> <sha 2>
+    reads    git merge-tree --write-tree <sha 1> <sha 3>
+    reads    git merge-tree --write-tree <sha 1> <sha 3>
+    reads    git merge-tree --write-tree <sha 1> <sha 3>
+    reads    git merge-tree --write-tree <sha 1> <sha 3>
+    reads    git rev-list --count <sha 3> --not --exclude=feature/copy --branches --remotes --tags HEAD
+    reads    git merge-tree --write-tree <sha 1> <sha 4>
+    reads    git merge-tree --write-tree <sha 1> <sha 4>
+    reads    git rev-list --count <sha 4> --not --exclude=feature/export --branches --remotes --tags HEAD
+    reads    git log -1 --format=%s <sha 4> --not --exclude=feature/export --branches --remotes --tags HEAD
+    reads    git merge-tree --write-tree <sha 1> <sha 5>
+    reads    git reflog show -n 2 --format=%H refs/heads/fix/typo
+    reads    git reflog show -n 2 --format=%H refs/heads/new/idea
+
+git_branches_audit: one branch
+    reads    git for-each-ref --format=%(refname)%1f%(objectname)%1f%(upstream:short)%1f%(upstream:track)%1f%(HEAD) refs/heads refs/remotes
+    reads    git remote
+    reads    git for-each-ref --format=%(refname) --merged=refs/heads/main refs/heads
+    reads    git for-each-ref --format=%(refname) --merged=refs/remotes/origin/main refs/heads
+    reads    git worktree list --porcelain
+    reads    git merge-tree --write-tree <sha 1> <sha 2>
+    reads    git merge-tree --write-tree <sha 1> <sha 2>
+    reads    git rev-list --count <sha 2> --not --exclude=feature/export --branches --remotes --tags HEAD
+    reads    git log -1 --format=%s <sha 2> --not --exclude=feature/export --branches --remotes --tags HEAD
+
+git_branches_audit: a branch that does not exist => fails
+    reads    git for-each-ref --format=%(refname)%1f%(objectname)%1f%(upstream:short)%1f%(upstream:track)%1f%(HEAD) refs/heads refs/remotes
+    reads    git remote
+    reads    git for-each-ref --format=%(refname) --merged=refs/heads/main refs/heads
+    reads    git for-each-ref --format=%(refname) --merged=refs/remotes/origin/main refs/heads
+    reads    git worktree list --porcelain
+
+git_branches_delete: two branches, and one that moved
+    changes  git branch -D old/spike
+    changes  git branch -D feature/login

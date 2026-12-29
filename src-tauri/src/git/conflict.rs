@@ -106,6 +106,7 @@ pub async fn git_conflict_write(repo: String, path: String, content: String) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
     use crate::git::ops::{HistoryOp, RefOp, history, operate, ref_op};
     use crate::git::work::tests::Scratch;
     use crate::git::work::{commit, stage as stage_files};
@@ -156,5 +157,14 @@ mod tests {
         assert!(s.unstaged.is_empty() && s.staged.len() == 1);
         assert_eq!(operate(&mut j, dir, "continue").unwrap().stopped, None);
         assert_eq!(repo.git(&["show", "HEAD:a.txt"]), "one\nTWO, too\nthree");
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        let some = |text: &str| Some(text.to_string());
+        frozen::sent("git", "ConflictFile", &[
+            ConflictFile { base: some("1\n"), ours: some("2\n"), theirs: some("3\n"), merged: some("<<<<<<<\n"), binary: false },
+            ConflictFile { base: None, ours: None, theirs: None, merged: None, binary: true },
+        ]);
     }
 }

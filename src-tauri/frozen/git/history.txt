@@ -1,0 +1,39 @@
+git_history: cherry-pick
+    changes  git cherry-pick <sha 1>
+
+git_history: revert
+    changes  git revert --no-edit <sha 1>
+
+git_history: merge
+    changes  git merge topic
+
+git_history: revert a merge
+    changes  git revert --no-edit -m 1 <sha 1>
+
+git_history: cherry-pick a merge
+    changes  git cherry-pick -m 1 <sha 1>
+
+git_history: merge a branch that does not exist => fails
+    changes  git merge missing  => fails
+
+git_history: rebase
+    changes  git update-ref refs/ramure/backup/topic-<date>-<time> HEAD
+    changes  git rebase main
+
+git_history: reset, soft
+    changes  git update-ref refs/ramure/backup/topic-<date>-<time> HEAD
+    changes  git reset --soft <sha 1>
+
+git_history: reset, mixed
+    changes  git update-ref refs/ramure/backup/topic-<date>-<time> HEAD
+    changes  git reset --mixed <sha 1>
+
+git_history: reset, hard
+    changes  git update-ref refs/ramure/backup/topic-<date>-<time> HEAD
+    changes  git reset --hard <sha 1>
+
+git_history: reset, harder => fails
+    nothing
+
+git_history: reset with HEAD detached
+    changes  git reset --hard <sha 1>

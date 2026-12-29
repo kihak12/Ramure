@@ -22,6 +22,7 @@ const CHUNK: usize = 256 * 1024;
 const REPORT_EVERY: Duration = Duration::from_millis(100);
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
 #[serde(rename_all = "camelCase")]
 pub struct TransferParams {
     /// Chosen by the interface: `transfer_cancel` names it.
@@ -39,6 +40,7 @@ pub struct TransferParams {
 
 /// What a copy does with an item whose name the folder it goes into already has.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[cfg_attr(test, derive(serde::Serialize))]
 #[serde(rename_all = "camelCase")]
 pub enum Taken {
     /// It is left out.
@@ -458,6 +460,7 @@ pub fn transfer_cancel(state: State<'_, FilesState>, id: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
     use std::path::PathBuf;
 
     fn scratch(tag: &str) -> PathBuf {
@@ -640,5 +643,37 @@ mod tests {
         assert!(!last.counting);
         std::fs::remove_dir_all(&src).unwrap();
         std::fs::remove_dir_all(&dest).unwrap();
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        frozen::received("files", "Taken", &[Taken::Skip, Taken::Replace, Taken::KeepBoth]);
+        frozen::received("files", "TransferParams", &[TransferParams {
+            id: 7,
+            from: Place::Local,
+            to: Place::Remote { id: 3 },
+            sources: vec!["/home/ada/a.txt".into()],
+            dest: "/srv/www".into(),
+            taken: Taken::KeepBoth,
+        }]);
+        frozen::sent("files", "Progress (transfer)", &[Progress {
+            counting: true,
+            files_total: 4,
+            files_done: 1,
+            bytes_total: 4096,
+            bytes_done: 1024,
+            current: "a.txt".into(),
+        }]);
+        let failure = || Failure { path: "/home/ada/b.txt".into(), reason: "Permission denied.".into() };
+        frozen::sent("files", "Failure (transfer)", &[failure()]);
+        frozen::sent("files", "Summary", &[Summary {
+            files: 3,
+            folders: 1,
+            bytes: 4096,
+            skipped: vec!["c.txt".into()],
+            renamed: vec![("a.txt".into(), "a (2).txt".into())],
+            links: vec!["latest".into()],
+            failed: vec![failure()],
+        }]);
     }
 }

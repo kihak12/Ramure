@@ -1,0 +1,59 @@
+git_history: a merge that stops
+    changes  git merge topic  => fails
+
+git_operate: continue a merge with a conflict left
+    changes  git commit --no-edit  => fails
+
+git_operate: skip a merge => fails
+    nothing
+
+git_operate: abort a merge
+    changes  git merge --abort
+
+git_operate: nothing in progress => fails
+    nothing
+
+git_conflict_read: a file in conflict
+    reads    git ls-files --unmerged -- a.txt
+
+git_conflict_read: a file that is not in conflict => fails
+    reads    git ls-files --unmerged -- b.txt
+
+git_conflict_read: a file outside the repository => fails
+    nothing
+
+git_resolve: keep ours
+    changes  git checkout --ours -- a.txt
+    changes  git add -- a.txt
+    reads    git status --porcelain=v2 --branch -z --untracked-files=all
+
+git_resolve: keep theirs, which deleted the file
+    changes  git checkout --theirs -- gone.txt  => fails
+    changes  git rm -q -- gone.txt
+    reads    git status --porcelain=v2 --branch -z --untracked-files=all
+
+git_operate: continue a merge
+    changes  git commit --no-edit
+
+git_resolve: keep theirs
+    changes  git checkout --theirs -- a.txt
+    changes  git add -- a.txt
+    reads    git status --porcelain=v2 --branch -z --untracked-files=all
+
+git_conflict_write: a file resolved by hand
+    reads    git ls-files --unmerged -- a.txt
+    changes  git add -- a.txt
+    reads    git status --porcelain=v2 --branch -z --untracked-files=all
+
+git_history: a cherry-pick that stops
+    changes  git cherry-pick <sha 1>  => fails
+
+git_operate: skip a cherry-pick
+    changes  git cherry-pick --skip
+
+git_history: a rebase that stops
+    changes  git update-ref refs/ramure/backup/main-<date>-<time> HEAD
+    changes  git rebase topic  => fails
+
+git_operate: abort a rebase
+    changes  git rebase --abort

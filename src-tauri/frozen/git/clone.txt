@@ -1,0 +1,14 @@
+git_clone: a repository
+    changes  git clone --progress -- <origin> <folder>/copy
+
+git_clone: a repository that does not exist => fails
+    changes  git clone --progress -- <folder>/absent <folder>/nothing  => fails
+
+git_clone: an address with a password => fails
+    changes  git clone --progress -- nowhere://***@example.org/shop.git <folder>/refused  => fails
+
+git_init: a folder
+    changes  git init
+
+git_init: a folder that does not exist => fails
+    nothing

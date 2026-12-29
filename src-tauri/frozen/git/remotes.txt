@@ -1,0 +1,43 @@
+git_sync: fetch
+    changes  git fetch --all --prune
+
+git_remote_relation: a remote branch that is ahead
+    reads    git rev-list --left-right --count refs/heads/main...refs/remotes/origin/main
+
+git_remote_relation: a remote branch without a local one
+    nothing
+
+git_sync: pull, fast-forward by default
+    changes  git pull --ff-only
+
+git_sync: pull, rebase
+    changes  git pull --rebase
+
+git_sync: pull, merge
+    changes  git pull --no-rebase
+
+git_sync: pull, a mode that does not exist => fails
+    nothing
+
+git_sync: push
+    reads    git status --porcelain=v2 --branch -z --untracked-files=all
+    changes  git push
+
+git_sync: push a rewritten branch => fails
+    reads    git status --porcelain=v2 --branch -z --untracked-files=all
+    changes  git push  => fails
+
+git_sync: push it with force
+    reads    git status --porcelain=v2 --branch -z --untracked-files=all
+    changes  git push --force-with-lease
+
+git_sync: push a new branch
+    reads    git status --porcelain=v2 --branch -z --untracked-files=all
+    reads    git remote
+    changes  git push -u origin HEAD
+
+git_sync: push with HEAD detached => fails
+    reads    git status --porcelain=v2 --branch -z --untracked-files=all
+
+git_sync: an action that does not exist => fails
+    nothing

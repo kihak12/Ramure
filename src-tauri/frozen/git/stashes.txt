@@ -1,0 +1,21 @@
+git_ref_op: stash
+    changes  git stash push -u
+
+git_ref_op: stash with a message
+    changes  git stash push -u -m wip
+
+git_stash_show: untracked files included
+    reads    git stash show -p --no-color --no-ext-diff --include-untracked stash@{0}
+
+git_stash_show: a stash that does not exist => fails
+    reads    git stash show -p --no-color --no-ext-diff --include-untracked stash@{7}  => fails
+    reads    git stash show -p --no-color --no-ext-diff stash@{7}  => fails
+
+git_ref_op: apply a stash
+    changes  git stash apply stash@{1}
+
+git_ref_op: pop a stash
+    changes  git stash pop stash@{0}
+
+git_ref_op: drop a stash
+    changes  git stash drop stash@{0}

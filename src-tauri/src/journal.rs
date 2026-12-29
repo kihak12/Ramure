@@ -22,6 +22,7 @@ const FULL_SCREEN: &str = "[full-screen display omitted]";
 
 /// What it takes to open or resume a log.
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
 #[serde(rename_all = "camelCase")]
 pub struct JournalOpen {
     pub path: String,
@@ -347,6 +348,7 @@ pub fn journal_stop(key: String) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
 
     fn render(chunks: &[&[u8]]) -> Vec<String> {
         let mut r = Render::default();
@@ -445,5 +447,13 @@ mod tests {
         let docs = Path::new("/home/me/Documents");
         assert_eq!(default_dir(Some(docs), None).unwrap(), Path::new("/home/me/Documents/Ramure/Logs"));
         assert_eq!(default_dir(None, Some(Path::new("/home/me"))).unwrap(), Path::new("/home/me/Ramure/Logs"));
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        frozen::received("sessions", "JournalOpen", &[
+            JournalOpen { path: "/logs/web.log".into(), header: "web".into(), note: Some("Resumed.".into()), backlog: Some("$ ls\r\n".into()) },
+            JournalOpen { path: "/logs/web.log".into(), header: "web".into(), note: None, backlog: None },
+        ]);
     }
 }

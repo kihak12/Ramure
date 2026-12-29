@@ -3,6 +3,8 @@
 
 mod appicon;
 mod files;
+#[cfg(test)]
+mod frozen;
 mod git;
 mod ide;
 mod journal;

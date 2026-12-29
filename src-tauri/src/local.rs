@@ -235,6 +235,7 @@ pub fn local_busy(state: State<'_, LocalState>, ids: Vec<u32>) -> Result<Vec<Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
 
     #[test]
     fn a_shell_is_named_by_its_file_name() {
@@ -308,5 +309,17 @@ mod tests {
 
         writer.write_all(b"exit\n").expect("exit");
         let _ = child.wait();
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        frozen::sent("sessions", "Opened", &[
+            Opened { id: 1, shell: "bash".into(), cwd: "/home/ada".into(), journal_failed: Some("The log could not be opened.".into()) },
+            Opened { id: 1, shell: "bash".into(), cwd: "/home/ada".into(), journal_failed: None },
+        ]);
+        frozen::sent("sessions", "Closed (local)", &[
+            Closed { id: 1, exit_status: Some(130), signal: Some("SIGINT".into()) },
+            Closed { id: 1, exit_status: None, signal: None },
+        ]);
     }
 }

@@ -1,0 +1,84 @@
+git_undo: a commit
+    changes  git reset -q --soft <sha 1>
+
+git_undo: a commit, redone
+    changes  git reset -q --soft <sha 1>
+
+git_undo: a mixed reset
+    changes  git reset -q --soft <sha 1>
+    changes  git read-tree <sha 2>
+
+git_undo: a mixed reset, redone
+    changes  git reset -q --mixed <sha 1>
+
+git_undo: a hard reset, with changes
+    changes  git reset -q --hard <sha 1>
+    changes  git stash apply -q --index <sha 2>
+
+git_undo: a hard reset, with changes, redone
+    changes  git reset -q --hard <sha 1>
+
+git_undo: a hard reset
+    changes  git reset -q --hard <sha 1>
+
+git_undo: a hard reset, redone
+    changes  git reset -q --hard <sha 1>
+
+git_undo: a switch to a commit
+    changes  git switch main
+
+git_undo: a switch to a commit, redone
+    changes  git switch --detach <sha 1>
+
+git_undo: a new branch
+    changes  git branch -q -D topic
+
+git_undo: a new branch, redone
+    changes  git branch -q topic <sha 1>
+
+git_undo: a new branch, switched to
+    changes  git switch main
+    changes  git branch -q -D topic
+
+git_undo: a new branch, switched to, redone
+    changes  git branch -q topic <sha 1>
+    changes  git switch topic
+
+git_undo: a renamed branch
+    changes  git branch -m subject topic
+
+git_undo: a renamed branch, redone
+    changes  git branch -m topic subject
+
+git_undo: a deleted branch
+    changes  git branch -q subject <sha 1>
+
+git_undo: a deleted branch, redone
+    changes  git branch -q -D subject
+
+git_undo: deleted branches
+    changes  git branch -q kept <sha 1>
+    changes  git branch -q --set-upstream-to=origin/main kept
+    changes  git branch -q lost <sha 1>
+    changes  git config branch.lost.remote origin
+    changes  git config branch.lost.merge refs/heads/lost
+
+git_undo: deleted branches, redone
+    changes  git branch -q -D kept
+    changes  git branch -q -D lost
+
+git_undo: discarded changes
+    nothing
+
+git_undo: discarded changes, redone
+    changes  git restore --worktree -- a.txt
+    changes  git clean -f -q -- new.txt
+
+git_undo: a branch that moved since
+    nothing
+
+git_undo_mark: before an operation
+    nothing
+
+git_undo_files: before a discard
+    nothing

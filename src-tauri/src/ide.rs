@@ -476,6 +476,7 @@ pub fn ide_open(command: Vec<String>, folder: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
     use std::fs;
 
     struct Scratch(PathBuf);
@@ -613,5 +614,18 @@ mod tests {
         }
         let _ = script;
         assert!(open(&[], "/tmp").is_err());
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        let ide = Ide {
+            id: "vscode".into(),
+            name: "Visual Studio Code".into(),
+            short: "VS Code".into(),
+            command: vec!["/usr/bin/code".into(), "--new-window".into()],
+            path: "/usr/bin/code".into(),
+            icon: Some("data:image/png;base64,iVBORw0KGgo=".into()),
+        };
+        frozen::received("desktop", "Ide", &[ide.clone(), Ide { icon: None, ..ide }]);
     }
 }

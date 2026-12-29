@@ -1,0 +1,316 @@
+{
+  "Exported": {
+    "samples": [
+      {
+        "backup": "/home/ada/.ssh/config.bak",
+        "count": 2,
+        "written": "Host web\n"
+      },
+      {
+        "backup": null,
+        "count": 2,
+        "written": "Host web\n"
+      }
+    ]
+  },
+  "Host": {
+    "optional": {
+      "alias": "",
+      "auth": "",
+      "color": "",
+      "defaultFolder": "",
+      "encryption": "",
+      "group": "",
+      "hostname": "",
+      "id": "",
+      "keyPath": "",
+      "logSessions": false,
+      "port": 0,
+      "protocol": "",
+      "proxyJump": false,
+      "startupCommand": "",
+      "tags": [],
+      "tunnels": [],
+      "updatedAt": 0,
+      "user": ""
+    },
+    "samples": [
+      {
+        "alias": "web",
+        "auth": "password",
+        "color": "blue",
+        "defaultFolder": "/srv/www",
+        "encryption": "implicit",
+        "group": "Production",
+        "hostname": "example.org",
+        "id": "h1",
+        "keyPath": "~/.ssh/id_ed25519",
+        "logSessions": true,
+        "port": 2222,
+        "protocol": "ftp",
+        "proxyJump": true,
+        "startupCommand": "htop",
+        "tags": [
+          "eu"
+        ],
+        "tunnels": [
+          {
+            "autostart": true,
+            "bindAny": true,
+            "id": "t1",
+            "kind": "remote",
+            "listenPort": 5432,
+            "name": "Database",
+            "targetHost": "db.example.org",
+            "targetPort": 5433
+          }
+        ],
+        "updatedAt": 1700000000,
+        "user": "ada"
+      }
+    ]
+  },
+  "HostEntry": {
+    "samples": [
+      {
+        "alias": "web",
+        "hostname": "example.org",
+        "identityFile": "~/.ssh/id_ed25519",
+        "port": 22,
+        "proxyJump": true,
+        "user": "ada"
+      },
+      {
+        "alias": "web",
+        "hostname": "example.org",
+        "identityFile": null,
+        "port": 22,
+        "proxyJump": true,
+        "user": null
+      }
+    ]
+  },
+  "HostFile": {
+    "optional": {},
+    "samples": [
+      {
+        "format": "ramure-hosts",
+        "hosts": [
+          {
+            "alias": "web",
+            "auth": "key",
+            "color": "blue",
+            "defaultFolder": "/srv/www",
+            "encryption": "explicit",
+            "group": "Production",
+            "hostname": "example.org",
+            "keyPath": "~/.ssh/id_ed25519",
+            "logSessions": true,
+            "port": 22,
+            "protocol": "ssh",
+            "proxyJump": true,
+            "startupCommand": "htop",
+            "tags": [
+              "eu"
+            ],
+            "tunnels": [
+              {
+                "autostart": true,
+                "bindAny": false,
+                "id": "",
+                "kind": "local",
+                "listenPort": 0,
+                "name": "",
+                "targetHost": "",
+                "targetPort": 0
+              }
+            ],
+            "user": "ada"
+          }
+        ],
+        "version": 1
+      }
+    ]
+  },
+  "ImportReport": {
+    "samples": [
+      {
+        "added": 2,
+        "skipped": 1
+      }
+    ]
+  },
+  "Imported": {
+    "samples": [
+      {
+        "added": 4,
+        "keysConverted": 2,
+        "keysFailed": [
+          "web: the key cannot be read."
+        ],
+        "passwordsRefused": 1
+      }
+    ]
+  },
+  "KeyInfo": {
+    "samples": [
+      {
+        "algorithm": "ED25519",
+        "comment": "ada",
+        "encrypted": true,
+        "fingerprint": "SHA256:abc",
+        "name": "id_ed25519",
+        "path": "/home/ada/.ssh/id_ed25519",
+        "public": "ssh-ed25519 AAAA ada"
+      }
+    ]
+  },
+  "Preview": {
+    "samples": [
+      {
+        "keys": 3,
+        "passwords": 2,
+        "rows": [
+          {
+            "alias": "web 2",
+            "checked": true,
+            "converts": false,
+            "detail": "ada@example.org",
+            "index": 1,
+            "status": "renamed"
+          }
+        ],
+        "upToDate": 1
+      }
+    ]
+  },
+  "Row (export)": {
+    "samples": [
+      {
+        "alias": "web",
+        "detail": "ada@example.org",
+        "id": "h1",
+        "status": "added"
+      }
+    ]
+  },
+  "Row (host file)": {
+    "samples": [
+      {
+        "alias": "web 2",
+        "checked": true,
+        "converts": false,
+        "detail": "ada@example.org",
+        "index": 1,
+        "status": "renamed"
+      }
+    ]
+  },
+  "Secret": {
+    "optional": {},
+    "samples": [
+      {
+        "host": "example.org",
+        "kind": "password",
+        "port": 22,
+        "user": "ada"
+      },
+      {
+        "host": "example.org",
+        "kind": "ftpPassword",
+        "port": 21,
+        "tls": true,
+        "user": "ada"
+      },
+      {
+        "kind": "passphrase",
+        "path": "~/.ssh/id_ed25519"
+      }
+    ]
+  },
+  "Shared": {
+    "optional": {
+      "alias": "",
+      "auth": "",
+      "color": "",
+      "defaultFolder": "",
+      "encryption": "",
+      "group": "",
+      "hostname": "",
+      "keyPath": "",
+      "logSessions": false,
+      "port": 0,
+      "protocol": "",
+      "proxyJump": false,
+      "startupCommand": "",
+      "tags": [],
+      "tunnels": [],
+      "user": ""
+    },
+    "samples": [
+      {
+        "alias": "web",
+        "auth": "key",
+        "color": "blue",
+        "defaultFolder": "/srv/www",
+        "encryption": "explicit",
+        "group": "Production",
+        "hostname": "example.org",
+        "keyPath": "~/.ssh/id_ed25519",
+        "logSessions": true,
+        "port": 22,
+        "protocol": "ssh",
+        "proxyJump": true,
+        "startupCommand": "htop",
+        "tags": [
+          "eu"
+        ],
+        "tunnels": [
+          {
+            "autostart": true,
+            "bindAny": false,
+            "id": "",
+            "kind": "local",
+            "listenPort": 0,
+            "name": "",
+            "targetHost": "",
+            "targetPort": 0
+          }
+        ],
+        "user": "ada"
+      }
+    ]
+  },
+  "Tunnel": {
+    "optional": {
+      "autostart": true,
+      "bindAny": false,
+      "id": "",
+      "kind": "local",
+      "listenPort": 0,
+      "name": "",
+      "targetHost": "",
+      "targetPort": 0
+    },
+    "samples": [
+      {
+        "autostart": true,
+        "bindAny": true,
+        "id": "t1",
+        "kind": "remote",
+        "listenPort": 5432,
+        "name": "Database",
+        "targetHost": "db.example.org",
+        "targetPort": 5433
+      }
+    ]
+  },
+  "TunnelKind": {
+    "optional": {},
+    "samples": [
+      "local",
+      "remote",
+      "socks"
+    ]
+  }
+}

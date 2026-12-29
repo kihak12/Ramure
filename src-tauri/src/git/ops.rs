@@ -142,6 +142,7 @@ pub fn default_remote(journal: &mut Vec<CommandLog>, repo: &Path) -> Result<Stri
 // --- Branches, tags and stashes -----------------------------------------------------------
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
 #[serde(tag = "op", rename_all = "kebab-case", rename_all_fields = "camelCase")]
 pub enum RefOp {
     Switch { name: String },
@@ -396,6 +397,7 @@ fn backup(journal: &mut Vec<CommandLog>, repo: &Path) -> Result<(), String> {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
 #[serde(tag = "op", rename_all = "kebab-case", rename_all_fields = "camelCase")]
 pub enum HistoryOp {
     /// Merges `target` into the current branch.
@@ -529,6 +531,7 @@ pub fn rebase_plan(journal: &mut Vec<CommandLog>, repo: &Path, sha: &str) -> Res
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
 #[serde(rename_all = "camelCase")]
 pub struct TodoItem {
     /// `pick`, `reword`, `squash`, `fixup` or `drop`.
@@ -758,6 +761,7 @@ pub async fn git_rebase_interactive(repo: String, base: Option<String>, todo: Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
     use crate::git::work::tests::Scratch;
     use crate::git::work::{commit, stage};
 
@@ -1104,5 +1108,65 @@ refs/tags/v1\x1fddd\x1feee\x1f\x1f\x1f \n";
         assert!(rebase_interactive(&mut j, dir, None, &squash_first, Some("cp")).is_err());
         let drop_all = [TodoItem { action: "drop".into(), sha: plan.commits[0].sha.clone(), message: None }];
         assert!(rebase_interactive(&mut j, dir, None, &drop_all, Some("cp")).is_err());
+    }
+
+    #[test]
+    fn the_json_of_what_is_read_is_frozen() {
+        let some = |text: &str| Some(text.to_string());
+        let branch = |upstream: Option<String>| Branch { name: "main".into(), sha: "1de100d".into(), upstream, ahead: 2, behind: 1, gone: false, current: true };
+        frozen::sent("git", "Branch", &[branch(some("origin/main")), branch(None)]);
+        let named = || NamedRef { name: "origin/main".into(), sha: "1de100d".into() };
+        frozen::sent("git", "NamedRef", &[named()]);
+        let stash = || Stash { index: 0, sha: "1de100d".into(), message: "On main: wip".into(), time: 1_700_000_000 };
+        frozen::sent("git", "Stash", &[stash()]);
+        frozen::sent("git", "Refs", &[Refs {
+            branches: vec![branch(None)],
+            remotes: vec![named()],
+            tags: vec![NamedRef { name: "v1".into(), sha: "1de100d".into() }],
+            stashes: vec![stash()],
+            remote_names: vec!["origin".into()],
+        }]);
+        frozen::sent("git", "Relation", &[Relation { local: some("main"), ahead: 2, behind: 1 }, Relation { local: None, ahead: 0, behind: 0 }]);
+        frozen::sent("git", "Outcome", &[Outcome { output: "CONFLICT".into(), stopped: Some("merge") }, Outcome { output: "Already up to date.".into(), stopped: None }]);
+        let planned = || PlanCommit { sha: "1de100d".into(), subject: "Add a page".into(), message: "Add a page\n\nWith its style.".into() };
+        frozen::sent("git", "PlanCommit", &[planned()]);
+        frozen::sent("git", "RebasePlan", &[
+            RebasePlan { base: some("8918368"), commits: vec![planned()], pushed: true },
+            RebasePlan { base: None, commits: vec![], pushed: false },
+        ]);
+        frozen::sent("git", "Reworded", &[Reworded { sha: "1de100d".into(), replayed: 2, pushed: true }]);
+    }
+
+    #[test]
+    fn the_json_of_what_is_asked_is_frozen() {
+        let (name, sha) = (|| "topic".to_string(), || "1de100d".to_string());
+        frozen::received("git", "RefOp", &[
+            RefOp::Switch { name: name() },
+            RefOp::SwitchRemote { name: "origin/topic".into() },
+            RefOp::Detach { sha: sha() },
+            RefOp::BranchCreate { name: name(), start: "main".into(), switch: true },
+            RefOp::BranchRename { name: name(), new_name: "feature".into() },
+            RefOp::BranchDelete { name: name(), force: true },
+            RefOp::RemoteBranchDelete { name: "origin/topic".into() },
+            RefOp::TagCreate { name: "v1".into(), sha: sha(), message: "First".into() },
+            RefOp::TagDelete { name: "v1".into() },
+            RefOp::TagPush { name: "v1".into() },
+            RefOp::TagDeleteRemote { name: "v1".into() },
+            RefOp::StashPush { message: "wip".into() },
+            RefOp::StashPop { index: 0 },
+            RefOp::StashApply { index: 1 },
+            RefOp::StashDrop { index: 2 },
+        ]);
+        frozen::received("git", "HistoryOp", &[
+            HistoryOp::Merge { target: name() },
+            HistoryOp::Rebase { onto: "main".into() },
+            HistoryOp::CherryPick { sha: sha(), mainline: true },
+            HistoryOp::Revert { sha: sha(), mainline: false },
+            HistoryOp::Reset { sha: sha(), mode: "soft".into() },
+        ]);
+        frozen::received("git", "TodoItem", &[
+            TodoItem { action: "reword".into(), sha: sha(), message: Some("Add a page".into()) },
+            TodoItem { action: "pick".into(), sha: sha(), message: None },
+        ]);
     }
 }

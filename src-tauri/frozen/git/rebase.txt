@@ -1,0 +1,70 @@
+git_rebase_plan: from a commit
+    reads    git merge-base --is-ancestor <sha 1> HEAD
+    reads    git rev-list --parents -n 1 <sha 1>
+    reads    git log --reverse --format=%H%x1f%P%x1f%B%x1e <sha 2>..HEAD
+    reads    git for-each-ref --count=1 --contains <sha 1> refs/remotes
+
+git_rebase_plan: from the first commit
+    reads    git merge-base --is-ancestor <sha 1> HEAD
+    reads    git rev-list --parents -n 1 <sha 1>
+    reads    git log --reverse --format=%H%x1f%P%x1f%B%x1e HEAD
+    reads    git for-each-ref --count=1 --contains <sha 1> refs/remotes
+
+git_rebase_interactive: after a commit
+    changes  git update-ref refs/ramure/backup/main-<date>-<time> HEAD
+    changes  git rebase -i --no-autosquash <sha 1>
+
+git_rebase_interactive: every commit dropped => fails
+    nothing
+
+git_rebase_interactive: from the first commit
+    changes  git update-ref refs/ramure/backup/main-<date>-<time> HEAD
+    changes  git rebase -i --no-autosquash --root
+
+git_reword: the last commit
+    reads    git rev-parse --verify <sha 1>^{commit}
+    reads    git merge-base --is-ancestor <sha 1> HEAD
+    reads    git rev-parse HEAD
+    reads    git for-each-ref --count=1 --contains <sha 1> refs/remotes
+    changes  git commit --amend --only --allow-empty --cleanup=whitespace -F -
+    reads    git rev-parse HEAD
+
+git_reword: an older commit
+    reads    git rev-parse --verify <sha 1>^{commit}
+    reads    git merge-base --is-ancestor <sha 1> HEAD
+    reads    git rev-parse HEAD
+    reads    git for-each-ref --count=1 --contains <sha 1> refs/remotes
+    reads    git rev-list --parents -n 1 <sha 1>
+    reads    git rev-list --merges --count <sha 1>..HEAD
+    reads    git symbolic-ref --quiet HEAD
+    reads    git status --porcelain --untracked-files=no
+    reads    git rev-list --reverse <sha 1>..HEAD
+    changes  git update-ref refs/ramure/backup/main-<date>-<time> HEAD
+    changes  git rebase -i --no-autosquash --root
+    reads    git rev-parse HEAD~1
+
+git_reword: an empty message => fails
+    nothing
+
+git_reword: a commit of another branch => fails
+    reads    git rev-parse --verify <sha 1>^{commit}
+    reads    git merge-base --is-ancestor <sha 1> HEAD  => fails
+
+git_reword: an older commit, with changes in the way => fails
+    reads    git rev-parse --verify <sha 1>^{commit}
+    reads    git merge-base --is-ancestor <sha 1> HEAD
+    reads    git rev-parse HEAD
+    reads    git for-each-ref --count=1 --contains <sha 1> refs/remotes
+    reads    git rev-list --parents -n 1 <sha 1>
+    reads    git rev-list --merges --count <sha 1>..HEAD
+    reads    git symbolic-ref --quiet HEAD
+    reads    git status --porcelain --untracked-files=no
+
+git_reword: an older commit, with HEAD detached => fails
+    reads    git rev-parse --verify <sha 1>^{commit}
+    reads    git merge-base --is-ancestor <sha 1> HEAD
+    reads    git rev-parse HEAD
+    reads    git for-each-ref --count=1 --contains <sha 1> refs/remotes
+    reads    git rev-list --parents -n 1 <sha 1>
+    reads    git rev-list --merges --count <sha 1>..HEAD
+    reads    git symbolic-ref --quiet HEAD  => fails

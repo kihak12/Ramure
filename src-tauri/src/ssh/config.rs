@@ -83,6 +83,7 @@ pub fn parse(text: &str) -> Vec<HostEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
 
     #[test]
     fn hosts_are_read_and_patterns_skipped() {
@@ -113,5 +114,11 @@ Host internal
         assert_eq!(hosts[2].hostname, "10.0.2.15");
         assert!(hosts[2].proxy_jump);
         assert_eq!(hosts[2].port, 22);
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        let entry = HostEntry { alias: "web".into(), hostname: "example.org".into(), user: Some("ada".into()), port: 22, identity_file: Some("~/.ssh/id_ed25519".into()), proxy_jump: true };
+        frozen::sent("hosts", "HostEntry", &[entry.clone(), HostEntry { user: None, identity_file: None, ..entry }]);
     }
 }

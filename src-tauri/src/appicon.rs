@@ -36,6 +36,7 @@ pub struct AppIcon(Mutex<Option<Image<'static>>>);
 
 /// One size of the image, as the interface drew it: a PNG, in base64.
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
 pub struct Drawn {
     size: u32,
     png: String,
@@ -341,6 +342,7 @@ mod launcher {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frozen;
 
     fn png(side: u32, color: png::ColorType, pixel: &[u8]) -> Vec<u8> {
         let mut out = Vec::new();
@@ -377,5 +379,12 @@ mod tests {
     fn refuses_a_png_of_another_size_or_not_a_png() {
         assert!(decode(&png(8, png::ColorType::Rgba, &[0, 0, 0, 0]), 4).is_err());
         assert!(decode(b"not a png", 4).is_err());
+    }
+
+    #[test]
+    fn the_json_is_frozen() {
+        frozen::received("desktop", "Drawn", &[Drawn { size: 32, png: "iVBORw0KGgo=".into() }]);
+        frozen::sent("desktop", "InUse", &[InUse { name: "logo.png".into(), preview: "data:image/png;base64,iVBORw0KGgo=".into(), mark: "data:image/png;base64,AAAA".into() }]);
+        frozen::sent("desktop", "Applied", &[Applied { launcher: Some("The launcher could not be written.".into()) }, Applied::default()]);
     }
 }
