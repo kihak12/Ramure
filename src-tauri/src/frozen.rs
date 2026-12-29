@@ -1,6 +1,7 @@
-//! What the interface relies on, frozen while the code behind it moves: the JSON of every type
-//! that goes to it or comes from it, and the commands that the command log shows for each git
-//! operation (`git/frozen.rs`). Both are compared with the files of `src-tauri/frozen/`.
+//! What the interface relies on, frozen while the code behind it moves: the commands it calls and
+//! the events it receives, the JSON of every type that goes to it or comes from it, and the commands
+//! that the command log shows for each git operation (`git/frozen.rs`). All are compared with the
+//! files of `src-tauri/frozen/`.
 //!
 //! A difference is a change of what the interface receives. When it is wanted,
 //! `RAMURE_FREEZE=1 cargo test frozen` writes the files again, and their diff shows the change.
@@ -125,6 +126,81 @@ fn declared<'a>(line: &'a str, keywords: &[&str]) -> Option<&'a str> {
     let line = line.strip_prefix("pub").map_or(line, |rest| rest.trim_start_matches("(crate)").trim_start_matches("(super)").trim_start());
     let rest = keywords.iter().find_map(|k| line.strip_prefix(k))?;
     rest.split(|c: char| !c.is_alphanumeric() && c != '_').next()
+}
+
+/// A type without the modules that lead to it: they may move, and the interface sees none of them.
+fn bare(kind: &str) -> String {
+    let mut parts = kind.split("::");
+    let mut all = parts.next().unwrap().to_string();
+    for part in parts {
+        all.truncate(all.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_').len());
+        all.push_str(part);
+    }
+    all
+}
+
+/// What the interface sees of a command: its name, the arguments it passes and what it gets back.
+/// The state of the application and its handle are given by Tauri.
+fn signature(source: &str) -> String {
+    let source = source.split_whitespace().collect::<Vec<_>>().join(" ");
+    let (_, item) = source.split_once("fn ").unwrap();
+    let open = item.find('(').unwrap();
+    let name = item[..open].split('<').next().unwrap();
+    let (mut depth, mut start, mut arguments) = (0, open + 1, Vec::new());
+    let mut end = open;
+    for (at, c) in item.char_indices().skip_while(|(at, _)| *at < open) {
+        match c {
+            '(' | '<' | '[' => depth += 1,
+            ')' | '>' | ']' => depth -= 1,
+            _ => {}
+        }
+        if (c == ',' && depth == 1) || depth == 0 {
+            arguments.push(item[start..at].trim());
+            start = at + 1;
+        }
+        if depth == 0 {
+            end = at + 1;
+            break;
+        }
+    }
+    let result = item[end..].split('{').next().unwrap().trim();
+    let given = ["State<", "AppHandle"];
+    let arguments: Vec<String> = arguments
+        .iter()
+        .filter_map(|argument| argument.split_once(": "))
+        .map(|(name, kind)| (name.trim_start_matches("mut "), bare(kind)))
+        .filter(|(_, kind)| !given.iter().any(|g| kind.starts_with(g)))
+        .map(|(name, kind)| format!("{name}: {kind}"))
+        .collect();
+    format!("{name}({}) {}", arguments.join(", "), bare(result)).trim_end().to_string()
+}
+
+#[test]
+fn a_signature_keeps_what_the_interface_sees() {
+    let source = "\npub async fn save<R: Runtime>(\n    app: tauri::AppHandle<R>,\n    state: State<'_, Store>,\n    host: store::Host,\n    all: HashMap<String, Vec<u8>>,\n) -> Result<Vec<store::Host>, String> {\n    x(a, b)\n}";
+    assert_eq!(signature(source), "save(host: Host, all: HashMap<String, Vec<u8>>) -> Result<Vec<Host>, String>");
+    assert_eq!(signature("pub fn stop() { f(1) }"), "stop()");
+}
+
+/// The commands and the events are called by their name: a new name compiles, and fails only when
+/// the interface calls the old one.
+#[test]
+fn the_commands_and_the_events_are_frozen() {
+    let (mut commands, mut events, mut registered) = (Vec::new(), Vec::new(), Vec::new());
+    for source in all_sources() {
+        commands.extend(source.split("#[tauri::command]").skip(1).map(signature));
+        events.extend(source.split(".emit(\"").skip(1).map(|rest| rest.split('"').next().unwrap().to_string()));
+        if let Some((_, list)) = source.split_once("generate_handler![") {
+            let list = list.split(']').next().unwrap().split(',').map(str::trim).filter(|path| !path.is_empty());
+            registered.extend(list.map(|path| path.rsplit("::").next().unwrap().to_string()));
+        }
+    }
+    commands.sort();
+    events.sort();
+    registered.sort();
+    let names: Vec<&str> = commands.iter().map(|command| command.split('(').next().unwrap()).collect();
+    assert_eq!(names, registered, "the commands of the sources, then those given to Tauri");
+    text("interface.txt", &format!("Commands\n{}\n\nEvents\n{}\n", commands.join("\n"), events.join("\n")));
 }
 
 /// A new type that crosses to the interface joins the others.

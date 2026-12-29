@@ -365,8 +365,9 @@ hard-coded in a component: those values come from the tokens in `src/app.css`. I
 contrasts and the color distances of every color theme, in light and in dark, against those of the
 design guidelines. It rejects two files of `src/` whose names differ only by case, such as
 `Toasts.svelte` and `toasts.svelte.ts`: on Windows an import of one loads the other, and the window
-stays blank. Last, it checks that the version of the application is the same in every file that
-states it.
+stays blank. It rejects an import that the [architecture](docs/architecture.md) forbids, such as a
+component that calls Tauri directly. Last, it checks that the version of the application is the same
+in every file that states it.
 
 ```bash
 cd src-tauri && cargo test
@@ -380,9 +381,9 @@ Every pull request runs these three commands on Windows and Ubuntu, in the workf
 `.github/workflows/checks.yml`.
 
 `cargo test` also compares what the interface relies on with the files of `src-tauri/frozen/`: the
-JSON of every type that goes to it or comes from it, and the git commands that each operation
-writes in the command log. When such a change is wanted, write the files again, and review their
-diff:
+commands it calls and the events it receives, the JSON of every type that goes to it or comes from
+it, and the git commands that each operation writes in the command log. When such a change is
+wanted, write the files again, and review their diff:
 
 ```bash
 cd src-tauri && RAMURE_FREEZE=1 cargo test frozen
@@ -422,10 +423,10 @@ cd src-tauri && RAMURE_TEST_REPO=/path/to/repository cargo test real_repo -- --n
 | Folder | Content |
 | --- | --- |
 | `src/` | Svelte 5 interface: `lib/git/`, `lib/ssh/`, `lib/files/`, `lib/compare/`, `lib/settings/`, `lib/ui/`; the design tokens are in `app.css` |
-| `docs/` | The [design guidelines](docs/design-guidelines.md), [how to release](docs/releasing.md), the logo in `logo/`, and screenshots of the application in `screenshots/` |
+| `docs/` | The [architecture](docs/architecture.md): where the code goes and what it may use; the [design guidelines](docs/design-guidelines.md), [how to release](docs/releasing.md), the logo in `logo/`, and screenshots of the application in `screenshots/` |
 | `scripts/` | Checks run by `npm run check`, the script that sets the version, the tool that derives the application icons from the logo, the one that runs the servers of the tests, and the one that takes screenshots of the application on Linux |
 | `.github/workflows/` | The checks of every pull request, and the release workflow, which builds the installers on Windows and Ubuntu |
-| `src-tauri/frozen/` | What the interface relies on, compared by the tests: the JSON of the types, the commands of the command log |
+| `src-tauri/frozen/` | What the interface relies on, compared by the tests: the commands and the events, the JSON of the types, the command log |
 | `src-tauri/src/git/` | Running git, the log parser, lane computation |
 | `src-tauri/src/ssh/` | russh sessions, reading `~/.ssh/config`, the host book and keys |
 | `src-tauri/src/files/` | The file explorer: folders of this machine and of the hosts over SFTP or FTP, transfers between them |

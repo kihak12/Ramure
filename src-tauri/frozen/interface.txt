@@ -1,0 +1,115 @@
+Commands
+app_icon_clear(keep: bool) -> Result<(), String>
+app_icon_get() -> Option<InUse>
+app_icon_read(path: String) -> Result<Response, String>
+app_icon_restore() -> Result<Applied, String>
+app_icon_set(name: String, images: Vec<Drawn>) -> Result<Applied, String>
+certificate_forget(host: String, port: u16) -> Result<(), String>
+certificate_trusted(host: String, port: u16) -> bool
+clipboard_text() -> Result<String, String>
+file_stamp(path: String) -> Option<String>
+files_create(place: Place, dir: String, name: String) -> Result<String, FsError>
+files_dragged() -> Vec<String>
+files_existing(place: Place, dir: String, names: Vec<String>) -> Result<Vec<Existing>, FsError>
+files_home(place: Place) -> Result<String, FsError>
+files_list(place: Place, path: String) -> Result<Listing, FsError>
+files_mkdir(place: Place, dir: String, name: String) -> Result<String, FsError>
+files_move(place: Place, sources: Vec<String>, dest: String) -> Result<Moved, FsError>
+files_remove(place: Place, paths: Vec<String>) -> Result<(), FsError>
+files_rename(place: Place, path: String, name: String) -> Result<String, FsError>
+files_stamp(place: Place, path: String) -> Result<Option<String>, FsError>
+ftp_connect(params: FtpParams) -> Result<SftpOpened, ConnectError>
+ftp_test(params: FtpParams, folder: Option<String>) -> Result<FtpTested, ConnectError>
+git_apply_lines(repo: String, diff: String, lines: Vec<usize>, staged: bool) -> Reply<Status>
+git_branches_audit(repo: String, only: Option<String>) -> Reply<Audit>
+git_branches_delete(repo: String, branches: Vec<DeletedBranch>) -> Reply<Cleaned>
+git_clone(url: String, dest: String, on_progress: Channel<String>) -> Result<Done<String>, Failed>
+git_clone_cancel()
+git_commit(repo: String, message: String, amend: bool) -> Reply<()>
+git_commit_detail(repo: String, sha: String, parent: Option<String>) -> Reply<CommitDetail>
+git_conflict_read(repo: String, path: String) -> Reply<ConflictFile>
+git_conflict_write(repo: String, path: String, content: String) -> Reply<Status>
+git_diff_commit(repo: String, sha: String, parent: Option<String>, path: String, old_path: Option<String>) -> Reply<Diff>
+git_diff_file(repo: String, path: String, old_path: Option<String>, staged: bool, untracked: bool) -> Reply<Diff>
+git_discard(repo: String, tracked: Vec<String>, untracked: Vec<String>) -> Reply<Status>
+git_head_message(repo: String) -> Reply<String>
+git_history(repo: String, op: HistoryOp) -> Reply<Outcome>
+git_init(path: String) -> Result<Done<String>, Failed>
+git_last_fetch(repo: String) -> Result<Option<LastFetch>, String>
+git_log(repo: String, limit: Option<u32>) -> Result<LogResult, String>
+git_operate(repo: String, action: String) -> Reply<Outcome>
+git_rebase_interactive(repo: String, base: Option<String>, todo: Vec<TodoItem>) -> Reply<Outcome>
+git_rebase_plan(repo: String, sha: String) -> Reply<RebasePlan>
+git_ref_op(repo: String, op: RefOp) -> Reply<String>
+git_refs(repo: String) -> Reply<Refs>
+git_remote_relation(repo: String, remote: String) -> Reply<Relation>
+git_resolve(repo: String, path: String, side: String) -> Reply<Status>
+git_reword(repo: String, sha: String, message: String) -> Reply<Reworded>
+git_stage(repo: String, paths: Vec<String>) -> Reply<Status>
+git_stash_show(repo: String, index: u32) -> Reply<Diff>
+git_status(repo: String) -> Reply<Status>
+git_switch_blockers(repo: String, name: String, remote: bool) -> Reply<Vec<String>>
+git_sync(repo: String, action: String, pull_mode: Option<String>) -> Reply<Outcome>
+git_undo(repo: String, step: Step, redo: bool) -> Result<Done<Undone>, Failed>
+git_undo_files(repo: String, tracked: Vec<String>, untracked: Vec<String>) -> Result<Done<Vec<FileSnap>>, Failed>
+git_undo_mark(repo: String, index: bool, snapshot: bool, name: Option<String>) -> Result<Done<Mark>, Failed>
+git_unstage(repo: String, paths: Vec<String>) -> Reply<Status>
+host_delete(id: String) -> Result<(), String>
+host_save(host: Host) -> Result<Host, String>
+hosts_file_export(ids: Vec<String>, path: String) -> Result<usize, String>
+hosts_import() -> Result<ImportReport, String>
+hosts_import_apply(chosen: Vec<usize>, remember_passwords: bool) -> Result<Imported, String>
+hosts_import_preview(source: String, path: String) -> Result<Preview, String>
+hosts_list() -> Result<Vec<Host>, String>
+ide_list() -> Result<Vec<Ide>, String>
+ide_open(command: Vec<String>, folder: String) -> Result<(), String>
+ide_program(path: String) -> Result<Ide, String>
+journal_default_dir() -> Option<String>
+journal_open_dir(path: String) -> Result<(), String>
+journal_start(key: String, open: JournalOpen) -> Result<String, String>
+journal_stop(key: String) -> Option<String>
+local_busy(ids: Vec<u32>) -> Result<Vec<Option<bool>>, String>
+local_close(id: u32) -> Result<(), String>
+local_open(cols: u16, rows: u16, cwd: Option<String>, journal: Option<JournalOpen>, on_data: Channel) -> Result<Opened, String>
+local_resize(id: u32, cols: u16, rows: u16) -> Result<(), String>
+local_write(id: u32, data: String) -> Result<(), String>
+open_copies_clean(dirs: Vec<String>)
+open_copy_dir() -> Result<String, String>
+open_file(path: String, program: Option<String>, editor: Option<String>) -> Result<(), String>
+open_folder(path: String) -> Result<(), String>
+program_found(program: String) -> bool
+secret_forget(secret: Secret) -> Result<(), String>
+secrets_available() -> bool
+secrets_held(secrets: Vec<Secret>) -> Vec<bool>
+sftp_close(id: u32) -> Result<(), String>
+sftp_connect(params: SftpParams) -> Result<SftpOpened, SshError>
+ssh_close(id: u32) -> Result<(), String>
+ssh_config_export(ids: Vec<String>) -> Result<Exported, String>
+ssh_config_preview(ids: Option<Vec<String>>) -> Result<Vec<Row>, String>
+ssh_config_undo(written: String, had_backup: bool) -> Result<(), String>
+ssh_connect(params: ConnectParams, on_data: Channel) -> Result<Connected, SshError>
+ssh_defaults() -> Defaults
+ssh_key_generate(name: String, passphrase: String, comment: String) -> Result<KeyInfo, String>
+ssh_key_import(path: String) -> Result<KeyInfo, String>
+ssh_keys_list() -> Result<Vec<KeyInfo>, String>
+ssh_resize(id: u32, cols: u32, rows: u32) -> Result<(), String>
+ssh_test(params: TestParams) -> Result<Tested, SshError>
+ssh_write(id: u32, data: String) -> Result<(), String>
+transfer_cancel(id: u32)
+transfer_start(params: TransferParams, on_progress: Channel<Progress>) -> Result<Summary, FsError>
+tunnel_start(group: String, owner: String, tunnel: Tunnel) -> Result<(), String>
+tunnel_stop(group: String, id: String) -> Result<(), String>
+tunnels_close(group: String) -> Result<(), String>
+update_cancel()
+update_check() -> Result<Option<Available>, Failure>
+update_download(on_progress: Channel<Progress>) -> Result<bool, Failure>
+update_info() -> UpdateInfo
+update_install() -> Result<(), Failure>
+
+Events
+files-dragged
+files-dropped
+local-closed
+sftp-closed
+ssh-closed
+tunnel-state
