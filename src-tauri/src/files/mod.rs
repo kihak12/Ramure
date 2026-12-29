@@ -6,7 +6,9 @@
 //! files wherever they are. Transfers between two places are in `transfer`.
 
 pub mod dropped;
+#[path = "../secondary/ftp.rs"]
 pub mod ftp;
+#[path = "../domain/files/use_cases/transfer_files.rs"]
 pub mod transfer;
 
 use std::collections::HashMap;
