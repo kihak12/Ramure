@@ -6,11 +6,9 @@
 
 pub mod config;
 pub mod export;
-pub mod filezilla;
 pub mod hostfile;
 pub mod keyfiles;
 pub mod known_hosts;
-pub mod putty;
 pub mod secrets;
 pub mod socks;
 pub mod store;
@@ -22,6 +20,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use ramure_domain::hosts::model::ssh_config::{self, HostEntry};
 use russh::client::{self, Handle};
 use russh::keys::{self, HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh::{ChannelMsg, ChannelOpenFailure, Disconnect};
@@ -182,7 +181,7 @@ struct Closed {
 #[serde(rename_all = "camelCase")]
 pub struct Defaults {
     user: String,
-    hosts: Vec<config::HostEntry>,
+    hosts: Vec<HostEntry>,
     key_files: Vec<String>,
 }
 
@@ -525,7 +524,7 @@ pub fn ssh_defaults() -> Defaults {
     let hosts = ssh_dir
         .as_ref()
         .and_then(|dir| std::fs::read_to_string(dir.join("config")).ok())
-        .map(|text| config::parse(&text))
+        .map(|text| ssh_config::parse(&text))
         .unwrap_or_default();
     let key_files = match &ssh_dir {
         Some(dir) => DEFAULT_KEYS
@@ -825,7 +824,9 @@ mod tests {
             Closed { id: 1, exit_status: Some(0), reason: some("Connection reset."), ending: Ending::Lost },
             Closed { id: 1, exit_status: None, reason: None, ending: Ending::User },
         ]);
-        let host = config::HostEntry { alias: "web".into(), hostname: "example.org".into(), port: 22, ..Default::default() };
+        let entry = HostEntry { alias: "web".into(), hostname: "example.org".into(), user: Some("ada".into()), port: 22, identity_file: Some("~/.ssh/id_ed25519".into()), proxy_jump: true };
+        frozen::sent("hosts", "HostEntry", &[entry.clone(), HostEntry { user: None, identity_file: None, ..entry }]);
+        let host = HostEntry { alias: "web".into(), hostname: "example.org".into(), port: 22, ..Default::default() };
         frozen::sent("sessions", "Defaults", &[Defaults { user: "ada".into(), hosts: vec![host], key_files: vec!["~/.ssh/id_ed25519".into()] }]);
     }
 }

@@ -17,6 +17,7 @@ on:
       - package-lock.json
       - scripts/version.mjs
       - src-tauri/Cargo.toml
+      - src-tauri/src/domain/Cargo.toml
       - src-tauri/Cargo.lock
       - src-tauri/tauri.conf.json
       - src-tauri/tauri.release.conf.json

@@ -5,11 +5,13 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use ramure_domain::hosts::model::host::{Host, Tunnel, port_of};
+use ramure_domain::hosts::model::ssh_config::{self, HostEntry};
 use rusqlite::{Connection, params};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tauri::State;
 
-use super::config::{self, HostEntry};
+use super::config;
 use super::secrets;
 
 /// Version of the schema, kept in `PRAGMA user_version`. 2: the tunnels of each host. 3: the
@@ -52,121 +54,6 @@ CREATE TABLE IF NOT EXISTS certificates (
     updated_at      INTEGER NOT NULL
 );
 ";
-
-/// The kind of a tunnel, named after the flags of `ssh`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum TunnelKind {
-    /// `-L`: a port of this machine reaches a host and a port as the server sees them.
-    #[default]
-    Local,
-    /// `-R`: a port of the server reaches a host and a port as this machine sees them.
-    Remote,
-    /// `-D`: a port of this machine is a SOCKS5 proxy that goes out through the server.
-    Socks,
-}
-
-/// A tunnel of a host, kept in the book with it (guidelines, 9.15 and 9.21).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Tunnel {
-    /// Made by the interface.
-    pub id: String,
-    /// Empty for none: the interface shows the summary instead.
-    pub name: String,
-    pub kind: TunnelKind,
-    /// Where it listens: this machine for a local forward and a SOCKS proxy, the server for a
-    /// remote forward.
-    pub listen_port: u16,
-    /// As seen from the other side: the server for a local forward, this machine for a remote
-    /// one. Empty for a SOCKS proxy.
-    pub target_host: String,
-    /// 0 for a SOCKS proxy.
-    pub target_port: u16,
-    /// “Let other machines connect”: listen on every interface, not on localhost only.
-    pub bind_any: bool,
-    /// “Start with the session”.
-    pub autostart: bool,
-}
-
-impl Default for Tunnel {
-    fn default() -> Self {
-        Tunnel {
-            id: String::new(),
-            name: String::new(),
-            kind: TunnelKind::Local,
-            listen_port: 0,
-            target_host: String::new(),
-            target_port: 0,
-            bind_any: false,
-            // Checked at first in the form.
-            autostart: true,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Host {
-    /// Empty for a host that is not saved yet.
-    pub id: String,
-    pub alias: String,
-    pub hostname: String,
-    pub port: u16,
-    pub user: String,
-    /// `ssh`, or `ftp` for a host that has no SSH: no terminal, its files only (guidelines, 9.21).
-    pub protocol: String,
-    /// For FTP: `explicit` (TLS on port 21), `implicit` (TLS from the start, port 990) or `none`.
-    pub encryption: String,
-    /// SSH: `auto` (agent, then default keys), `keyFile` or `password`. FTP: `password` or
-    /// `anonymous`.
-    pub auth: String,
-    pub key_path: String,
-    pub group: String,
-    pub tags: Vec<String>,
-    /// Index of the color in the palette of the interface, or empty.
-    pub color: String,
-    pub startup_command: String,
-    /// The folder a pane of the Files module opens it on, when it chooses it: empty for the home
-    /// folder (guidelines, 9.21 and 9.24). Kept in the column `sftp_remote_dir`.
-    pub default_folder: String,
-    /// The host goes through a bastion: imported, but it cannot be connected to yet.
-    pub proxy_jump: bool,
-    /// Every session of this host records its log.
-    #[serde(default)]
-    pub log_sessions: bool,
-    /// The tunnels that start with its sessions, unless “Start with the session” is unchecked.
-    pub tunnels: Vec<Tunnel>,
-    /// Last modification, in Unix milliseconds.
-    pub updated_at: i64,
-}
-
-/// The port a host connects to: the one given, or the usual one of its protocol.
-pub(crate) fn port_of(host: &Host) -> u16 {
-    match (host.port, host.protocol.as_str(), host.encryption.as_str()) {
-        (0, "ftp", "implicit") => 990,
-        (0, "ftp", _) => 21,
-        (0, _, _) => 22,
-        (port, _, _) => port,
-    }
-}
-
-/// The address of a host as the interface shows it (guidelines, 9.21): `deploy@10.0.0.9:2222`;
-/// for FTP, its protocol first, `ftps://u123@ftp.example.com`, `ftp://…` in clear, and the port
-/// only when it is not the usual one.
-pub(crate) fn shown_address(host: &Host) -> String {
-    let (user, hostname, port) = (host.user.trim(), host.hostname.trim(), port_of(host));
-    let ftp = host.protocol == "ftp";
-    let usual = if !ftp { 22 } else if host.encryption == "implicit" { 990 } else { 21 };
-    let user = if ftp && host.auth == "anonymous" { "" } else { user };
-    let scheme = match (ftp, host.encryption.as_str()) {
-        (false, _) => "",
-        (true, "none") => "ftp://",
-        (true, _) => "ftps://",
-    };
-    let at = if user.is_empty() { hostname.to_string() } else { format!("{user}@{hostname}") };
-    if port == usual { format!("{scheme}{at}") } else { format!("{scheme}{at}:{port}") }
-}
 
 /// The key of a trusted certificate: the address of the server, as typed, and its port.
 fn certificate_address(host: &str, port: u16) -> String {
@@ -507,7 +394,7 @@ pub fn hosts_import(store: State<'_, Store>) -> Result<ImportReport, String> {
         std::io::ErrorKind::NotFound => "~/.ssh/config was not found: there is no host to import.".to_string(),
         _ => format!("{}: {e}", path.display()),
     })?;
-    let (added, skipped) = store.import(&config::parse(&text))?;
+    let (added, skipped) = store.import(&ssh_config::parse(&text))?;
     Ok(ImportReport { added, skipped })
 }
 
@@ -515,6 +402,7 @@ pub fn hosts_import(store: State<'_, Store>) -> Result<ImportReport, String> {
 mod tests {
     use super::*;
     use crate::frozen;
+    use ramure_domain::hosts::model::host::TunnelKind;
 
     fn host(alias: &str, group: &str) -> Host {
         Host { alias: alias.into(), hostname: format!("{alias}.example.net"), port: 22, group: group.into(), ..Host::default() }
@@ -582,7 +470,7 @@ mod tests {
     fn import_skips_known_aliases() {
         let store = Store::in_memory().unwrap();
         store.save(host("vps", "")).unwrap();
-        let entries = config::parse(
+        let entries = ssh_config::parse(
             "Host vps\n  HostName old.example.net\nHost internal\n  HostName 10.0.2.15\n  User deploy\n  IdentityFile ~/.ssh/id_ed25519\n  ProxyJump bastion\n",
         );
         assert_eq!(store.import(&entries).unwrap(), (1, 1));
@@ -705,9 +593,6 @@ mod tests {
         assert_eq!((site.port, site.auth.as_str(), site.key_path.as_str(), site.startup_command.as_str()), (990, "password", "", ""));
         assert!(site.tunnels.is_empty());
         assert_eq!(store.list().unwrap()[0].encryption, "implicit");
-        assert_eq!(shown_address(&Host { user: "u123".into(), ..site.clone() }), "ftps://u123@site.example.net");
-        assert_eq!(shown_address(&Host { encryption: "none".into(), port: 2121, user: "u123".into(), ..site.clone() }), "ftp://u123@site.example.net:2121");
-        assert_eq!(shown_address(&Host { auth: "anonymous".into(), user: "anonymous".into(), ..site.clone() }), "ftps://site.example.net");
         // A protocol it does not know is SSH.
         let odd = store.save(Host { protocol: "gopher".into(), ..host("odd", "") }).unwrap();
         assert_eq!((odd.protocol.as_str(), odd.port), ("ssh", 22));
@@ -743,26 +628,6 @@ mod tests {
         // An update replaces them.
         let fewer = store.save(Host { tunnels: saved.tunnels[1..2].to_vec(), ..saved.clone() }).unwrap();
         assert_eq!(store.list().unwrap()[0].tunnels, fewer.tunnels);
-
-        // The shape the interface sends and reads.
-        let json = serde_json::to_value(&saved.tunnels[1]).unwrap();
-        assert_eq!(
-            json,
-            serde_json::json!({
-                "id": "t2", "name": "", "kind": "remote", "listenPort": 8080, "targetHost": "localhost",
-                "targetPort": 3000, "bindAny": true, "autostart": false,
-            })
-        );
-        let back: Host = serde_json::from_value(serde_json::to_value(&saved).unwrap()).unwrap();
-        assert_eq!(back, saved);
-
-        // Every field has a default: a host sent without tunnels has none, a tunnel without its
-        // options starts with the session.
-        let bare: Host = serde_json::from_str(r#"{"alias": "x", "hostname": "y"}"#).unwrap();
-        assert!(bare.tunnels.is_empty());
-        let socks: Tunnel = serde_json::from_str(r#"{"id": "s", "kind": "socks", "listenPort": 1080}"#).unwrap();
-        assert_eq!(socks, Tunnel { id: "s".into(), kind: TunnelKind::Socks, listen_port: 1080, ..Tunnel::default() });
-        assert!(socks.autostart && !socks.bind_any);
 
         // A value that cannot be read gives no tunnels rather than a book that cannot be opened.
         store.conn().unwrap().execute("UPDATE hosts SET tunnels = 'not json'", []).unwrap();

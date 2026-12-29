@@ -1,3 +1,9 @@
+# The domain is a crate of its own, inside `src`: what its Cargo.toml does not name cannot be used
+# there. `cargo test` and `cargo build` take both.
+[workspace]
+members = ["src/domain"]
+default-members = [".", "src/domain"]
+
 [package]
 name = "ramure"
 version = "0.7.0"
@@ -15,6 +21,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
+ramure-domain = { path = "src/domain" }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
@@ -40,7 +47,6 @@ tauri-plugin-updater = "2.14"
 tauri-plugin-window-state = "2.5.0"
 # SFTP over a russh connection: the file explorer of the hosts (module Files).
 russh-sftp = "3.0.1"
-roxmltree = "0.20"
 base64 = "0.23"
 # Reading the icon chosen in the settings for the windows: the version Tauri's menus already build.
 png = "0.18"

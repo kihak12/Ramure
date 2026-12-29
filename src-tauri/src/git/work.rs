@@ -3,10 +3,11 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+use ramure_domain::git::model::patch;
 use serde::Serialize;
 
 use super::ops::{ENGLISH, Outcome, default_remote, guarded, operation};
-use super::{CommandLog, Done, Failed, Opts, blocking, patch, step, step_capped, step_with, text};
+use super::{CommandLog, Done, Failed, Opts, blocking, step, step_capped, step_with, text};
 
 /// Beyond this, the diff is cut: the interface would not show more anyway.
 const MAX_DIFF_BYTES: usize = 1_000_000;

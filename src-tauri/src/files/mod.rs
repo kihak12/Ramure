@@ -7,7 +7,6 @@
 
 pub mod dropped;
 pub mod ftp;
-pub mod paths;
 pub mod transfer;
 
 use std::collections::HashMap;
@@ -15,6 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use ramure_domain::files::model::paths;
 use russh::client::Handle;
 use russh::Disconnect;
 use russh_sftp::client::error::Error as SftpError;

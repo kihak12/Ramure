@@ -380,6 +380,9 @@ a conflict; Node reads the TypeScript files as they are.
 Every pull request runs these three commands on Windows and Ubuntu, in the workflow
 `.github/workflows/checks.yml`.
 
+`cargo test` runs the tests of both crates. Those of the domain alone, which need neither Tauri nor a
+disk, take a few seconds: `cargo test -p ramure-domain`.
+
 `cargo test` also compares what the interface relies on with the files of `src-tauri/frozen/`: the
 commands it calls and the events it receives, the JSON of every type that goes to it or comes from
 it, and the git commands that each operation writes in the command log. When such a change is
@@ -427,8 +430,10 @@ cd src-tauri && RAMURE_TEST_REPO=/path/to/repository cargo test real_repo -- --n
 | `scripts/` | Checks run by `npm run check`, the script that sets the version, the tool that derives the application icons from the logo, the one that runs the servers of the tests, and the one that takes screenshots of the application on Linux |
 | `.github/workflows/` | The checks of every pull request, and the release workflow, which builds the installers on Windows and Ubuntu |
 | `src-tauri/frozen/` | What the interface relies on, compared by the tests: the commands and the events, the JSON of the types, the command log |
-| `src-tauri/src/git/` | Running git, the log parser, lane computation |
-| `src-tauri/src/ssh/` | russh sessions, reading `~/.ssh/config`, the host book and keys |
+| `src-tauri/src/domain/` | The rules, in a crate of their own, `ramure-domain`: lane computation, partial patches, reading `~/.ssh/config` and the hosts of PuTTY and FileZilla, the text of the session logs |
+| `src-tauri/src/primary/`, `src-tauri/src/secondary/` | What drives the core, and what it drives; `compose.rs` connects them to the domain |
+| `src-tauri/src/git/` | Running git, the log parser |
+| `src-tauri/src/ssh/` | russh sessions, the host book and keys |
 | `src-tauri/src/files/` | The file explorer: folders of this machine and of the hosts over SFTP or FTP, transfers between them |
 | `.claude/` | For Claude Code: the `design-reviewer` subagent, which reviews interface changes against the design guidelines, the `ux-designer` subagent, which proposes improvements to a screen, and the trials that measure them |
 

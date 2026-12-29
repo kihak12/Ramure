@@ -2,6 +2,7 @@
 //! The interface only calls the commands declared in `invoke_handler`.
 
 mod appicon;
+mod compose;
 mod files;
 #[cfg(test)]
 mod frozen;
@@ -9,6 +10,8 @@ mod git;
 mod ide;
 mod journal;
 mod local;
+mod primary;
+mod secondary;
 mod shell;
 mod ssh;
 mod system;
@@ -17,8 +20,10 @@ mod update;
 use std::path::PathBuf;
 
 use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, Emitter, Manager, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_window_state::StateFlags;
+
+pub use primary::sequence_editor::run as sequence_editor;
 
 /// What the window keeps from one launch to the next: its size, its place and whether it is
 /// maximized (guidelines, 4.2). Not whether it is shown: it always opens.
@@ -43,24 +48,16 @@ pub fn run() {
         // SAFETY: at startup, before Tauri starts GTK or any other thread.
         unsafe { std::env::set_var("GTK_OVERLAY_SCROLLING", "0") };
     }
-    // The PATH of the login shell, for the hooks that git runs: read apart, nothing waits for it.
-    shell::start();
-    tauri::Builder::default()
+    compose::start();
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         // The window opens again as it was left. A place on a screen that is no longer there is
         // not used: the window then opens where the system puts it.
         .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(WINDOW_STATE).build())
         // A file dropped where nothing takes it never replaces the page (guidelines, 9.24).
-        .plugin(files::dropped::guard())
-        .manage(ssh::SshState::default())
-        .manage(ssh::hostfile::Pending::default())
-        .manage(files::FilesState::default())
-        .manage(files::dropped::Dragged::default())
-        .manage(local::LocalState::default())
-        .manage(git::clone::CloneState::default())
-        .manage(update::Updates::default())
-        .manage(appicon::AppIcon::default())
+        .plugin(files::dropped::guard());
+    compose::states(builder)
         // Every window takes the icon that the user chose, as it opens (guidelines, 13.7).
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Started {
@@ -78,20 +75,7 @@ pub fn run() {
                 // The files dropped onto the window from the system (guidelines, 9.24).
                 files::dropped::listen(&window);
             }
-            // Host book: in the config folder.
-            let store = config_folder(app.handle())
-                .and_then(|dir| ssh::store::Store::open(&dir.join("ramure.db")))
-                .or_else(|e| {
-                    // Without a file, the host book lives in memory for the session.
-                    log::warn!("host book not saved: {e}");
-                    ssh::store::Store::in_memory()
-                })?;
-            app.manage(store);
-            // Every change of a tunnel goes to the interface.
-            let events = app.handle().clone();
-            app.manage(ssh::tunnels::Tunnels::new(move |state| {
-                let _ = events.emit("tunnel-state", state);
-            }));
+            compose::setup(app)?;
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()

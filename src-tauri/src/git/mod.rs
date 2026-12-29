@@ -6,10 +6,8 @@ pub mod clone;
 pub mod conflict;
 #[cfg(test)]
 mod frozen;
-pub mod graph;
 pub mod log;
 pub mod ops;
-pub mod patch;
 pub mod undo;
 pub mod work;
 

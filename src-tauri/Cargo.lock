@@ -3925,8 +3925,8 @@ dependencies = [
  "log",
  "png",
  "portable-pty",
+ "ramure-domain",
  "rand",
- "roxmltree",
  "rusqlite",
  "russh",
  "russh-sftp",
@@ -3949,6 +3949,16 @@ dependencies = [
  "webview2-com",
  "windows-core",
  "x509-cert",
+]
+
+[[package]]
+name = "ramure-domain"
+version = "0.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "roxmltree",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

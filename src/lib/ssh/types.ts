@@ -12,7 +12,7 @@ export type Encryption = 'explicit' | 'implicit' | 'none';
 /** The usual port of a protocol (guidelines, 9.21). */
 export const usualPort = (protocol: Protocol, encryption: Encryption) => (protocol === 'ssh' ? 22 : encryption === 'implicit' ? 990 : 21);
 
-/** A host of the book (src-tauri/src/ssh/store.rs). */
+/** A host of the book (src-tauri/src/domain/hosts/model/host.rs). */
 export interface Host {
   /** Empty for a host that is not saved yet. */
   id: string;
@@ -43,7 +43,7 @@ export interface Host {
 
 export type TunnelKind = 'local' | 'remote' | 'socks';
 
-/** A tunnel, kept on a host or added during a session (src-tauri/src/ssh/store.rs). */
+/** A tunnel, kept on a host or added during a session (src-tauri/src/domain/hosts/model/host.rs). */
 export interface Tunnel {
   /** Random, made by the interface. */
   id: string;
