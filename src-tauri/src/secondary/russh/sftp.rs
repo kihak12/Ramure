@@ -235,7 +235,7 @@ mod tests {
     use crate::secondary::local_fs::LocalFs;
     use crate::secondary::memory::hosts::{MemoryKeys, MemoryKnownHosts, MemorySecrets};
     use crate::secondary::russh::dialer::Dialer;
-    use crate::ssh::tunnels::Tunnels;
+    use crate::secondary::russh::tunnels::Tunnels;
     use ramure_domain::files::model::transfer::Taken;
     use ramure_domain::files::use_cases::browse_files::remove_all;
     use ramure_domain::files::use_cases::transfer_files::{Job, run};

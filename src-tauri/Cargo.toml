@@ -63,7 +63,7 @@ x509-cert = { version = "0.3", default-features = false }
 sha2 = "0.10"
 
 # The paths of the files dropped onto the window from the system, read beside the webview
-# (src/files/dropped.rs): the versions Tauri already builds.
+# (src/primary/tauri/dropped.rs): the versions Tauri already builds.
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
 webkit2gtk = "=2.0"
