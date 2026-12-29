@@ -46,7 +46,7 @@ export interface PaneApi {
 /** The two editors, shared by the comparisons: the one shown has them (guidelines, 9.29). */
 export const panes: Record<Side, PaneApi | null> = { left: null, right: null };
 
-/** What the core says when the clipboard holds no text (`src-tauri/src/system.rs`). */
+/** What the core says when the clipboard holds no text (`src-tauri/src/domain/desktop/`). */
 const EMPTY_CLIPBOARD = 'The clipboard holds no text.';
 
 /** Past this size, in all, the texts are not compared (guidelines, 9.29). The sizes count

@@ -9,8 +9,9 @@ This document is the reference for where the code goes and what it may use, in R
 document disagree, this document is right; a rule changes here first, then in
 `scripts/check-architecture.mjs`.
 
-**The code is on its way there.** Most of it was written before this rule. What does not follow it
-yet is listed in `scripts/architecture-exceptions.json` ([what is left](#what-is-left)).
+**The interface is on its way there.** The Rust code follows this rule; most of the interface was
+written before it. What does not follow it yet is listed in `scripts/architecture-exceptions.json`
+([what is left](#what-is-left)).
 
 ## Three folders, one rule
 
@@ -111,6 +112,9 @@ What was settled there holds for the next contexts:
 - **A refusal is an answer, not an error.** `UndoActions::undo` answers with why it did nothing; an
   error is a failure of git. Every check comes before the first change, and the tests in memory look
   at both: the reason, and that nothing was asked for that changes the repository.
+- **The windows are in `primary`.** The use case says which icon is in use, as pixels, and the
+  command gives it to the windows. The size and the place of a window are kept there too, before an
+  update ends Ramure.
 
 **The tests.** A use case is tested on the ports in memory of `secondary/memory/`, without a
 database, a keyring, a disk or a server: `MemoryFs` even cuts its connection in the middle of a
@@ -121,10 +125,11 @@ adapter keeps its own tests, on a real file or a real server.
 ## What the domain may use
 
 - **In Rust:** the standard library except `std::fs`, `std::process`, `std::env` and `std::net`;
-  `serde`, for its derives; `serde_json`, `base64` and `roxmltree`, which only compute, to read
-  and write the files of hosts; `async-trait`; and of `tokio`, only `sync`, `time`, `io` and the
-  macros, which touch no system. `src-tauri/src/domain/` is a crate of its own, `ramure-domain`:
-  any other crate does not even compile there. Adding one is a decision, and it is named here.
+  `serde`, for its derives; `serde_json`, `base64` and `roxmltree`, which only compute, to read and
+  write the files of hosts, and the images of the icon; `async-trait`; and of `tokio`, only `sync`,
+  `time`, `io` and the macros, which touch no system. `src-tauri/src/domain/` is a crate of its
+  own, `ramure-domain`: any other crate does not even compile there. Adding one is a decision, and
+  it is named here.
 - **In TypeScript:** no package, not even Svelte. A file of the domain is plain TypeScript that
   Node can read, so that `npm test` tests it.
 
@@ -181,11 +186,12 @@ These are for the review.
 
 ### What is left
 
-`scripts/architecture-exceptions.json` lists what was written before the rule:
+`scripts/architecture-exceptions.json` lists what was written before the rule. Only files of the
+interface are left:
 
 - **`toMove`**: by folder of the target, the files that are not there yet. Until it moves, a file
-  follows the rule of that folder. A file that mixes several is listed under the strictest one: a
-  Rust file that holds rules follows those of `domain`, and its imports show what has to leave it.
+  follows the rule of that folder. A file that mixes several is listed under the strictest one, and
+  its imports show what has to leave it.
 - **`imports`**: by file, the forbidden imports that are left.
 
 **The list only gets shorter.** The check fails on a forbidden import that is not in it, and also on

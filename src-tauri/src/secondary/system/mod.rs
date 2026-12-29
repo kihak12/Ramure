@@ -1,6 +1,11 @@
 //! This machine: its user, its clock, its files and its programs.
 
+pub mod app_icon;
+mod clipboard;
+pub mod files;
+mod ides;
 pub mod imports;
+mod programs;
 
 use std::path::Path;
 use std::process::Command;

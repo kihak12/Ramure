@@ -2,8 +2,15 @@
 //! and `secondary`. It builds the adapters, gives them to the use cases, and gives those to the
 //! commands as the ports they ask for.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
+use ramure_domain::desktop::ports::primary::{ChangeAppIcon, OpenInIde, OpenWithProgram, ReadClipboard, UpdateApp};
+use ramure_domain::desktop::use_cases::change_app_icon::AppIcon;
+use ramure_domain::desktop::use_cases::open_in_ide::IdeOpening;
+use ramure_domain::desktop::use_cases::open_with_program::Opening;
+use ramure_domain::desktop::use_cases::read_clipboard::Pasting;
+use ramure_domain::desktop::use_cases::update_app::Updating;
 use ramure_domain::files::ports::primary::{BrowseFiles, ConnectToHost, TransferFiles};
 use ramure_domain::files::use_cases::Places;
 use ramure_domain::files::use_cases::browse_files::Browse;
@@ -46,9 +53,11 @@ use crate::secondary::russh::dialer::{Connection, Dialer};
 use crate::secondary::russh::sftp::Subsystem;
 use crate::secondary::russh::tunnels::Tunnels;
 use crate::secondary::sqlite::Store;
+use crate::secondary::system::app_icon::IconFolder;
+use crate::secondary::system::files::copies;
 use crate::secondary::system::imports::SystemHostFiles;
 use crate::secondary::system::{self, System};
-use crate::{appicon, config_folder, update};
+use crate::secondary::updater::{GitHubReleases, this_copy};
 
 /// What starts before the window and waits for nothing: the PATH of the login shell, for the hooks
 /// that git runs.
@@ -64,15 +73,13 @@ pub fn states(builder: Builder<Wry>) -> Builder<Wry> {
     let places = Arc::new(Places::of(Arc::new(LocalFs(user.clone()))));
     let browse = Browse { places: places.clone() };
     let transfers = Transfers::new(places.clone(), Arc::new(System));
-    git(builder)
+    desktop(git(builder))
         .manage(Arc::new(keys) as Arc<dyn ManageKeys>)
         .manage(Arc::new(secrets) as Arc<dyn ManageSecrets>)
         .manage(Arc::new(browse) as Arc<dyn BrowseFiles>)
         .manage(Arc::new(transfers) as Arc<dyn TransferFiles>)
         .manage(places)
         .manage(dropped::Dragged::default())
-        .manage(update::Updates::default())
-        .manage(appicon::AppIcon::default())
         .manage(user)
 }
 
@@ -92,10 +99,40 @@ fn git(builder: Builder<Wry>) -> Builder<Wry> {
         .manage(Arc::new(creating) as Arc<dyn CloneRepository>)
 }
 
-/// What needs the application to be there: its config folder, and its events.
+/// The other programs, and the clipboard.
+fn desktop(builder: Builder<Wry>) -> Builder<Wry> {
+    let system = Arc::new(System);
+    let opening =
+        Opening { files: system.clone(), programs: system.clone(), file_manager: system.clone(), ids: system.clone(), copies: copies() };
+    let ides = IdeOpening { ides: system.clone(), programs: system.clone(), files: system.clone() };
+    builder
+        .manage(Arc::new(opening) as Arc<dyn OpenWithProgram>)
+        .manage(Arc::new(ides) as Arc<dyn OpenInIde>)
+        .manage(Arc::new(Pasting { clipboard: system }) as Arc<dyn ReadClipboard>)
+}
+
+/// The config folder of Ramure: %APPDATA%\Ramure on Windows, ~/.config/ramure elsewhere. The host
+/// book and the icon chosen in the settings live there.
+fn config_folder(app: &App) -> Result<PathBuf, String> {
+    let name = if cfg!(windows) { "Ramure" } else { "ramure" };
+    Ok(app.path().config_dir().map_err(|e| e.to_string())?.join(name))
+}
+
+/// The icon of the application, which the window takes before it shows.
+pub fn icon(app: &App) {
+    // Only on Linux does the launcher look for an icon beside that of the package (guidelines, 13.7).
+    let theme = cfg!(target_os = "linux").then(|| app.path().data_dir().map(|dir| dir.join("icons").join("hicolor")).map_err(|e| e.to_string()));
+    let folder = Arc::new(IconFolder { config: config_folder(app), theme });
+    app.manage(Arc::new(AppIcon::new(folder.clone(), folder, Arc::new(System))) as Arc<dyn ChangeAppIcon>);
+}
+
+/// What needs the application to be there: its config folder, its version, and its events.
 pub fn setup(app: &App) -> Result<(), String> {
+    let releases = Arc::new(GitHubReleases(app.handle().clone()));
+    app.manage(Arc::new(Updating::new(releases, this_copy(app.handle()))) as Arc<dyn UpdateApp>);
     // Host book: in the config folder.
-    let store = config_folder(app.handle())
+    let store = config_folder(app)
+        .and_then(|dir| std::fs::create_dir_all(&dir).map(|()| dir).map_err(|e| e.to_string()))
         .and_then(|dir| Store::open(&dir.join("ramure.db")))
         .or_else(|e| {
             // Without a file, the host book lives in memory for the session.

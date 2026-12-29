@@ -13,3 +13,4 @@ pub mod pty;
 pub mod russh;
 pub mod sqlite;
 pub mod system;
+pub mod updater;

@@ -1,6 +1,6 @@
 // The icon of the application chosen in the settings (guidelines, 13.7 and 9.18): an image of the
 // user's, read by the WebView, which knows every format it can show, and fitted in a square at
-// every size that the core keeps (`src-tauri/src/appicon.rs`).
+// every size that the core keeps (`src-tauri/src/domain/desktop/model/app_icon.rs`).
 import { invoke } from '@tauri-apps/api/core';
 
 /** The sizes the core keeps, in pixels, from the largest. */

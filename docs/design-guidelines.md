@@ -4662,8 +4662,9 @@ the curves of the graph (10).
   only source of the drawing.
 - The icons in `src-tauri/icons` are derived from the same files by
   `scripts/generate-icons.cjs`. That script only needs to be run again if the drawing changes.
-- `src-tauri/src/appicon.rs` keeps the icon that the user chose (13.7), gives it to the windows,
-  and on Linux to the launcher; `src/lib/settings/appIcon.ts` fits the image in its square;
+- `src-tauri/src/secondary/system/app_icon.rs` keeps the icon that the user chose (13.7), and on
+  Linux gives it to the launcher; `src-tauri/src/primary/tauri/desktop.rs` gives it to the windows;
+  `src/lib/settings/appIcon.ts` fits the image in its square;
   `src/lib/settings/appIconState.svelte.ts` holds the icon in use, which the settings change and
   the start page shows.
 

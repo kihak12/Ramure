@@ -8,12 +8,6 @@
       "src/lib/compare/work.ts",
       "src/lib/compare/xml.ts"
     ],
-    "domain/desktop": [
-      "src-tauri/src/appicon.rs",
-      "src-tauri/src/ide.rs",
-      "src-tauri/src/system.rs",
-      "src-tauri/src/update.rs"
-    ],
     "domain/files": [
       "src/lib/files/opening.ts",
       "src/lib/files/speed.ts",
@@ -171,36 +165,6 @@
     ]
   },
   "imports": {
-    "src-tauri/src/appicon.rs": [
-      "log",
-      "png",
-      "src-tauri/src/lib.rs",
-      "std::fs",
-      "tauri"
-    ],
-    "src-tauri/src/ide.rs": [
-      "std::env",
-      "std::fs",
-      "std::process",
-      "tauri"
-    ],
-    "src-tauri/src/system.rs": [
-      "arboard",
-      "src-tauri/src/secondary/system/mod.rs",
-      "std::env",
-      "std::fs",
-      "std::process",
-      "tauri",
-      "uuid"
-    ],
-    "src-tauri/src/update.rs": [
-      "src-tauri/src/lib.rs",
-      "tauri",
-      "tauri_plugin_updater",
-      "tauri_plugin_window_state",
-      "tokio::spawn",
-      "tokio::task"
-    ],
     "src/App.svelte": [
       "@tauri-apps/api"
     ],
