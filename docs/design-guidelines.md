@@ -1692,6 +1692,10 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   with its sentence, its step done, outside "The button just pressed does not move" (9.1), and
   the keyboard goes to the message. Lines picked to be taken out of the index say nothing there:
   they are in the commit already.
+- **What is said under the message** of the commit box, the lines picked and what is missing to
+  commit, describes the message and "Commit" for a screen reader (`aria-describedby`), as the
+  notes of a reworded commit do (9.25): "Commit" is disabled while something is missing, so Tab
+  does not reach it, and the message is where the keyboard is.
 
 ### 9.15 Terminal
 
