@@ -821,9 +821,10 @@ States are the same everywhere:
   of the comparisons with eight open, its tab bar leaving no room for a sentence: Ctrl + T,
   tried all the same, says it in a warning notification (9.29); and the button of the notification
   of an undo or a redo, which only waits for git or for the conflict editor (9.28). A button
-  whose sentence would stand under almost every item it acts on says it in its tooltip alone
-  too, until the user tries the action: then the sentence shows, in `--warn` with the warning
-  icon. "Reword" in the detail of a commit is the one (9.25).
+  whose sentence would stand under almost every item it acts on, or come and go with each automatic
+  fetch, says it in its tooltip alone too, until the user tries the action: then the sentence shows,
+  in `--warn` with the warning icon. "Reword" in the detail of a commit is the first (9.25), "Commit"
+  when all it waits for is git the second (9.14).
 - A button that shows the hidden part of a text is a disclosure, not a toggle: its label says
   what a click does ("Show whole message", then "Show less"), and it tells a screen reader
   whether the text is whole (`aria-expanded`), which is said when it changes.
@@ -1490,8 +1491,9 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
 - A notification that goes with the keyboard on it, closed, answered, or because what it offers no
   longer applies, gives the keyboard back to where it was before it came to the notification. When
   that is gone or disabled, it goes as to a part just shown, where it was last in it, else to its
-  main control; never to nowhere (11). A place disabled only while the action of the button runs is
-  looked at again once it is over: the commit message, which may be gone by then.
+  main control; never to nowhere (11). A place disabled only by the action of the button is
+  waited for, and every place is looked at again once that action is over: the commit message may be
+  gone by then.
 - The close button is 24 × 24 px.
 
 | Type | Duration |
@@ -1700,6 +1702,14 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   under "Amend last commit" as soon as it is ticked. It is announced as it comes (11), not again
   when the panel is only drawn again. It also describes the message and "Commit", before what is
   said under the message.
+- **The message takes what is typed while git works**, an automatic fetch included (9.13). It is
+  locked only from its own commit to the history read again after it, as a reworded message is while
+  it is saved (9.25), and nothing is said under it then: the lists are still those of before. During
+  the rest of what git does, what is said under it stays, so that nothing moves under the hands, and
+  when the branch moves, by a pull or a commit made in a terminal, the panel stays, with the keyboard
+  in it. "Commit" waits for git, as every action does. When nothing else is missing, its tooltip says
+  so, "Git is working: wait for it to finish.", and Ctrl + Enter brings the sentence under the message
+  (9.1). It goes once git has finished: it answered a key, and would be wrong from then on.
 
 ### 9.15 Terminal
 
@@ -4550,10 +4560,10 @@ eye; during a scroll, the lanes that do not fit yet are cut as above.
   resolved, else the file just resolved, now staged, else the first row of the changes, else the
   graph, or the terminal while the graph is hidden (9.17, 9.26).
   The graph that has the keyboard with its ring and loses its selected row, the working changes
-  once none is left for instance, selects its first row. A target disabled while git works, the
-  message field, gets the keyboard once enabled; one that a notification would give it back to only
-  when the action of the notification is what runs (9.11). The ring comes with it after a key, not
-  after the mouse.
+  once none is left for instance, selects its first row. A target disabled for now, the
+  message field while it is committed, gets the keyboard once enabled; a button that a notification
+  would give it back to, only when the action of the notification is what disables it (9.11). The ring
+  comes with it after a key, not after the mouse.
 - **A module or a tab shown from the keyboard takes it**: a module shortcut, a command of the
   palette, Ctrl + Tab between repositories or comparisons. The part that was shown is now out of reach, and the
   keyboard left in it would be nowhere: it goes where it was last in the part shown, else to its

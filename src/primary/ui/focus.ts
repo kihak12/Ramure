@@ -253,7 +253,7 @@ export function usable<T extends HTMLElement>(selector: string): T | undefined {
 
 /**
  * Gives the keyboard to `el`, with its ring after a key; a control disabled for now (the message
- * field while git works) gets it once enabled, if the keyboard is still nowhere then (11).
+ * field while it is committed) gets it once enabled, if the keyboard is still nowhere then (11).
  */
 export function focusSoon(el: HTMLElement | null | undefined) {
   if (!el) return;
