@@ -1,3 +1,4 @@
+pub mod certificate;
 pub mod filezilla;
 pub mod host;
 pub mod hostfile;

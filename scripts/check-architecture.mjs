@@ -20,6 +20,7 @@ const DOMAIN = {
   sessions: ['hosts', 'shared'],
   files: ['sessions', 'hosts', 'shared'],
   compare: ['git', 'shared'],
+  forge: ['git', 'hosts', 'shared'],
 };
 
 /** The folders of the interface, and the other ones each may use. */

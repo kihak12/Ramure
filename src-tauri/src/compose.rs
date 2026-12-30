@@ -16,6 +16,8 @@ use ramure_domain::files::use_cases::Places;
 use ramure_domain::files::use_cases::browse_files::Browse;
 use ramure_domain::files::use_cases::connect_to_host::Connect;
 use ramure_domain::files::use_cases::transfer_files::Transfers;
+use ramure_domain::forge::ports::primary::ConnectForge;
+use ramure_domain::forge::use_cases::connect_forge::Connecting;
 use ramure_domain::git::ports::primary::{ChangeRepository, CloneRepository, ReadRepository, RewriteHistory, UndoActions};
 use ramure_domain::git::use_cases::change_repository::Changing;
 use ramure_domain::git::use_cases::clone_repository::Creating;
@@ -44,6 +46,7 @@ use crate::primary::tauri::sessions::tunnel_changes;
 use crate::secondary::ftp::FtpClient;
 use crate::secondary::git_cli::cloning::Clones;
 use crate::secondary::git_cli::{GitCli, shell};
+use crate::secondary::gitlab::GitLab;
 use crate::secondary::keyring::SystemKeyring;
 use crate::secondary::local_fs::LocalFs;
 use crate::secondary::log_files::LogFiles;
@@ -57,6 +60,7 @@ use crate::secondary::system::app_icon::IconFolder;
 use crate::secondary::system::files::copies;
 use crate::secondary::system::imports::SystemHostFiles;
 use crate::secondary::system::{self, System};
+use crate::secondary::tls;
 use crate::secondary::updater::{GitHubReleases, this_copy};
 
 /// What starts before the window and waits for nothing: the PATH of the login shell, for the hooks
@@ -139,8 +143,16 @@ pub fn setup(app: &App) -> Result<(), String> {
             log::warn!("host book not saved: {e}");
             Store::in_memory()
         })?;
-    hosts(app, Arc::new(store));
+    let store = Arc::new(store);
+    forge(app, store.clone());
+    hosts(app, store);
     Ok(())
+}
+
+/// The instances of GitLab: in the host book, their tokens in the keyring.
+fn forge(app: &App, store: Arc<Store>) {
+    let gitlab = Arc::new(GitLab { tls: tls::trusting });
+    app.manage(Arc::new(Connecting::new(gitlab, store.clone(), Arc::new(SystemKeyring), store)) as Arc<dyn ConnectForge>);
 }
 
 /// The host book, and the connections to its hosts.
@@ -172,7 +184,7 @@ fn hosts(app: &App, store: Arc<Store>) {
         places: app.state::<Arc<Places>>().inner().clone(),
         ssh,
         sftp: Arc::new(Subsystem),
-        ftp: Arc::new(FtpClient),
+        ftp: Arc::new(FtpClient { tls: tls::trusting }),
         secrets: keyring,
         certificates: store,
         clock: system,

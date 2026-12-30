@@ -18,6 +18,7 @@
   import GraphPreview from './GraphPreview.svelte';
   import SectionHeader from './SectionHeader.svelte';
   import SettingRow from './SettingRow.svelte';
+  import GitLabGroup from './GitLabGroup.svelte';
   import IdeGroup from './IdeGroup.svelte';
 
   /** The open repositories, which this page does not know (docs/architecture.md). */
@@ -176,6 +177,8 @@
     />
   </SettingRow>
 </section>
+
+<GitLabGroup />
 
 <IdeGroup />
 

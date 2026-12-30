@@ -88,6 +88,11 @@ impl Programs for MemoryMachine {
         self.answer()
     }
 
+    fn browse(&self, address: &str) -> Result<(), String> {
+        self.ask(format!("browse {address}"));
+        self.answer()
+    }
+
     fn start(&self, program: &str, arguments: &[&str]) -> Result<(), String> {
         self.ask(format!("start {program} {}", arguments.join(" ")));
         self.answer()

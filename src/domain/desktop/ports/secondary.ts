@@ -12,6 +12,8 @@ export interface DesktopCore {
   /** Opens a file in `program`; without one, in `editor` when it is text, else in the program of
    *  the system. */
   openFile(path: string, program: string | null, editor: string | null): Promise<void>;
+  /** Opens a web page in the browser of the system. */
+  openWeb(address: string): Promise<void>;
   /** Whether a program of this name or at this path can be run. */
   programFound(program: string): Promise<boolean>;
   /** The IDEs found on the computer. */

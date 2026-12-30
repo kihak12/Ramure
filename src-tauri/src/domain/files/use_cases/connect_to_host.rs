@@ -8,9 +8,9 @@ use crate::files::model::connection::{ConnectError, FtpParams, FtpTested, SftpOp
 use crate::files::model::error::FsError;
 use crate::files::model::place::Place;
 use crate::files::ports::primary::ConnectToHost;
-use crate::files::ports::secondary::{FileSystem, FtpDialer, FtpTarget, SftpStarter, TrustCertificate};
+use crate::files::ports::secondary::{FileSystem, FtpDialer, FtpTarget, SftpStarter};
 use crate::hosts::model::secret::ftp_password_account;
-use crate::hosts::ports::secondary::{SecretStore, TrustedCertificates};
+use crate::hosts::ports::secondary::{SecretStore, TrustCertificate, TrustedCertificates};
 use crate::sessions::model::sign_in::{Login, SignedIn, SshError, Trust};
 use crate::sessions::ports::primary::SignIn;
 use crate::shared::ports::secondary::Clock;

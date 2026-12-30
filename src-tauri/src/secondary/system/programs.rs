@@ -16,6 +16,16 @@ impl Programs for System {
         launch(file, program).map_err(|e| e.to_string())
     }
 
+    /// On Windows, `explorer` opens a folder instead of the page when the address holds a query: the
+    /// handler of the addresses is called by its name.
+    fn browse(&self, address: &str) -> Result<(), String> {
+        match () {
+            () if cfg!(windows) => self.start("rundll32", &["url.dll,FileProtocolHandler", address]),
+            () if cfg!(target_os = "macos") => self.start("open", &[address]),
+            () => self.start("xdg-open", &[address]),
+        }
+    }
+
     /// Ramure waits for the program on a thread, so that no finished process lingers.
     fn start(&self, program: &str, arguments: &[&str]) -> Result<(), String> {
         let mut command = Command::new(program);

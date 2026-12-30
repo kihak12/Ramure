@@ -312,5 +312,31 @@
       "remote",
       "socks"
     ]
+  },
+  "Unverified": {
+    "samples": [
+      {
+        "detail": "unknown issuer",
+        "fingerprint": "SHA256:AA:BB",
+        "issuedBy": "Example",
+        "names": [
+          "ftp.example.org"
+        ],
+        "previous": "SHA256:CC:DD",
+        "reason": "selfSigned",
+        "validFrom": 1700000000,
+        "validUntil": 1800000000
+      },
+      {
+        "detail": "unknown issuer",
+        "fingerprint": "SHA256:AA:BB",
+        "issuedBy": "Example",
+        "names": [],
+        "previous": null,
+        "reason": "selfSigned",
+        "validFrom": null,
+        "validUntil": null
+      }
+    ]
   }
 }

@@ -5,11 +5,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll};
 
 use async_trait::async_trait;
-use ramure_domain::files::model::connection::{ConnectError, Security, Unverified};
+use ramure_domain::files::model::connection::{ConnectError, Security};
 use ramure_domain::files::model::entry::{Entry, Kind, Listing, Meta, Stamp};
 use ramure_domain::files::model::error::FsError;
 use ramure_domain::files::model::paths::Paths;
-use ramure_domain::files::ports::secondary::{FileSystem, FtpDialer, FtpTarget, Reader, SftpStarter, TrustCertificate, Writer};
+use ramure_domain::files::ports::secondary::{FileSystem, FtpDialer, FtpTarget, Reader, SftpStarter, Writer};
+use ramure_domain::hosts::model::certificate::Unverified;
+use ramure_domain::hosts::ports::secondary::TrustCertificate;
 use ramure_domain::sessions::ports::secondary::SshConnection;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 

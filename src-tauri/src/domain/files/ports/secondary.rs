@@ -10,6 +10,7 @@ use crate::files::model::connection::{ConnectError, Security};
 use crate::files::model::entry::{Listing, Meta, Stamp};
 use crate::files::model::error::FsError;
 use crate::files::model::paths::Paths;
+use crate::hosts::ports::secondary::TrustCertificate;
 
 pub type Reader = Box<dyn AsyncRead + Send + Unpin>;
 pub type Writer = Box<dyn AsyncWrite + Send + Unpin>;
@@ -100,10 +101,6 @@ pub struct FtpTarget {
     pub user: String,
     pub password: String,
 }
-
-/// Says whether a certificate that this machine cannot verify is trusted, by its fingerprint. Asked
-/// during the handshake, before the user and the password go.
-pub type TrustCertificate = Box<dyn Fn(&str) -> bool + Send + Sync>;
 
 /// Opens FTP connections. Never fails with `NeedPassword`, and leaves `Unverified::previous` empty:
 /// it knows nothing of what was kept.

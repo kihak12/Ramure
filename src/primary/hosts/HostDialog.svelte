@@ -5,8 +5,8 @@
   import Select from '../ui/Select.svelte';
   import Choice from '../ui/Choice.svelte';
   import { book } from './book.svelte';
-  import type { FtpError, Unverified } from '../../domain/files/model/types';
-  import { certificateReason } from './certificate';
+  import type { FtpError } from '../../domain/files/model/types';
+  import { certificateReason } from '../app/certificate';
   import { closeDialog, focusWithRing } from '../ui/focus';
   import { announcer } from '../ui/announce.svelte';
   import { veil } from '../ui/veil';
@@ -25,6 +25,7 @@
     type Protocol,
     type SecretRef,
     type Tunnel,
+    type Unverified,
   } from '../../domain/hosts/model/types';
   import type { Auth, SshError } from '../../domain/sessions/model/types';
 

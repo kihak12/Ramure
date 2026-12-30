@@ -2335,7 +2335,8 @@ the whole width of the column; segments, a list and a switch, on the right.
 
 **A row that states a fact** is not a setting: its name says something ("Version 0.3.0") and
 labels no field, and its control, when it has one, is a small standard button that names itself
-("Check for updates"). It takes the place and the look of a setting (9.23).
+("Check for updates"), or a small ghost danger one when it opens a destructive action
+("Disconnect…"). It takes the place and the look of a setting (9.23).
 
 **A setting applies at once.** A list or a switch, as soon as it changes; a number, when the
 field is left or on Enter. The help of a switch is one text, true whether it is on or off, which
@@ -2448,6 +2449,63 @@ fetched as soon as it opens. 0 turns it off."
 - It waits while git works in the repository and while the window is hidden; a repository with
   no remote has nothing to fetch.
 - 0 turns it off: nothing is fetched, on opening either. The status bar says how it goes (9.13).
+
+**GitLab** is a group of the "Git" section, before "IDE": the GitLab instances that Ramure reads. A
+note under its title, in 11.5 px and `--muted`: "An instance is connected once, for all its
+repositories. Ramure only reads from it."
+
+- One row per instance connected, a row that states a fact (above): its address; as its help, who is
+  signed in and the version it runs, "Jane Doe (@jane) · GitLab 18.5.0"; its control,
+  "Disconnect…", a small ghost danger button (9.1), the action being destructive. In a sentence, an
+  instance is named by its address without `https://`; `http://` stays, which tells it from the same
+  server in `https://`. An address too long for its column breaks, in the row and in a refusal,
+  rather than being cut (3.4): its end, the path, tells an instance from another. When the keyring does not give the token of the instance, a line under the
+  help says so, the warning icon before it: "Its token was not found in the system keyring. Unlock
+  the keyring, or connect this instance again."
+- Under the rows, "Connect an instance", a small standard button, or "Connect another instance" once
+  there is one. It gives way to a form in place, as the one of a tunnel (9.21), which a `--line-soft`
+  line parts from the instances above. A connection is not a setting: it is tried, then kept. So the
+  form has the two buttons that the rest of the page does without, and no line parts its fields.
+  - "Address", a field, "https://gitlab.example.com" its hint; its help: "The web address of your
+    GitLab, with its path if it has one." Without `http://` or `https://`, it is `https://`.
+  - An address in `http://` shows a warning box (9.10) under its row, as plain FTP does (9.21), and
+    announces it: "Your token travels unencrypted: anyone on the way can read it. Use https:// if
+    your GitLab offers it."
+  - "Access token", a password field; its help: "A personal access token with the scope read_api. It is
+    kept in the system keyring." Under the field, and under its refusal when there is one, "Open token
+    page", a small standard button: the browser opens the page of the instance that makes a token, with
+    its name and its scope filled in. A browser that does not open is said under the button, with the
+    address of the page, for as long as the address of the instance stays the same.
+  - On the left, "Connect", a small standard button, which says "Connecting…" while it tries, the
+    waiting ring before it, and keeps the width of its longer label (9.1), then "Cancel", a small
+    ghost button, which stops a try too. Enter in a field connects. "Connecting…" is announced.
+- A refusal says what to do, and is announced: under the field it is about, which takes the error
+  state (9.3) and the keyboard, when it is the address (nothing answers there, or something that is
+  not GitLab) or the token (refused, expired, revoked, without the scope); else under the buttons, the
+  warning icon before it. The group is low in the page: the form is scrolled into view, with its
+  buttons, when it opens, then with a refusal or a question. A field that changes takes away what was said of it; the address
+  takes away what was said of the token too. A refusal under a field pushes "Connect" down, which 9.1
+  does not otherwise allow: it belongs to its field. It stays while the next try lasts, so that the
+  button does not move back under the pointer.
+- A certificate that this machine cannot verify is asked about under the buttons, in the box of the
+  test of a host (9.21) with the words of 9.24: why, "Issued by", "Valid until", its fingerprint, and
+  "Your token has not been sent.". One button, "Trust and connect", which says "Connecting…" in its
+  turn: the instance is read again and again, so its certificate is remembered with it; "Trust this
+  time" would mean nothing. A certificate that replaced the one trusted for this server is said as in
+  9.24: "Server certificate changed.", in `--bad`, "The certificate of gitlab.example.com is not the
+  one you trusted, and this machine cannot verify the new one.", the fingerprint trusted and the new
+  one, and "Trust the new certificate…", a small ghost danger button that a dialog confirms. The way
+  out is "Cancel", above. What the box says first is announced, whole. The box goes away with the
+  answer to the next try, and when an instance is disconnected.
+- Connected, the form gives way to the row, "Connected to gitlab.example.com as Jane Doe." is announced,
+  and the keyboard goes to "Connect another instance". Connecting an instance that is already there
+  replaces its token.
+- "Disconnect…" asks first (9.10): "Disconnect gitlab.example.com?", "Its token is removed from the system
+  keyring: connecting again takes a new one.", then "The token itself still works. If you no longer
+  need it, revoke it on GitLab.". The certificate trusted for its server is forgotten too, with the
+  last instance of that server. The keyboard then goes to the row that takes its place, or to the one
+  before, or to "Connect an instance".
+- "Reset all" never disconnects an instance.
 
 **IDE** is the last group of the "Git" section: the IDEs that the tab row offers (9.7). A note
 under its title, in 11.5 px and `--muted`: "The IDEs that are on are offered at the right of

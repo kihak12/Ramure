@@ -1,5 +1,5 @@
 // Mirror of the structures of the Files module (src-tauri/src/domain/files/model).
-import type { Encryption } from '../../hosts/model/types';
+import type { Encryption, Unverified } from '../../hosts/model/types';
 import type { TestParams } from '../../sessions/model/types';
 
 // The sizes, in their own module so that `npm test` reads them (scripts/speed.test.mjs).
@@ -36,20 +36,6 @@ export interface Listing {
 }
 
 export type FsError = { kind: 'lost' } | { kind: 'canceled' } | { kind: 'other'; message: string };
-
-/** A certificate of an FTPS server that this machine could not verify (src-tauri/src/secondary/ftp.rs). */
-export interface Unverified {
-  fingerprint: string;
-  reason: 'selfSigned' | 'otherName' | 'expired' | 'notYetValid' | 'unknownIssuer' | 'other';
-  names: string[];
-  detail: string;
-  issuedBy: string;
-  /** Seconds since the epoch. */
-  validFrom: number | null;
-  validUntil: number | null;
-  /** The certificate trusted for good before, when this one is another: it changed. */
-  previous: string | null;
-}
 
 /** Why an FTP connection could not open (`ftp_connect`). */
 export type FtpError =

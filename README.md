@@ -114,6 +114,11 @@ Everything goes through a right-click on a commit or on a label, and through the
   setting), **Push** (a branch without an upstream is published automatically), and **force push**
   (`--force-with-lease`) after confirmation.
 - **Automatic fetch** every 5 minutes, adjustable from 1 to 60 or turned off.
+- **GitLab**, self-hosted or not: the settings connect an instance once for all its repositories,
+  with a personal access token that has the scope `read_api`, which reads and changes nothing. The
+  instance is checked before it is kept, the token goes to the system keyring and to that address
+  only, and a certificate that this machine cannot verify is shown with its fingerprint before
+  anything is sent. What Ramure reads from it comes next.
 
 Authentication to remotes goes through what git already uses: a credential helper (Git Credential
 Manager) or the SSH agent. Ramure does not ask for a password or a passphrase itself.
@@ -417,6 +422,12 @@ self-signed certificate is accepted for the test:
 cd src-tauri && RAMURE_FTP_TEST="user:password@host:21:explicit" cargo test files_go_to_an_ftp_server
 ```
 
+The test of GitLab, against a real instance, with a token that has the scope `read_api`:
+
+```bash
+cd src-tauri && RAMURE_GITLAB_TEST="token@https://gitlab.example.com" cargo test a_real_instance_is_connected
+```
+
 To measure how long a real repository takes to load, without opening the interface:
 
 ```bash
@@ -432,8 +443,8 @@ cd src-tauri && RAMURE_TEST_REPO=/path/to/repository cargo test real_repo -- --n
 | `scripts/` | Checks run by `npm run check`, the script that sets the version, the tool that derives the application icons from the logo, the one that runs the servers of the tests, and the one that takes screenshots of the application on Linux |
 | `.github/workflows/` | The checks of every pull request, and the release workflow, which builds the installers on Windows and Ubuntu |
 | `src-tauri/frozen/` | What the interface relies on, compared by the tests: the commands and the events, the JSON of the types, the command log |
-| `src-tauri/src/domain/` | The rules, in a crate of their own, `ramure-domain`: the host book and its imports, signing in to a server, the terminals, their logs and the tunnels, the file explorer, its connections and its transfers, reading a repository, changing it, rewriting its history, undoing the last actions and resolving its conflicts, cloning, lane computation, partial patches, the icon of the application, its updates and the programs that open a file |
-| `src-tauri/src/primary/`, `src-tauri/src/secondary/` | What drives the core, such as the commands of the host book, of the sessions, of the file explorer, of the repositories and of the desktop, or the files dropped on the window, and what it drives, such as SQLite, the system keyring, the files of OpenSSH, the SSH connections and their tunnels, the shell of this machine, the files of the logs, the folders of this machine and of the hosts over SFTP or FTP, git: running it, and the parsers of its output, the other programs of this machine, its clipboard, and the releases on GitHub; `compose.rs` connects them to the domain |
+| `src-tauri/src/domain/` | The rules, in a crate of their own, `ramure-domain`: the host book and its imports, signing in to a server, the terminals, their logs and the tunnels, the file explorer, its connections and its transfers, reading a repository, changing it, rewriting its history, undoing the last actions and resolving its conflicts, cloning, lane computation, partial patches, the icon of the application, its updates and the programs that open a file, and the instances of GitLab it reads |
+| `src-tauri/src/primary/`, `src-tauri/src/secondary/` | What drives the core, such as the commands of the host book, of the sessions, of the file explorer, of the repositories, of the instances of GitLab and of the desktop, or the files dropped on the window, and what it drives, such as SQLite, the system keyring, the files of OpenSSH, the SSH connections and their tunnels, the shell of this machine, the files of the logs, the folders of this machine and of the hosts over SFTP or FTP, git: running it, and the parsers of its output, the other programs of this machine, its clipboard, GitLab, and the releases on GitHub; `compose.rs` connects them to the domain |
 | `.claude/` | For Claude Code: the `design-reviewer` subagent, which reviews interface changes against the design guidelines, the `ux-designer` subagent, which proposes improvements to a screen, and the trials that measure them |
 
 The interface touches neither the disk nor the network: it calls the commands of the Rust core.

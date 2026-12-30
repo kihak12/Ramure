@@ -27,8 +27,8 @@ pub trait KnownHosts: Send + Sync {
     fn learn(&self, host: &str, port: u16, key: &ServerKey) -> Result<(), String>;
 }
 
-/// The certificates of FTPS servers that the user trusted for good, though this machine could not
-/// verify them (guidelines, 9.24): the counterpart of `known_hosts`.
+/// The certificates that the user trusted for good, though this machine could not verify them
+/// (guidelines, 9.24): the counterpart of `known_hosts`.
 pub trait TrustedCertificates: Send + Sync {
     /// The fingerprint trusted for the server `host:port`, if any.
     fn trusted(&self, host: &str, port: u16) -> Option<String>;
@@ -36,6 +36,10 @@ pub trait TrustedCertificates: Send + Sync {
     fn trust(&self, host: &str, port: u16, fingerprint: &str) -> Result<(), String>;
     fn forget(&self, host: &str, port: u16) -> Result<(), String>;
 }
+
+/// Says whether a certificate that this machine cannot verify is trusted, by its fingerprint. Asked
+/// during the handshake, before any password or token goes.
+pub type TrustCertificate = Box<dyn Fn(&str) -> bool + Send + Sync>;
 
 /// Where the secrets are kept, by the names that `model::secret` gives them. It may ask the user to
 /// unlock it: it is waited for.

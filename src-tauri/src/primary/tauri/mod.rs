@@ -4,6 +4,7 @@
 pub mod desktop;
 pub mod dropped;
 pub mod files;
+pub mod forge;
 pub mod git;
 pub mod hosts;
 pub mod sessions;

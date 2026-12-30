@@ -1,8 +1,8 @@
 // A pane of the Files module: what it shows, where its connection stands, and what can be dropped on
 // it (guidelines, 9.24).
-import type { Host } from '../../hosts/model/types';
+import type { Host, Unverified } from '../../hosts/model/types';
 import { paneOf, type Explorer } from './explorer.ts';
-import type { Entry, Listing, Place, Unverified } from './types';
+import type { Entry, Listing, Place } from './types';
 import { joinPath } from './types.ts';
 
 /** Two panes at least, the module being made to copy from one to another, and four at the most

@@ -129,6 +129,7 @@ pub fn run() {
             primary::tauri::desktop::ide_program,
             primary::tauri::desktop::ide_open,
             primary::tauri::desktop::open_file,
+            primary::tauri::desktop::open_web,
             primary::tauri::desktop::program_found,
             primary::tauri::desktop::open_copy_dir,
             primary::tauri::desktop::file_stamp,
@@ -168,6 +169,11 @@ pub fn run() {
             primary::tauri::files::files_move,
             primary::tauri::files::transfer_start,
             primary::tauri::files::transfer_cancel,
+            primary::tauri::forge::forge_instances,
+            primary::tauri::forge::forge_token_page,
+            primary::tauri::forge::forge_connect,
+            primary::tauri::forge::forge_cancel,
+            primary::tauri::forge::forge_disconnect,
         ])
         .run(tauri::generate_context!())
         .expect("Ramure failed to start");

@@ -18,6 +18,9 @@ pub trait Programs: Send + Sync {
     /// Opens `file` in `program`, its only argument, or in the program that the system gives it.
     fn open(&self, file: &Path, program: Option<&Path>) -> Result<(), String>;
 
+    /// Opens the web page at `address` in the browser of the system.
+    fn browse(&self, address: &str) -> Result<(), String>;
+
     /// Starts a program that runs on its own, apart from Ramure.
     fn start(&self, program: &str, arguments: &[&str]) -> Result<(), String>;
 }

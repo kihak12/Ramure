@@ -18,6 +18,11 @@ files_move(place: Place, sources: Vec<String>, dest: String) -> Result<Moved, Fs
 files_remove(place: Place, paths: Vec<String>) -> Result<(), FsError>
 files_rename(place: Place, path: String, name: String) -> Result<String, FsError>
 files_stamp(place: Place, path: String) -> Result<Option<String>, FsError>
+forge_cancel()
+forge_connect(params: ForgeParams) -> Result<Instance, ForgeError>
+forge_disconnect(address: String) -> Result<(), String>
+forge_instances() -> Result<Vec<Connected>, String>
+forge_token_page(address: String) -> Result<String, String>
 ftp_connect(params: FtpParams) -> Result<SftpOpened, ConnectError>
 ftp_test(params: FtpParams, folder: Option<String>) -> Result<FtpTested, ConnectError>
 git_apply_lines(repo: String, diff: String, lines: Vec<usize>, staged: bool) -> Reply<Status>
@@ -77,6 +82,7 @@ open_copies_clean(dirs: Vec<String>)
 open_copy_dir() -> Result<String, String>
 open_file(path: String, program: Option<String>, editor: Option<String>) -> Result<(), String>
 open_folder(path: String) -> Result<(), String>
+open_web(address: String) -> Result<(), String>
 program_found(program: String) -> bool
 secret_forget(secret: Secret) -> Result<(), String>
 secrets_available() -> bool
