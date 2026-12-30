@@ -1697,8 +1697,9 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   notes of a reworded commit do (9.25): "Commit" is disabled while something is missing, so Tab
   does not reach it, and the message is where the keyboard is.
 - **The force push of an amend**, when the last commit is already on the remote (9.25), is said
-  under "Amend last commit" as soon as it is ticked. The warning is announced as it comes (11), and
-  describes the message and the button with the sentences above, before them.
+  under "Amend last commit" as soon as it is ticked. It is announced as it comes (11), not again
+  when the panel is only drawn again. It also describes the message and "Commit", before what is
+  said under the message.
 
 ### 9.15 Terminal
 

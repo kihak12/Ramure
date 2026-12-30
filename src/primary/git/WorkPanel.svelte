@@ -30,14 +30,13 @@
     (status.staged.length > 0 || repo.amend) && message.trim().length > 0 && !busy && conflicts.length === 0,
   );
   const headPushed = $derived(repo.hasRemote && !!repo.head && !repo.head.localOnly);
-  // Amending a commit already on the remote needs a force push: said as "Amend last commit" is ticked,
-  // not again when the panel is drawn again with it ticked (9.14, 11).
+  // Amending a commit already on the remote needs a force push: announced when the warning comes, by the
+  // tick, a push or another branch, not again when the panel is only drawn again (9.14).
   const FORCE_PUSH = 'This commit is already on the remote: after amending it, you will have to force push.';
   const forcePush = $derived(repo.amend && headPushed);
-  let forcePushSaid = untrack(() => forcePush);
   $effect(() => {
-    if (forcePush && !forcePushSaid) announcer.say(FORCE_PUSH);
-    forcePushSaid = forcePush;
+    if (forcePush && !repo.forcePushSaid) announcer.say(FORCE_PUSH);
+    repo.forcePushSaid = forcePush;
   });
   const plural = (n: number) => (n === 1 ? '' : 's');
 
@@ -75,8 +74,8 @@
   });
   // The hint is that of the lines picked: the button that stages them goes beside it, and nowhere else.
   const pickedHint = $derived(!busy && !conflicts.length && !!picked && !status.staged.length && !repo.amend);
-  // The force push of an amend and the sentences under the message describe it and "Commit", which Tab
-  // does not reach while disabled (9.14).
+  // The force push of an amend and the sentences under the message describe the message and "Commit",
+  // which Tab does not reach while disabled (9.14).
   const describedBy = $derived(
     [forcePush && `${uid}-force-push`, leftOut && `${uid}-left-out`, blocker && `${uid}-blocker`].filter(Boolean).join(' ') || undefined,
   );

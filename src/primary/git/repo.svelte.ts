@@ -105,6 +105,9 @@ export class Repo implements OpenRepository {
 
   message = $state('');
   amend = $state(false);
+  /** The force push of the amend was announced: kept here, as the panel is drawn again with each commit
+   *  selected and each move of the branch (guidelines, 9.14). */
+  forcePushSaid = false;
   /** The dialog that cleans up the branches is open (guidelines, 9.30). */
   cleaning = $state(false);
   /** Plan of an interactive rebase being prepared; the dialog opens when it exists. */
