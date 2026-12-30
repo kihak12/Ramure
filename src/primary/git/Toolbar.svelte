@@ -56,8 +56,8 @@
   const redoCombo = $derived(keys.binding('redo'));
   // Disabled, the tooltip says why (9.1): nothing to take back, or the conflict editor open.
   const EDITING = 'Not while the conflict editor is open.';
-  const undoTitle = $derived(!lastDone ? 'Nothing to undo' : repo.conflictFile ? EDITING : `Undo ${lastDone.label}${undoCombo ? ` (${display(undoCombo)})` : ''}`);
-  const redoTitle = $derived(!lastUndone ? 'Nothing to redo' : repo.conflictFile ? EDITING : `Redo ${lastUndone.label}${redoCombo ? ` (${display(redoCombo)})` : ''}`);
+  const undoTitle = $derived(!lastDone ? 'Nothing to undo' : repo.editor.file ? EDITING : `Undo ${lastDone.label}${undoCombo ? ` (${display(undoCombo)})` : ''}`);
+  const redoTitle = $derived(!lastUndone ? 'Nothing to redo' : repo.editor.file ? EDITING : `Redo ${lastUndone.label}${redoCombo ? ` (${display(redoCombo)})` : ''}`);
   let travelEl = $state<HTMLElement>();
   /** After the last undo, from the keyboard, "Undo" stays disabled: the keyboard goes to "Redo",
    *  and the other way round (guidelines, 9.28 and 11). */
@@ -149,8 +149,8 @@
     {@render tool('pop', 'Pop', 'Apply the latest stash and drop it', !ready || stashes === 0, popStash, stashes ? String(stashes) : undefined, false, undefined, stashes ? plural(stashes, 'stash', 'stashes') : undefined)}
   </div>
   <div class="tools" role="group" aria-label="Undo and redo" bind:this={travelEl}>
-    {@render tool('step-back', 'Undo', undoTitle, !ready || !lastDone || !!repo.conflictFile, () => void travel(false), undefined, repo.busy === 'undo')}
-    {@render tool('step-forward', 'Redo', redoTitle, !ready || !lastUndone || !!repo.conflictFile, () => void travel(true), undefined, repo.busy === 'redo')}
+    {@render tool('step-back', 'Undo', undoTitle, !ready || !lastDone || !!repo.editor.file, () => void travel(false), undefined, repo.busy === 'undo')}
+    {@render tool('step-forward', 'Redo', redoTitle, !ready || !lastUndone || !!repo.editor.file, () => void travel(true), undefined, repo.busy === 'redo')}
   </div>
 
   <div class="tools right">
@@ -158,7 +158,7 @@
       'terminal',
       'Terminal',
       `${terminals.shown ? 'Hide' : 'Show'} the terminal of this repository${terminalCombo ? ` (${display(terminalCombo)})` : ''}`,
-      !repo.result || !!repo.conflictFile,
+      !repo.result || !!repo.editor.file,
       () => terminals.toggle(repo.path),
       terminalBadge,
       false,
@@ -179,7 +179,7 @@
     aria-haspopup="menu"
     aria-expanded={menu.isUnder(viewsEl)}
     title={menu.isUnder(viewsEl) ? undefined : 'Choose the panels to show'}
-    disabled={!repo.result || !!repo.conflictFile}
+    disabled={!repo.result || !!repo.editor.file}
     onclick={(event) => viewsEl && menu.openUnder(viewsEl, views, event.detail === 0)}
   >
     <Icon name="panels" size={18} />

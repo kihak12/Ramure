@@ -391,8 +391,8 @@
             <button
               type="button"
               class="item"
-              class:current={repo.openFile?.key === `stash:${stash.index}`}
-              aria-current={repo.openFile?.key === `stash:${stash.index}` ? 'true' : undefined}
+              class:current={repo.diff.file?.key === `stash:${stash.index}`}
+              aria-current={repo.diff.file?.key === `stash:${stash.index}` ? 'true' : undefined}
               class:cursor={cursorNode?.id === rowId('stashes', i)}
               id={rowId('stashes', i)}
               role="treeitem"
@@ -402,7 +402,7 @@
               title="{stash.message} — click to see its content, right-click to apply it"
               onclick={() => {
                 pick('stashes', stash.sha);
-                repo.openStashDiff(stash.index, stash.message);
+                repo.diff.openStash(stash.index, stash.message);
               }}
               oncontextmenu={(e) => {
                 pick('stashes', stash.sha);

@@ -474,7 +474,7 @@
     // F2 rewords the selected commit, in the detail panel (guidelines, 9.25).
     if (e.key === 'F2' && repo.selected >= 0) {
       e.preventDefault();
-      repo.startReword();
+      repo.rewording.start();
       return;
     }
     const page = Math.max(1, Math.floor(viewH / ROW) - 1);

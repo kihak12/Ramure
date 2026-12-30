@@ -94,7 +94,7 @@ class Workspace {
 
   /** The files whose choices are not saved in the window of the conflict editor (guidelines, 9.26). */
   get unsavedChoices(): string[] {
-    return this.tabs.flatMap(({ repo }) => (repo.editorWindow?.modified && repo.editorWindow.file ? [repo.editorWindow.file] : []));
+    return this.tabs.flatMap(({ repo }) => (repo.editor.window?.modified && repo.editor.window.file ? [repo.editor.window.file] : []));
   }
 
   /** What a restart would close in each tab (guidelines, 9.23). */

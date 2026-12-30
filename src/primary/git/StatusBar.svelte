@@ -117,9 +117,9 @@
         <span class="timing" title="Time of git log, then of the lane layout, then total time until the graph is shown">
           Graph: git {ms(result.timings.gitMs)} · lanes {ms(result.timings.layoutMs)} · shown in <b>{ms(repo.perf.paint)}</b>
         </span>
-        {#if repo.detailPerf}
+        {#if repo.detail.perf}
           <span class="timing" title="Time of git to list the files of the selected commit, then total time until they are shown">
-            Files: git {ms(repo.detailPerf.git)} · shown in <b>{ms(repo.detailPerf.shown)}</b>
+            Files: git {ms(repo.detail.perf.git)} · shown in <b>{ms(repo.detail.perf.shown)}</b>
           </span>
         {/if}
         {#if repo.frames}

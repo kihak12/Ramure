@@ -41,7 +41,7 @@
   const partial = $derived(new Set(status.staged.filter((f) => unstaged.some((u) => u.path === f.path)).map((f) => f.path)));
 
   // Lines picked in the diff and not staged yet (guidelines, 9.14).
-  const picked = $derived(repo.picked.length);
+  const picked = $derived(repo.diff.picked.length);
   const lines = (n: number) => `${n.toLocaleString('en-US')} line${plural(n)}`;
   // Something would be committed: picked lines not staged would be left out of it.
   const leftOut = $derived(
@@ -66,7 +66,7 @@
   /** "Stage N lines" of the commit box: the lines picked in the diff, as its own button does; the
    *  button gone, the keyboard goes to the message, the next step (9.14). */
   async function stagePicked() {
-    await repo.applyLines(repo.picked);
+    await repo.applyLines(repo.diff.picked);
     await tick();
     focusBack(document.getElementById('commit-message'));
   }
@@ -79,7 +79,7 @@
     nudged = false;
   });
 
-  const active = $derived(repo.openFile?.key ?? null);
+  const active = $derived(repo.diff.file?.key ?? null);
   const activeIn = (prefix: string) => (active?.startsWith(prefix) ? active.slice(2) : null);
 
   // During a rebase, git swaps the roles: “ours” is the base, “theirs” the commit being replayed.
@@ -101,7 +101,7 @@
 
   /** The file open in the conflict editor, wherever it is: the buttons of its row wait (9.26, "One editor"). */
   const inEditor = (f: FileChange) =>
-    f.path === (repo.conflictFile?.path ?? repo.editorWindow?.file) ? 'This file is open in the conflict editor.' : null;
+    f.path === (repo.editor.file?.path ?? repo.editor.window?.file) ? 'This file is open in the conflict editor.' : null;
 
   $effect(() => {
     if (leftOut) announcer.say(leftOut);
@@ -133,9 +133,9 @@
         <FileList
           files={conflicts}
           order={1}
-          active={repo.conflictFile?.path ?? null}
+          active={repo.editor.file?.path ?? null}
           disabled={busy}
-          onopen={(f) => repo.openConflict(f)}
+          onopen={(f) => repo.editor.open(f)}
           actions={[
             { label: sides.ours, icon: 'laptop', unavailable: inEditor, run: (f: FileChange) => void repo.resolve(f, 'ours') },
             { label: sides.theirs, icon: 'cloud', unavailable: inEditor, run: (f: FileChange) => void repo.resolve(f, 'theirs') },
@@ -166,7 +166,7 @@
           {partial}
           active={activeIn('u:')}
           disabled={busy}
-          onopen={(f) => repo.openWorkDiff(f, false)}
+          onopen={(f) => repo.diff.openWork(f, false)}
           actions={[
             {
               label: 'Discard changes…',
@@ -210,7 +210,7 @@
           {partial}
           active={activeIn('s:')}
           disabled={busy}
-          onopen={(f) => repo.openWorkDiff(f, true)}
+          onopen={(f) => repo.diff.openWork(f, true)}
           actions={[
             {
               label: 'Unstage',

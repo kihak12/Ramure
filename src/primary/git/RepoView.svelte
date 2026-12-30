@@ -32,23 +32,23 @@
   /** What the editor brings back from its window: taken once, as its file opens here. */
   let restore = $state.raw<EditorSnapshot | null>(null);
   $effect.pre(() => {
-    void repo.conflictFile;
+    void repo.editor.file;
     untrack(() => {
-      restore = repo.restoreEditor;
-      repo.restoreEditor = null;
+      restore = repo.editor.restore;
+      repo.editor.restore = null;
     });
   });
   function moveEditor() {
-    const file = repo.conflictFile;
+    const file = repo.editor.file;
     if (file) void openInWindow(repo, file, inlineEditor?.snapshot() ?? null);
   }
   // The shortcut and the palette move it too, while it is open here.
   $effect(() => {
-    repo.moveEditor = repo.conflictFile ? moveEditor : null;
+    repo.editor.move = repo.editor.file ? moveEditor : null;
   });
 
   /** The conflict editor covers the cards: they leave the tab order while it is open (guidelines, 9.26). */
-  const covered = $derived(!!repo.conflictFile);
+  const covered = $derived(!!repo.editor.file);
 
   // The conflict editor closed, by Escape, "Close" or saving: the keyboard it had goes back to the
   // row of its file, otherwise to the row that takes its place in its list, otherwise to the first
@@ -63,8 +63,8 @@
   });
 
   function giveBackFromConflict() {
-    const opener = repo.conflictOpener;
-    repo.conflictOpener = null;
+    const opener = repo.editor.opener;
+    repo.editor.opener = null;
     // Still in the editor that leaves (its animation keeps it on the page for a moment), or lost.
     const now = document.activeElement;
     const leaving = !!now?.closest('[data-conflict-editor]');
@@ -129,21 +129,21 @@
   // The detail follows the selection.
   $effect(() => {
     void repo.currentKey;
-    untrack(() => repo.loadDetail());
+    untrack(() => repo.detail.load());
   });
 
   // Escape closes the diff, unless what has the keyboard uses it itself: a field it clears, a menu,
   // a dialog, the command log (guidelines, 9.14 and 11).
   const NOT_TEXT = new Set(['radio', 'checkbox', 'button', 'submit', 'reset', 'range', 'color', 'file']);
   function onKey(e: KeyboardEvent) {
-    if (e.key !== 'Escape' || !repo.openFile || e.defaultPrevented) return;
+    if (e.key !== 'Escape' || !repo.diff.file || e.defaultPrevented) return;
     const target = e.target instanceof Element ? e.target : null;
     if (target?.closest('textarea, select, dialog, [role="menu"], [data-command-log]')) return;
     // A field that holds text empties it first; an empty field lets Escape through. A radio button
     // or a box always has a value, and is no field: the diff layout closes the diff (9.14).
     if (target instanceof HTMLInputElement && !NOT_TEXT.has(target.type) && target.value) return;
     e.preventDefault();
-    repo.closeDiff();
+    repo.diff.close();
   }
 
   // A click on a part that takes no focus leaves the keyboard on the page, outside the view: the
@@ -216,19 +216,19 @@
         <!-- Hidden, the graph stays mounted: its position and its selection are kept. -->
         <div class="center" bind:this={centerEl} hidden={graphHidden} inert={graphHidden}>
           <!-- Under an open diff, the graph is out of the tab order: a stop that cannot be seen (9.14). -->
-          <Graph {repo} {active} covered={!!repo.openFile} unseen={!!repo.openFile || covered} />
-          {#if repo.openFile}
+          <Graph {repo} {active} covered={!!repo.diff.file} unseen={!!repo.diff.file || covered} />
+          {#if repo.diff.file}
             <DiffView
-              title={repo.openFile.title}
-              subtitle={repo.openFile.subtitle}
-              diff={repo.diff}
-              loading={repo.diffLoading}
-              error={repo.diffError}
-              selectable={repo.openFile.selectable}
+              title={repo.diff.file.title}
+              subtitle={repo.diff.file.subtitle}
+              diff={repo.diff.data}
+              loading={repo.diff.loading}
+              error={repo.diff.error}
+              selectable={repo.diff.file.selectable}
               busy={repo.locked}
               onapply={(lines) => void repo.applyLines(lines)}
-              onpick={(lines) => repo.pick(lines)}
-              onclose={() => repo.closeDiff()}
+              onpick={(lines) => repo.diff.pick(lines)}
+              onclose={() => repo.diff.close()}
             />
           {/if}
         </div>
@@ -296,11 +296,11 @@
         </aside>
       {/if}
 
-      {#if repo.conflictFile}
+      {#if repo.editor.file}
         <ConflictEditor
           bind:this={inlineEditor}
           {repo}
-          file={repo.conflictFile}
+          file={repo.editor.file}
           {restore}
           onmove={moveEditor}
         />
