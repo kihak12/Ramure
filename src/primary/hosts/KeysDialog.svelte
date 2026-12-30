@@ -5,7 +5,7 @@
   import { closeDialog, focusBack } from '../ui/focus';
   import { tick } from 'svelte';
   import { forgetSecret, secretsHeld } from './secrets';
-  import { ssh } from '../sessions/ssh.svelte';
+  import { book } from './book.svelte';
   import type { KeyInfo } from '../../domain/hosts/model/types';
 
   let element = $state<HTMLDialogElement>();
@@ -25,8 +25,8 @@
   let held = $state<Record<string, boolean>>({});
   let listEl = $state<HTMLElement>();
   $effect(() => {
-    if (!ssh.showKeys) return;
-    const locked = ssh.keys.filter((key) => key.encrypted);
+    if (!book.showKeys) return;
+    const locked = book.keys.filter((key) => key.encrypted);
     void secretsHeld(locked.map((key) => ({ kind: 'passphrase', path: key.path }))).then((answers) => {
       held = Object.fromEntries(locked.map((key, i) => [key.path, answers[i] === true]));
     });
@@ -49,13 +49,13 @@
 
   $effect(() => {
     if (!element) return;
-    if (ssh.showKeys && !element.open) {
+    if (book.showKeys && !element.open) {
       creating = false;
       error = '';
       result = null;
-      void ssh.loadKeys();
+      void book.loadKeys();
       element.showModal();
-    } else if (!ssh.showKeys && element.open) {
+    } else if (!book.showKeys && element.open) {
       closeDialog(element);
     }
   });
@@ -70,13 +70,13 @@
 
   function startCreating() {
     // First free name: id_ed25519, then id_ed25519_2, id_ed25519_3…
-    const taken = new Set(ssh.keys.map((k) => k.name));
+    const taken = new Set(book.keys.map((k) => k.name));
     let candidate = 'id_ed25519';
     for (let n = 2; taken.has(candidate); n++) candidate = `id_ed25519_${n}`;
     name = candidate;
     passphrase = '';
     confirm = '';
-    comment = ssh.defaultUser ? `${ssh.defaultUser}@ramure` : '';
+    comment = book.defaultUser ? `${book.defaultUser}@ramure` : '';
     error = '';
     result = null;
     creating = true;
@@ -89,7 +89,7 @@
     error = '';
     try {
       const key = await ports.hosts.generateKey(name.trim(), passphrase, comment);
-      await ssh.loadKeys();
+      await book.loadKeys();
       creating = false;
       passphrase = '';
       confirm = '';
@@ -141,7 +141,7 @@
     result = null;
     try {
       const key = await ports.hosts.importKey(picked);
-      await ssh.loadKeys();
+      await book.loadKeys();
       result = { ok: true, text: `Key imported: ${key.path}` };
     } catch (err) {
       result = { ok: false, text: said(err) };
@@ -154,7 +154,7 @@
     }
   }
 
-  const close = () => (ssh.showKeys = false);
+  const close = () => (book.showKeys = false);
 </script>
 
 <dialog
@@ -174,7 +174,7 @@
     </header>
 
     <div class="list" bind:this={listEl}>
-      {#each ssh.keys as key (key.name)}
+      {#each book.keys as key (key.name)}
         <div class="key" data-key={key.name}>
           <span class="glyph"><Icon name="key" size={16} /></span>
           <div class="text">

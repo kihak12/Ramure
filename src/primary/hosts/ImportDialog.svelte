@@ -5,7 +5,7 @@
   import { closeDialog, focusWithRing } from '../ui/focus';
   import { veil } from '../ui/veil';
   import { toasts } from '../ui/toasts.svelte';
-  import { ssh } from '../sessions/ssh.svelte';
+  import { book } from './book.svelte';
   import type { ImportPreview, ImportRow, ImportSource } from '../../domain/hosts/model/types';
   // The preview of an import of hosts: what will be added, renamed, is already there or cannot come
   // over, chosen before anything is written (guidelines, 9.15, "Importing and exporting hosts").
@@ -37,10 +37,10 @@
 
   $effect(() => {
     if (!element) return;
-    if (ssh.importing !== null && !element.open) {
+    if (book.importing !== null && !element.open) {
       void load();
       element.showModal();
-    } else if (ssh.importing === null && element.open) {
+    } else if (book.importing === null && element.open) {
       closeDialog(element);
     }
   });
@@ -53,7 +53,7 @@
     failure = '';
     readFailed = false;
     tried = false;
-    const what = ssh.importing;
+    const what = book.importing;
     if (!what) return;
     try {
       preview = await ports.hosts.previewImport(what.source, what.path);
@@ -72,7 +72,7 @@
     for (const row of choosable) checked[row.index] = value;
   }
 
-  const close = () => (ssh.importing = null);
+  const close = () => (book.importing = null);
 
   $effect(() => {
     if (count) tried = false;
@@ -97,7 +97,7 @@
     const chosen = choosable.filter((row) => checked[row.index]).map((row) => row.index);
     try {
       const done = await ports.hosts.applyImport(chosen, remember);
-      ssh.hosts = await ports.hosts.list();
+      book.hosts = await ports.hosts.list();
       close();
       toasts.ok(`${plural(done.added, 'host')} imported`, done.keysConverted ? `${plural(done.keysConverted, 'key')} converted into ~/.ssh.` : '');
       // A password the keyring refused: the secret is not kept, said as for any secret (9.15, "Secrets").
@@ -131,7 +131,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <form class="box" onsubmit={importChosen} onkeydown={onKey}>
     <header>
-      <h2 id="import-title">{TITLE[ssh.importing?.source ?? 'ramure']}</h2>
+      <h2 id="import-title">{TITLE[book.importing?.source ?? 'ramure']}</h2>
       <p id="import-intro">Ramure adds the hosts you check to the book. A host of the book is never changed or deleted.</p>
     </header>
 

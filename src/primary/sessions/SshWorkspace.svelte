@@ -5,6 +5,7 @@
   import { dialogs } from '../ui/dialogs.svelte';
   import Icon from '../ui/Icon.svelte';
   import { menu } from '../ui/menu.svelte';
+  import { book } from '../hosts/book.svelte';
   import KeysDialog from '../hosts/KeysDialog.svelte';
   import ExportDialog from '../hosts/ExportDialog.svelte';
   import ExportFileDialog from '../hosts/ExportFileDialog.svelte';
@@ -18,11 +19,14 @@
   import { count, emptyHost, hostAddress, hostTexts, isFtp, type Host } from '../../domain/hosts/model/types';
   import { matches, needleOf } from '../ui/match';
   import { motion } from '../ui/motion';
-  import { modules } from '../app/modules.svelte';
-  import { files } from '../files/files.svelte';
 
-  /** True when the SSH module is on screen. */
-  let { active = false }: { active?: boolean } = $props();
+  interface Props {
+    /** True when the SSH module is on screen. */
+    active?: boolean;
+    /** "Browse files": the Files module, with this host in a pane (guidelines, 9.24). */
+    browse: (host: Host) => void;
+  }
+  let { active = false, browse }: Props = $props();
 
   // The active tab stays on screen when the tabs overflow: the bar scrolls to it, and the scroll
   // padding keeps it to the left of the "+".
@@ -35,7 +39,7 @@
   let filter = $state('');
 
   const needle = $derived(needleOf(filter));
-  const shown = $derived(ssh.hosts.filter((h) => matches(needle, ...hostTexts(h, ssh.defaultUser))));
+  const shown = $derived(book.hosts.filter((h) => matches(needle, ...hostTexts(h, book.defaultUser))));
   // The hosts come sorted by group: they are cut into sections.
   const sections = $derived.by(() => {
     const out: { group: string; hosts: Host[] }[] = [];
@@ -75,7 +79,7 @@
       use(host);
     } else if (e.key === 'F2') {
       e.preventDefault();
-      ssh.editing = host;
+      book.edit(host);
     } else if (e.key === 'Delete') {
       e.preventDefault();
       void removeHost(host);
@@ -93,7 +97,7 @@
     ),
   );
 
-  const address = (host: Host) => hostAddress(host, ssh.defaultUser);
+  const address = (host: Host) => hostAddress(host, book.defaultUser);
 
   /** "2 tunnels listening", for the tab of a session whose tunnels listen; empty otherwise (9.15). */
   const listening = (session: Session) => {
@@ -132,17 +136,11 @@
 
   /** The menu of the row: the deletion asked for, then the focus to the filter of the book. */
   async function removeHost(host: Host) {
-    if (await ssh.removeAsked(host)) await ssh.focusBook();
+    if (await book.removeAsked(host)) await book.focusBook();
   }
 
-  /** "Browse files": the Files module, with this host in a pane (guidelines, 9.24). */
-  function browse(host: Host) {
-    modules.show('files');
-    files.browse(host);
-  }
-
-  /** What Enter and the double-click do: a terminal, or the files of an FTP host, which has no
-   *  terminal (guidelines, 9.21). */
+  /** What Enter, the double-click and "Save and connect" do: a terminal, or the files of an FTP host,
+   *  which has no terminal (guidelines, 9.21). */
   const use = (host: Host) => (isFtp(host) ? browse(host) : ssh.open(host));
 
   function hostMenu(event: MouseEvent, host: Host) {
@@ -151,10 +149,10 @@
       ...(ftp ? [] : [{ label: 'Open terminal', icon: 'terminal' as const, disabled: host.proxyJump, run: () => ssh.open(host) }]),
       { label: 'Browse files', icon: 'folder', disabled: host.proxyJump, run: () => browse(host) },
       { separator: true },
-      { label: 'Edit…', icon: 'pencil', run: () => (ssh.editing = host) },
-      { label: 'Duplicate…', icon: 'copy', run: () => (ssh.editing = { ...host, id: '', alias: `${host.alias} (copy)` }) },
-      ...(ftp ? [] : [{ label: 'Export to ~/.ssh/config…', icon: 'export' as const, run: () => (ssh.exporting = host.id) }]),
-      { label: 'Export to a Ramure file…', icon: 'export', run: () => (ssh.exportingFile = host.id) },
+      { label: 'Edit…', icon: 'pencil', run: () => book.edit(host) },
+      { label: 'Duplicate…', icon: 'copy', run: () => book.add({ ...host, id: '', alias: `${host.alias} (copy)` }, use) },
+      ...(ftp ? [] : [{ label: 'Export to ~/.ssh/config…', icon: 'export' as const, run: () => (book.exporting = host.id) }]),
+      { label: 'Export to a Ramure file…', icon: 'export', run: () => (book.exportingFile = host.id) },
       { separator: true },
       { label: 'Delete host…', icon: 'trash', danger: true, run: () => void removeHost(host) },
     ]);
@@ -166,24 +164,27 @@
   let exportEl = $state<HTMLButtonElement>();
   let emptyImportEl = $state<HTMLButtonElement>();
   const importItems = (): MenuItem[] => [
-    { label: 'From ~/.ssh/config', icon: 'import', run: () => void ssh.importConfig() },
-    { label: 'From a Ramure file…', icon: 'import', run: () => void ssh.pickImport('ramure') },
-    { label: 'From FileZilla…', icon: 'import', run: () => void ssh.pickImport('filezilla') },
-    { label: 'From PuTTY…', icon: 'import', run: () => void ssh.pickImport('putty') },
+    { label: 'From ~/.ssh/config', icon: 'import', run: () => void book.importConfig() },
+    { label: 'From a Ramure file…', icon: 'import', run: () => void book.pickImport('ramure') },
+    { label: 'From FileZilla…', icon: 'import', run: () => void book.pickImport('filezilla') },
+    { label: 'From PuTTY…', icon: 'import', run: () => void book.pickImport('putty') },
   ];
   const exportItems = (): MenuItem[] => [
-    { label: 'To ~/.ssh/config…', icon: 'export', run: () => (ssh.exporting = 'all') },
-    { label: 'To a Ramure file…', icon: 'export', run: () => (ssh.exportingFile = 'all') },
+    { label: 'To ~/.ssh/config…', icon: 'export', run: () => (book.exporting = 'all') },
+    { label: 'To a Ramure file…', icon: 'export', run: () => (book.exportingFile = 'all') },
   ];
 
-  onMount(() => void ssh.load());
+  onMount(() => {
+    ssh.start();
+    void book.load();
+  });
 </script>
 
 <div class="ssh">
   <aside class="book" aria-label="Hosts">
     <header>
-      <span class="label">Hosts · {ssh.hosts.length}</span>
-      <button class="btn small" type="button" onclick={() => (ssh.editing = emptyHost())}><Icon name="plus" size={14} /> Add host…</button>
+      <span class="label">Hosts · {book.hosts.length}</span>
+      <button class="btn small" type="button" onclick={() => book.add(emptyHost(), use)}><Icon name="plus" size={14} /> Add host…</button>
     </header>
     <label class="search">
       <Icon name="search" size={14} />
@@ -233,16 +234,16 @@
                   <button type="button" tabindex="-1" aria-label="Open terminal on {host.alias}" title={host.proxyJump ? 'Jump through a bastion: not supported yet' : 'Open terminal (Enter)'} disabled={host.proxyJump} onclick={() => ssh.open(host)}><Icon name="play" size={14} /></button>
                 {/if}
                 <button type="button" tabindex="-1" aria-label="Browse files on {host.alias}" title={host.proxyJump ? 'Jump through a bastion: not supported yet' : isFtp(host) ? 'Browse files (Enter)' : 'Browse files'} disabled={host.proxyJump} onclick={() => browse(host)}><Icon name="folder" size={14} /></button>
-                <button type="button" tabindex="-1" aria-label="Edit {host.alias}" title="Edit (F2)" onclick={() => (ssh.editing = host)}><Icon name="pencil" size={14} /></button>
+                <button type="button" tabindex="-1" aria-label="Edit {host.alias}" title="Edit (F2)" onclick={() => book.edit(host)}><Icon name="pencil" size={14} /></button>
               </span>
             </li>
           {/each}
         </ul>
       {:else}
         <p class="none">
-          {#if !ssh.loaded}
+          {#if !book.loaded}
             Loading hosts…
-          {:else if ssh.hosts.length}
+          {:else if book.hosts.length}
             No host matches “{filter.trim()}”.
           {:else}
             No hosts. Add one, or import them from ~/.ssh/config, a Ramure file, FileZilla or PuTTY.
@@ -275,7 +276,7 @@
       >
         <Icon name="export" size={14} /> Export hosts <span class="chevron" aria-hidden="true"><Icon name="chevron" size={14} /></span>
       </button>
-      <button class="btn small" type="button" onclick={() => (ssh.showKeys = true)}><Icon name="key" size={14} /> Manage keys…</button>
+      <button class="btn small" type="button" onclick={() => (book.showKeys = true)}><Icon name="key" size={14} /> Manage keys…</button>
     </footer>
   </aside>
 
@@ -366,9 +367,9 @@
         <span class="art"><Icon name="terminal" size={30} /></span>
         <p>Double-click an SSH host to open a remote terminal, or open a terminal on this machine.</p>
         <div class="row">
-          <button class="btn primary" type="button" onclick={() => (ssh.editing = emptyHost())}><Icon name="plus" size={14} /> Add host…</button>
+          <button class="btn primary" type="button" onclick={() => book.add(emptyHost(), use)}><Icon name="plus" size={14} /> Add host…</button>
           <button class="btn" type="button" onclick={() => ssh.openLocal()}><Icon name="laptop" size={14} /> Open local terminal</button>
-          {#if ssh.loaded && !ssh.hosts.length}
+          {#if book.loaded && !book.hosts.length}
             <button
               class="btn"
               class:menu-open={menu.isUnder(emptyImportEl)}

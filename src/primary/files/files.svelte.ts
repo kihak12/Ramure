@@ -10,6 +10,7 @@ import { countOnWindows, fromSystem, listenDrops } from './drop';
 import { focusBack, focusWithRing } from '../ui/focus';
 import { toasts } from '../ui/toasts.svelte';
 import { announcer } from '../ui/announce.svelte';
+import { book } from '../hosts/book.svelte';
 import { ssh } from '../sessions/ssh.svelte';
 import { modules } from '../app/modules.svelte';
 import { count, emptyHost, hostAddress, isFtp, usualPort, type Host } from '../../domain/hosts/model/types';
@@ -86,11 +87,11 @@ class Files implements Explorer {
   }
 
   get defaultUser() {
-    return ssh.defaultUser;
+    return book.defaultUser;
   }
 
   host(pane: Pane): Host | null {
-    return pane.location?.kind === 'host' ? (ssh.hosts.find((h) => h.id === (pane.location as { hostId: string }).hostId) ?? null) : null;
+    return pane.location?.kind === 'host' ? book.find(pane.location.hostId) : null;
   }
 
   /** The name of a pane: "This machine", the name of its host, or "Empty pane". */
@@ -101,7 +102,7 @@ class Files implements Explorer {
   /** The address of the host of a pane (guidelines, 9.21). */
   address(pane: Pane): string {
     const host = this.host(pane);
-    return host ? hostAddress(host, ssh.defaultUser) : '';
+    return host ? hostAddress(host, book.defaultUser) : '';
   }
 
   /** Where commands of the pane act; null while a host pane is not connected. */
@@ -212,8 +213,8 @@ class Files implements Explorer {
   /** "Add host…", from an empty pane or the menu of the locations: the form of a new host, FTP
    *  chosen; "Save and connect" opens it in this pane (guidelines, 9.24). */
   addHost(pane: Pane) {
-    ssh.editingFor = pane.key;
-    ssh.editing = { ...emptyHost(), protocol: 'ftp', auth: 'password', port: usualPort('ftp', 'explicit') };
+    const draft: Host = { ...emptyHost(), protocol: 'ftp', auth: 'password', port: usualPort('ftp', 'explicit') };
+    book.add(draft, (added) => void this.choose(pane, { kind: 'host', hostId: added.id }));
   }
 
   /** "Open terminal here": a terminal on the machine of the pane, in the SSH module, in the folder

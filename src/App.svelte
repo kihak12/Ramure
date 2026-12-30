@@ -28,6 +28,7 @@
   import SettingsPage from './primary/settings/SettingsPage.svelte';
   import { settingsPage } from './primary/app/settingsPage.svelte';
   import { prefs } from './primary/settings/prefs.svelte';
+  import type { Host } from './domain/hosts/model/types';
   import type { Module } from './domain/settings/model/settings';
   import { updates } from './primary/app/updates.svelte';
   import { keepFocusInDialogs, keepFocusThroughDisabling, remember, rescue } from './primary/ui/focus';
@@ -91,6 +92,14 @@
   const toggleSettings = () => settingsPage.toggle('general');
 
   const show = (module: Module) => modules.show(module);
+
+  // A module never imports one that its folder may not use (docs/architecture.md): what it asks of it
+  // is given here, where all of them are known.
+  /** "Browse files" on a host of the book: the Files module, with this host in a pane (guidelines, 9.24). */
+  function browse(host: Host) {
+    show('files');
+    files.browse(host);
+  }
   /** The tooltip of a button of the rail: its name, then its shortcut (guidelines, 9.1). */
   const tip = (name: string, id: string) => (keys.binding(id) ? `${name} (${display(keys.binding(id))})` : name);
 
@@ -228,7 +237,7 @@
   <!-- The views stay mounted: an SSH session survives a visit to the graph or to the settings. -->
   <main>
     <section class="pane" class:hidden={shown !== 'git'} inert={shown !== 'git'} bind:this={sections.git} use:remember><GitWorkspace active={shown === 'git'} /></section>
-    <section class="pane" class:hidden={shown !== 'ssh'} inert={shown !== 'ssh'} bind:this={sections.ssh} use:remember><SshWorkspace active={shown === 'ssh'} /></section>
+    <section class="pane" class:hidden={shown !== 'ssh'} inert={shown !== 'ssh'} bind:this={sections.ssh} use:remember><SshWorkspace active={shown === 'ssh'} {browse} /></section>
     <section class="pane" class:hidden={shown !== 'files'} inert={shown !== 'files'} aria-label="Files" bind:this={sections.files} use:remember
       ><FilesWorkspace /></section
     >

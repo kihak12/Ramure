@@ -2,6 +2,7 @@
 // current tab.
 
 import type { Command } from '../app/palette.svelte';
+import { book } from '../hosts/book.svelte';
 import { mayCloseTab } from './guard';
 import { ssh } from './ssh.svelte';
 
@@ -57,7 +58,7 @@ export function sshCommands(): Command[] {
       icon: 'search',
       title: 'Go to the host book',
       keywords: 'hosts book filter leave terminal',
-      run: () => void ssh.focusBook(true),
+      run: () => void book.focusBook(true),
     },
     {
       id: 'terminal-search',
@@ -111,9 +112,9 @@ export function sshCommands(): Command[] {
       icon: 'export',
       title: 'Export to ~/.ssh/config…',
       keywords: 'config ssh write book',
-      disabled: !ssh.hosts.length,
-      hint: ssh.hosts.length ? undefined : 'no hosts',
-      run: () => (ssh.exporting = 'all'),
+      disabled: !book.hosts.length,
+      hint: book.hosts.length ? undefined : 'no hosts',
+      run: () => (book.exporting = 'all'),
     },
   ];
 }

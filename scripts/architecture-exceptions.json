@@ -1,23 +1,4 @@
 {
-  "src/primary/hosts/ExportDialog.svelte": [
-    "src/primary/sessions/ssh.svelte.ts"
-  ],
-  "src/primary/hosts/ExportFileDialog.svelte": [
-    "src/primary/sessions/ssh.svelte.ts"
-  ],
-  "src/primary/hosts/HostDialog.svelte": [
-    "src/primary/files/files.svelte.ts",
-    "src/primary/sessions/ssh.svelte.ts"
-  ],
-  "src/primary/hosts/ImportDialog.svelte": [
-    "src/primary/sessions/ssh.svelte.ts"
-  ],
-  "src/primary/hosts/KeysDialog.svelte": [
-    "src/primary/sessions/ssh.svelte.ts"
-  ],
-  "src/primary/sessions/SshWorkspace.svelte": [
-    "src/primary/files/files.svelte.ts"
-  ],
   "src/primary/settings/GitSection.svelte": [
     "src/primary/git/workspace.svelte.ts"
   ],

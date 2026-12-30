@@ -6,7 +6,8 @@
   import FileIcon from '../ui/FileIcon.svelte';
   import { menu, type MenuItem } from '../ui/menu.svelte';
   import { focusBack, focusWithRing } from '../ui/focus';
-  import { ssh, STATUS } from '../sessions/ssh.svelte';
+  import { book } from '../hosts/book.svelte';
+  import { STATUS } from '../sessions/ssh.svelte';
   import { count } from '../../domain/hosts/model/types';
   import ConnectPanel from './ConnectPanel.svelte';
   import LocationPicker from './LocationPicker.svelte';
@@ -108,8 +109,8 @@
   function locations(): MenuItem[] {
     return [
       { label: 'This machine', icon: 'laptop', run: () => files.choose(pane, { kind: 'local' }) },
-      ...(ssh.hosts.length ? [{ separator: true } as const] : []),
-      ...ssh.hosts.map((h) => ({
+      ...(book.hosts.length ? [{ separator: true } as const] : []),
+      ...book.hosts.map((h) => ({
         label: h.alias,
         icon: 'cloud' as const,
         hint: h.proxyJump ? 'This host goes through a bastion: not supported yet' : undefined,
