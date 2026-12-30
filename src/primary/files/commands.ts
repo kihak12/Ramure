@@ -1,7 +1,8 @@
 // Commands of the Files module offered in the palette (Ctrl + K).
 
 import type { Command } from '../app/palette.svelte';
-import { files, MAX_PANES } from './files.svelte';
+import { MAX_PANES } from '../../domain/files/model/pane';
+import { files } from './files.svelte';
 
 export function filesCommands(): Command[] {
   const pane = files.pane(files.focused) ?? files.panes[0];

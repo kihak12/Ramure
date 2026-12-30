@@ -2,6 +2,7 @@
 // screen names a use case, nor an adapter.
 import type { DiffRunner } from '../../domain/compare/ports/secondary';
 import type { AppWindow, DesktopCore, FilePicker } from '../../domain/desktop/ports/secondary';
+import type { BrowseFiles, ConnectToHost, OpenFiles, TransferFiles } from '../../domain/files/ports/primary';
 import type { FilesCore } from '../../domain/files/ports/secondary';
 import type { AskRepository, ChangeRepository, RewriteHistory, UndoActions } from '../../domain/git/ports/primary';
 import type { GitCore } from '../../domain/git/ports/secondary';
@@ -15,6 +16,10 @@ export interface Ramure {
   changes: ChangeRepository;
   rewriting: RewriteHistory;
   undoing: UndoActions;
+  connections: ConnectToHost;
+  folders: BrowseFiles;
+  transfers: TransferFiles;
+  copies: OpenFiles;
 }
 
 /** What is outside the window: the secondary ports. A screen asks them for what no rule is about: to

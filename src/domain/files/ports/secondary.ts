@@ -45,3 +45,17 @@ export interface FilesCore {
   /** The paths of a drop, on Windows. */
   onDropped(run: (paths: string[]) => void): Promise<() => void>;
 }
+
+/** The copies of the files of a server, on this machine, and the programs that open them. A call that
+ *  fails rejects with a sentence for the user. */
+export interface LocalCopies {
+  /** A new folder for a copy. */
+  newCopyFolder(): Promise<string>;
+  /** Deletes the folders of copies that are no longer needed. */
+  cleanCopies(folders: string[]): Promise<void>;
+  /** What changes when a file is written; `null` when there is no file there. */
+  fileStamp(path: string): Promise<string | null>;
+  /** Opens a file in `program`; without one, in `editor` when it is text, else in the program of
+   *  the system. */
+  openFile(path: string, program: string | null, editor: string | null): Promise<void>;
+}
