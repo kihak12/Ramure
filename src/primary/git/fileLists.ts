@@ -4,6 +4,10 @@
 // (`FileList.svelte`): `data-count` on the list says how many rows it has, `data-at` on each row
 // its place among them.
 
+import { tick } from 'svelte';
+import { focusBack, usable } from '../ui/focus';
+import type { RepoTerminals } from './terminals.svelte';
+
 /** The area that scrolls a list: its nearest parent that scrolls, or none when the page does. */
 export function scroller(list: Element): HTMLElement | null {
   for (let at = list.parentElement; at; at = at.parentElement) {
@@ -56,4 +60,25 @@ export function bringRow(list: Element, path: string | null): boolean {
   const ask: BringRow = new CustomEvent(BRING_ROW, { detail: { path, found: false } });
   list.dispatchEvent(ask);
   return ask.detail.found;
+}
+
+/**
+ * Gives the keyboard to the changes once the editor of a conflict closes: to the row of the file at
+ * `path`, otherwise to the first row of the changes, otherwise to the graph, or to the terminal that
+ * holds the center in its place (guidelines, 9.26). Never to the commit message, which goes with the
+ * panel when nothing is left changed.
+ */
+export async function focusChanges(path: string | null, terminals: RepoTerminals) {
+  // The lists that can be reached: not those of the other tabs, nor the one that leaves with its
+  // last file, still on the page while it slides away.
+  const lists = [...document.querySelectorAll<HTMLElement>('[data-file-lists] ul.files')].filter((l) => !l.closest('[inert], [hidden]'));
+  // A list draws only the rows in view: the row asked for is drawn first, wherever it is.
+  const list = (path !== null && lists.find((l) => bringRow(l, path))) || lists.find((l) => bringRow(l, null));
+  await tick();
+  const row = list?.querySelector<HTMLElement>(':scope > li > button.open[tabindex="0"]');
+  // In view: a focus given while the window comes back to the front does not scroll to it.
+  row?.scrollIntoView({ block: 'nearest' });
+  const target = row ?? usable('[role="listbox"][aria-label="Commit history"]');
+  if (target) focusBack(target);
+  else if (terminals.shown && terminals.alone) terminals.focusAsk++;
 }

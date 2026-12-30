@@ -1200,7 +1200,7 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   committed is never hidden by a fold made elsewhere. The lists of the changes keep their folds
   for the tab; the files of a commit open unfolded, and their folds go with the commit, however
   many they are. Opening a diff unfolds the folders of its file, and so does giving the keyboard
-  back to a row from elsewhere, from the window of the conflict editor (9.26); folded again, the
+  back to a row from elsewhere, from the conflict editor in either window (9.26); folded again, the
   folder takes the selection of the file whose diff is open, which is never lost behind a fold.
 - **The keyboard in a tree** is that of a list of files, with that of the branch list: ↑ and ↓
   go from row to row, folders included, Home and End to the ends, Page Up and Page Down by a
@@ -3802,9 +3802,12 @@ announced: the sides say the conflict reached.
   by line, or that could not be read, gives it to "Close": keeping a side of it is a choice to
   make, not a default. While it is open, the cards it covers, and their handles, are out of the tab
   order; the toolbar and the bar of the operation stay at hand. Closed, by Escape, "Close" or
-  saving, it gives the keyboard back to the row of its file, otherwise to the row that takes its
-  place in its list, otherwise to the first list of the changes, otherwise to the commit message.
-  The ring comes with it after a key, not after the mouse (9.9, 11).
+  saving, it gives the keyboard back to the row of its file in "In conflict", otherwise to the row
+  that takes its place there, the next file to resolve. With no conflict left, the keyboard goes to
+  the row of the file where it now is, among the staged files, otherwise to the first row of the
+  changes, otherwise to the graph, or to the terminal while the graph is hidden (9.17): a file
+  resolved as it was before leaves nothing changed, and the changes panel goes. It is the same
+  after a stay in its own window. The ring comes with it after a key, not after the mouse (9.9, 11).
 - The captions of the bars of the result and of the ancestor are sentences: "Keep a side of each
   conflict with its arrow or on its band; it stays editable.", "Before both changes."
 
@@ -4475,9 +4478,11 @@ eye; during a scroll, the lanes that do not fit yet are cut as above.
   the operation stops again;
   after "Show working changes", the first list of the changes; after a commit, the message, or
   the graph when nothing is left; after an action of a file in conflict, its list (9.6); after a
-  closed tab, the tab shown in its place; after the editor of a conflict closes, the next file in
-  conflict, else the commit message, the file just resolved being staged. A target disabled while git works,
-  the message field, gets the keyboard once enabled. The ring comes with it after a key, not
+  closed tab, the tab shown in its place; after the editor of a conflict closes, its file, or
+  the next one in conflict once it is resolved, else the file just resolved, now staged, else the
+  first row of the changes, else the graph (9.26). The graph that loses its selected row, the
+  working changes once none is left, while it has the keyboard with its ring, selects the first
+  one. A target disabled while git works, the message field, gets the keyboard once enabled. The ring comes with it after a key, not
   after the mouse.
 - **A module or a tab shown from the keyboard takes it**: a module shortcut, a command of the
   palette, Ctrl + Tab between repositories or comparisons. The part that was shown is now out of reach, and the

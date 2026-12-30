@@ -2,7 +2,7 @@
 // `npm test`: Node reads the TypeScript file as it is.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { choose, emptyPick, isDecided, keepSide, lineBreak, locate, parseConflicts, resolved, setAside, sideStatus, splitLines } from '../src/domain/git/model/conflicts.ts';
+import { choose, emptyPick, fileAfter, isDecided, keepSide, lineBreak, locate, parseConflicts, resolved, setAside, sideStatus, splitLines } from '../src/domain/git/model/conflicts.ts';
 
 const settings = {
   ours: ['port = 8443', 'workers = 8'],
@@ -74,4 +74,15 @@ test('a side in LF is found in a file in CRLF, as core.autocrlf leaves them', ()
   assert.equal(locate(side, block.ours, block.start), 1);
   // Cut at the break of the file instead, the side would be one line, and its conflict lost.
   assert.equal(locate(splitLines(ours, '\r\n'), block.ours, block.start), -1);
+});
+
+test('the editor of a conflict closes on its file, or on the one that took its place', () => {
+  // Closed without saving: still in conflict.
+  assert.equal(fileAfter(['a', 'b', 'c'], 'b', 1), 'b');
+  // Saved: the next file, or the last one when it was the last.
+  assert.equal(fileAfter(['b', 'c'], 'a', 0), 'b');
+  assert.equal(fileAfter(['a', 'c'], 'b', 1), 'c');
+  assert.equal(fileAfter(['a', 'b'], 'c', 2), 'b');
+  // No conflict left: the file itself, wherever it went.
+  assert.equal(fileAfter([], 'a', 0), 'a');
 });
