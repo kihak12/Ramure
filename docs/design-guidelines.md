@@ -3569,7 +3569,8 @@ files of the same operation open there too, until the operation ends.
   and its "Close", which asks nothing more, nor does the button of the system; the editor under
   the strip waits, out of the tab order, and the strip comes first in it and takes the keyboard.
   Under it, Escape closes the window too, and Ctrl + Shift + W does nothing: the choices can go
-  nowhere. Closing the main window, or the tab of the repository, closes the editor's. When the
+  nowhere. The strip goes when the file is in conflict again, and the keyboard it had goes to the editor.
+  Closing the main window, or the tab of the repository, closes the editor's. When the
   window cannot open, the editor stays in the main window, and the notification says so with the
   reason. Closed, the window gives the keyboard to the row of its file, otherwise the first row of
   the changes, otherwise the graph.
@@ -3585,6 +3586,16 @@ files of the same operation open there too, until the operation ends.
     current commit (git rebase --skip).", then, in a warning, "The conflicts already resolved for
     this commit will be lost for good." and the line of "Quit Ramure?", "Cancel", which has the
     focus, and "Skip commit", a danger button.
+- **Another conflict in the same file.** The operation goes on to a commit that conflicts in the
+  file open in the editor too, by "Skip" in either window or from a terminal: the editor opens it
+  again where it is, with the versions of that commit and nothing of the one before. It is an
+  opening: the editor takes the keyboard. When choices not saved are lost and no question said so,
+  a warning does (9.11): "Another conflict in price.txt", the path as in the header, "The editor
+  shows it now. The choices not saved were for the one before and are lost." The result of one
+  conflict is never written into another. A save made before the editor knew writes nothing: the
+  other conflict opens, and the same warning says so. A question left open meanwhile, "Replace your
+  edits?", "Close without saving?", "Leave price.txt without saving?" or "Skip this commit?", was
+  about the conflict before: its answer does nothing.
 
 **The header**, one line: the merge icon in `--warn`, the path of the file in the code font, and
 under it what is left, then what git did on its own: "2 conflicts to decide · 4 changes merged by
@@ -4494,7 +4505,7 @@ eye; during a scroll, the lanes that do not fit yet are cut as above.
   control that goes, with what it did, gives the keyboard to the one that takes its place: after
   "Stage hunk", the "Stage hunk" of the next hunk, or the lines of the diff after the last; after
   "Continue", "Skip" or "Abort…" that end an operation, the graph, the banner keeping it while
-  the operation stops again;
+  the operation stops again, unless the conflict editor opens another conflict (9.26);
   after "Show working changes", the first list of the changes; after a commit, the message, or
   the graph when nothing is left; after an action on a file of the changes, in conflict or not,
   its list, else the next one, else the previous one, else the graph, or the terminal while the

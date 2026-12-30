@@ -9,6 +9,9 @@ import type { FileChange } from '../../domain/git/model/types';
 /** The editor as it is, carried to the other window: everything that is not saved in the file. */
 export interface EditorSnapshot {
   path: string;
+  /** The versions of the file that the choices are about: they apply to no others. */
+  versions: string;
+  modified: boolean;
   picks: Pick[];
   edited: boolean[];
   /** Each choice, with what it changed and the depth of the typing history when it was made. */
@@ -41,8 +44,9 @@ export const EVENT = {
   changed: 'conflict-window:changed',
   /** Main → window: give the editor back to the main window (the shortcut or the palette). */
   recall: 'conflict-window:recall',
-  /** Main → window: the operation is over (continued, skipped or aborted from the main window). */
-  ended: 'conflict-window:ended',
+  /** Main → window: the operation is over, or went on to another commit (continued, skipped or
+   *  aborted from the main window): read the status again. */
+  step: 'conflict-window:step',
   /** Main → window: close now, the main window is closing. */
   quit: 'conflict-window:quit',
 } as const;

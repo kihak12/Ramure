@@ -28,7 +28,7 @@ git_clone_cancel()
 git_commit(repo: String, message: String, amend: bool) -> Reply<()>
 git_commit_detail(repo: String, sha: String, parent: Option<String>) -> Reply<CommitDetail>
 git_conflict_read(repo: String, path: String) -> Reply<ConflictFile>
-git_conflict_write(repo: String, path: String, content: String) -> Reply<Status>
+git_conflict_write(repo: String, path: String, content: String, versions: String) -> Reply<Status>
 git_diff_commit(repo: String, sha: String, parent: Option<String>, path: String, old_path: Option<String>) -> Reply<Diff>
 git_diff_file(repo: String, path: String, old_path: Option<String>, staged: bool, untracked: bool) -> Reply<Diff>
 git_discard(repo: String, tracked: Vec<String>, untracked: Vec<String>) -> Reply<Status>

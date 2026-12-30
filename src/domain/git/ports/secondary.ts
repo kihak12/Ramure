@@ -68,8 +68,9 @@ export interface Repository {
   // --- The conflicts
 
   conflict(path: string): Promise<Done<ConflictFile>>;
-  /** Writes the result of a resolution, and marks the file as resolved. */
-  writeConflict(path: string, content: string): Promise<Done<Status>>;
+  /** Writes the result of a resolution, and marks the file as resolved. `versions`: those it was made
+   *  from; refused when the file has others by now. */
+  writeConflict(path: string, content: string, versions: string): Promise<Done<Status>>;
   /** Resolves a conflict by keeping one side. */
   resolve(path: string, side: 'ours' | 'theirs'): Promise<Done<Status>>;
 

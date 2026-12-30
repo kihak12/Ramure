@@ -17,6 +17,8 @@ pub struct ConflictFile {
     pub merged: Option<String>,
     /// True if a version is not UTF-8 text, or is too large.
     pub binary: bool,
+    /// The versions read here, as the status names them: the ancestor, then the two sides.
+    pub versions: String,
 }
 
 /// The side to keep.

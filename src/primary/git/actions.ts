@@ -9,6 +9,7 @@ import { toasts } from '../ui/toasts.svelte';
 import { UNDO_UNTIL, landedText, lostText } from './cleanup';
 import { refName } from './drag.svelte';
 import { bare, type Label } from '../../domain/git/model/labels';
+import { operationStepped } from './editorWindow.svelte';
 import { OPERATION, type Repo } from './repo.svelte';
 import type { Audited, CommitRow, FileChange, Relation, ResetMode, Stash } from '../../domain/git/model/types';
 
@@ -356,17 +357,23 @@ export async function abortOperation(repo: Repo) {
 export async function skipCommit(repo: Repo) {
   const operation = repo.status?.operation;
   if (!operation) return;
-  if (repo.editor.unsaved) {
+  const unsaved = repo.editor.unsaved;
+  if (unsaved) {
+    const conflicts = () => repo.conflicts.map((file) => `${file.path} ${file.versions}`).join('\n');
+    const asked = conflicts();
     const confirmed = await dialogs.confirm({
       title: 'Skip this commit?',
       body: `The ${OPERATION[operation].toLowerCase()} leaves out the current commit (git ${operation} --skip).`,
-      warning: `The conflicts already resolved for this commit will be lost for good.\n${choicesLost([repo.editor.unsaved])}`,
+      warning: `The conflicts already resolved for this commit will be lost for good.\n${choicesLost([unsaved])}`,
       confirmLabel: 'Skip commit',
       danger: true,
     });
     if (!confirmed) return;
+    // A terminal may have skipped the commit the question was about: the next one stays (9.26).
+    await repo.refreshStatus();
+    if (conflicts() !== asked) return operationStepped(repo, false);
   }
-  await repo.operate('skip');
+  await repo.operate('skip', !!unsaved);
 }
 
 /**

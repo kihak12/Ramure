@@ -2,7 +2,19 @@
 // `npm test`: Node reads the TypeScript file as it is.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { choose, emptyPick, fileAfter, isDecided, keepSide, lineBreak, locate, parseConflicts, resolved, setAside, sideStatus, splitLines } from '../src/domain/git/model/conflicts.ts';
+import { anotherConflict, choose, emptyPick, fileAfter, isDecided, keepSide, lineBreak, locate, parseConflicts, resolved, setAside, sideStatus, splitLines } from '../src/domain/git/model/conflicts.ts';
+
+test('a file in conflict for another commit is told from the one shown', () => {
+  const conflict = (path, versions) => ({ path, oldPath: null, kind: 'conflict', versions });
+  const unstaged = [{ path: 'page.html', oldPath: null, kind: 'modified' }, conflict('stock.txt', '7 8 9'), conflict('price.txt', '1 2 4')];
+  // Skipped, the next commit stops on the same file.
+  assert.equal(anotherConflict({ unstaged }, 'price.txt', '1 2 3'), unstaged[2]);
+  // The status read again for another reason: the choices made stay.
+  assert.equal(anotherConflict({ unstaged }, 'price.txt', '1 2 4'), null);
+  // Resolved from elsewhere, or modified only.
+  assert.equal(anotherConflict({ unstaged }, 'gone.txt', '1 2 3'), null);
+  assert.equal(anotherConflict({ unstaged }, 'page.html', '1 2 3'), null);
+});
 
 const settings = {
   ours: ['port = 8443', 'workers = 8'],

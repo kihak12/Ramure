@@ -8,6 +8,8 @@
 //   lines of the second side
 //   >>>>>>> other-branch    ← end, with the name of the second side
 
+import type { FileChange } from './types';
+
 /**
  * The file that takes the keyboard once the editor of `path` closes, `paths` being the files still in
  * conflict and `at` its place among them while it was open: itself while it is one of them, otherwise
@@ -32,6 +34,16 @@ export interface ConflictBlock {
   oursAt: number;
   baseAt: number;
   theirsAt: number;
+}
+
+/**
+ * The conflict that the status has at `path`, when it is not the one between the versions `shown`:
+ * the operation went on to another commit that changes the same file. Null when it is the one shown,
+ * or when the file is no longer in conflict.
+ */
+export function anotherConflict({ unstaged }: { unstaged: FileChange[] }, path: string, shown: string): FileChange | null {
+  const now = unstaged.find((file) => file.kind === 'conflict' && file.path === path);
+  return now?.versions && now.versions !== shown ? now : null;
 }
 
 /** Splits a text into lines as the editor does, according to the line ending of the file. */

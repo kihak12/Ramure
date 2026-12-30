@@ -253,8 +253,9 @@ pub async fn git_conflict_write(
     repo: String,
     path: String,
     content: String,
+    versions: String,
 ) -> Reply<Status> {
-    ask(git, move |git| git.write_resolution(&repo, &path, &content)).await
+    ask(git, move |git| git.write_resolution(&repo, &path, &content, &versions)).await
 }
 
 #[tauri::command]
@@ -350,7 +351,7 @@ mod tests {
     fn the_json_of_the_changes_is_frozen() {
         let lines = Lines { added: 12, removed: 3, binary: false };
         frozen::sent("git", "Lines", &[lines]);
-        let file = |path: &str, kind: &'static str| FileChange { path: path.into(), old_path: None, kind, lines: None };
+        let file = |path: &str, kind: &'static str| FileChange { path: path.into(), old_path: None, kind, lines: None, versions: None };
         let moved = |path: &str, from: &str, kind: &'static str| FileChange { old_path: some(from), ..file(path, kind) };
         let files = vec![
             FileChange { lines: Some(lines), ..file("a", "added") },
@@ -368,7 +369,7 @@ mod tests {
             ahead: 2,
             behind: 1,
             staged: vec![file("both.rs", "modified")],
-            unstaged: vec![file("both.rs", "modified"), file("clash.rs", "conflict"), file("todo.md", "untracked")],
+            unstaged: vec![file("both.rs", "modified"), FileChange { versions: some("aaa bbb ccc"), ..file("clash.rs", "conflict") }, file("todo.md", "untracked")],
             operation: Some(Operation::Merge),
         };
         frozen::sent("git", "Status", &[status, Status::default()]);
@@ -432,8 +433,8 @@ mod tests {
             Outcome { output: "Already up to date.".into(), stopped: None },
         ]);
         frozen::sent("git", "ConflictFile", &[
-            ConflictFile { base: some("1\n"), ours: some("2\n"), theirs: some("3\n"), merged: some("<<<<<<<\n"), binary: false },
-            ConflictFile { base: None, ours: None, theirs: None, merged: None, binary: true },
+            ConflictFile { base: some("1\n"), ours: some("2\n"), theirs: some("3\n"), merged: some("<<<<<<<\n"), binary: false, versions: "aaa bbb ccc".into() },
+            ConflictFile { base: None, ours: None, theirs: None, merged: None, binary: true, versions: "aaa bbb ccc".into() },
         ]);
     }
 

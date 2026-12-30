@@ -63,7 +63,7 @@ const CALLS = {
       discard: [['a'], ['b']],
       commit: ['Add a page', false],
       conflict: ['a'],
-      writeConflict: ['a', 'text'],
+      writeConflict: ['a', 'text', '1 2 3'],
       resolve: ['a', 'ours'],
       sync: ['pull', 'rebase'],
       refOp: [{ op: 'switch', name: 'main' }],

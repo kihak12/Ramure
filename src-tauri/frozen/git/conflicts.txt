@@ -14,10 +14,10 @@ git_operate: nothing in progress => fails
     nothing
 
 git_conflict_read: a file in conflict
-    reads    git ls-files --unmerged -- a.txt
+    reads    git ls-files --unmerged -z -- a.txt
 
 git_conflict_read: a file that is not in conflict => fails
-    reads    git ls-files --unmerged -- b.txt
+    reads    git ls-files --unmerged -z -- b.txt
 
 git_conflict_read: a file outside the repository => fails
     nothing
@@ -41,7 +41,7 @@ git_resolve: keep theirs
     reads    git status --porcelain=v2 --branch -z --untracked-files=all
 
 git_conflict_write: a file resolved by hand
-    reads    git ls-files --unmerged -- a.txt
+    reads    git ls-files --unmerged -z -- a.txt
     changes  git add -- a.txt
     reads    git status --porcelain=v2 --branch -z --untracked-files=all
 

@@ -65,6 +65,8 @@ export interface FileChange {
   kind: ChangeKind;
   /** Lines added and removed, for a file of a commit; absent in the status. */
   lines?: { added: number; removed: number; binary: boolean };
+  /** The versions a file in conflict is between, the ancestor and the two sides, as git names them. */
+  versions?: string;
 }
 
 export type Operation = 'merge' | 'rebase' | 'cherry-pick' | 'revert';
@@ -266,6 +268,8 @@ export interface ConflictFile {
   merged: string | null;
   /** A version is not text, or is too large for the editor. */
   binary: boolean;
+  /** The versions read here, as the status names them. */
+  versions: string;
 }
 
 // --- Undo and redo (src-tauri/src/domain/git/model/undo.rs) --------------------------------
