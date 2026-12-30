@@ -74,6 +74,9 @@ export class Repo implements OpenRepository {
   loading = $state(false);
   /** Operation running (`fetch`, `commit`, `index`…); empty when the repository is free. */
   busy = $state('');
+  /** From a commit to the history read again after it: the message is locked (guidelines, 9.14). Held
+   *  here, since the panel of the changes may go and come back meanwhile. */
+  committing = $state(false);
   /** The fetch that runs is an automatic one: it is not announced, and the working bar stays still
    *  (guidelines, 8 and 9.13). */
   autoFetching = $state(false);
@@ -369,6 +372,7 @@ export class Repo implements OpenRepository {
   async commit() {
     if (!this.result || this.busy) return;
     this.busy = 'commit';
+    this.committing = true;
     try {
       await ramure.changes.commit(this, this.message, this.amend);
       toasts.ok(this.amend ? 'Last commit amended' : 'Commit created');
@@ -381,6 +385,7 @@ export class Repo implements OpenRepository {
       this.busy = '';
     }
     await this.reload();
+    this.committing = false;
     // The WIP row is gone: show the commit just created.
     if (this.selected < 0 && this.commits.length) this.selected = 0;
   }

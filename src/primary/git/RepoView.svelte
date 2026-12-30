@@ -271,7 +271,8 @@
           />
         {/if}
         <aside class="detail" class:working={current?.wip} bind:this={detailEl} hidden={layout.detailHidden} inert={layout.detailHidden || covered}>
-          {#key repo.currentKey}
+          <!-- The panel of the changes stays when the branch moves under them: a message may be being typed in it (9.14). -->
+          {#key current?.wip ? 'wip' : repo.currentKey}
             <!-- Another commit shows at once: the selection moves with no fade (guidelines, 8 and 9.27). -->
             <div class="pane">
               {#if current?.wip}

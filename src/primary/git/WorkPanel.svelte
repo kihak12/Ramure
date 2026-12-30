@@ -16,12 +16,15 @@
   import { announcer } from '../ui/announce.svelte';
 
   /** `uid`: what the ids of the commit box start with, given by the view of the tab and not made here:
-   *  a commit that leaves changes draws the panel again, and `commit()`, in the panel that left, finds
-   *  the new message by its id. */
+   *  the panel goes and comes back with the changes, and a notification that gives the keyboard back to
+   *  the message finds it by its id. */
   let { repo, uid }: { repo: Repo; uid: string } = $props();
 
   const status = $derived(repo.status!);
   const busy = $derived(repo.locked);
+  /** The message is locked, and nothing is said under it, the lists being those of before. The rest of
+   *  what git does lets one type (9.14). */
+  const committing = $derived(repo.committing);
   const conflicts = $derived(repo.conflicts);
   const unstaged = $derived(status.unstaged.filter((f) => f.kind !== 'conflict'));
   const message = $derived(repo.message);
@@ -50,7 +53,7 @@
   const lines = (n: number) => `${n.toLocaleString('en-US')} line${plural(n)}`;
   // Something would be committed: picked lines not staged would be left out of it.
   const leftOut = $derived(
-    !busy && !conflicts.length && picked && (status.staged.length > 0 || repo.amend)
+    !committing && !conflicts.length && picked && (status.staged.length > 0 || repo.amend)
       ? `${lines(picked)} picked ${picked === 1 ? 'is' : 'are'} not staged: ${picked === 1 ? 'it' : 'they'} will not be in the commit.`
       : '',
   );
@@ -58,16 +61,28 @@
   // What is missing to commit: said on screen, rather than left to guess in front of a grayed-out button.
   // Lines picked come before "Nothing is staged": staging them is the step to do.
   const blocker = $derived.by(() => {
-    if (busy) return '';
+    if (committing) return '';
     if (conflicts.length) return 'Resolve the conflicts first.';
     if (!status.staged.length && !repo.amend) return picked ? `${lines(picked)} picked, not staged yet.` : 'Nothing is staged: stage a file or some lines.';
     if (!message.trim()) return 'Write a commit message.';
     return '';
   });
+  /** Why "Commit" is not possible: what is missing first, else git, which every action waits for (9.14). */
+  const refusal = $derived(blocker || (busy && !committing ? 'Git is working: wait for it to finish.' : ''));
+  // Ctrl + Enter while committing is not possible: the reason is brought forward, until it changes.
+  let nudged = $state(false);
+  /** Each refused Ctrl + Enter, said each time (11). */
+  let nudges = $state(0);
+  $effect(() => {
+    void refusal;
+    nudged = false;
+  });
+  /** The sentence under the message: that git works shows only once Ctrl + Enter was refused. */
+  const reason = $derived(blocker || (nudged ? refusal : ''));
   // The hint is that of the lines picked: the button that stages them goes beside it, and nowhere else.
-  const pickedHint = $derived(!busy && !conflicts.length && !!picked && !status.staged.length && !repo.amend);
+  const pickedHint = $derived(!committing && !conflicts.length && !!picked && !status.staged.length && !repo.amend);
   // The sentences under the message describe it and "Commit", which Tab does not reach while disabled (9.14).
-  const describedBy = $derived([leftOut && `${uid}-left-out`, blocker && `${uid}-blocker`].filter(Boolean).join(' ') || undefined);
+  const describedBy = $derived([leftOut && `${uid}-left-out`, reason && `${uid}-blocker`].filter(Boolean).join(' ') || undefined);
 
   /** The commit message of this tab, if it can be reached. */
   const messageField = () => usable(`#${uid}-message`);
@@ -79,14 +94,6 @@
     await tick();
     focusBack(messageField());
   }
-  // Ctrl + Enter while committing is not possible: the reason is brought forward, until it changes.
-  let nudged = $state(false);
-  /** Each refused Ctrl + Enter, said each time (11). */
-  let nudges = $state(0);
-  $effect(() => {
-    void blocker;
-    nudged = false;
-  });
 
   const active = $derived(repo.diff.file?.key ?? null);
   const activeIn = (prefix: string) => (active?.startsWith(prefix) ? active.slice(2) : null);
@@ -102,7 +109,7 @@
     if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
     e.preventDefault();
     if (canCommit) void commit();
-    else if (blocker) {
+    else if (refusal) {
       nudged = true;
       nudges++;
     }
@@ -112,17 +119,17 @@
   const inEditor = (f: FileChange) =>
     f.path === (repo.editor.file?.path ?? repo.editor.window?.file) ? 'This file is open in the conflict editor.' : null;
 
-  // The sentence goes while git works, an automatic fetch included: back unchanged once git is done, it
-  // is not said again (11). Gone with git at rest, it is forgotten, and said when it comes back.
+  // The sentence goes during a commit: back unchanged, the commit refused, it is not said again (11).
+  // Gone otherwise, it is forgotten, and said when it comes back.
   let leftOutSaid = '';
   $effect(() => {
-    if (busy) return;
+    if (committing) return;
     if (leftOut && leftOut !== leftOutSaid) announcer.say(leftOut);
     leftOutSaid = leftOut;
   });
   $effect(() => {
     void nudges;
-    if (untrack(() => nudged && blocker)) announcer.say(untrack(() => blocker));
+    if (untrack(() => nudged && reason)) announcer.say(untrack(() => reason));
   });
 
   /** The last change left with its row, and the panel goes with it (guidelines, 9.6). */
@@ -262,10 +269,10 @@
       </p>
     {/if}
     <label class="label" for="{uid}-message">Commit message</label>
-    <MessageField id="{uid}-message" bind:value={repo.message} describedby={describedBy} onkeydown={onKey} disabled={busy}>
+    <MessageField id="{uid}-message" bind:value={repo.message} describedby={describedBy} onkeydown={onKey} disabled={committing}>
       {#snippet notes()}
         {#snippet stage()}
-          <button class="btn ghost small" type="button" onclick={() => void stagePicked()}>Stage {lines(picked)}</button>
+          <button class="btn ghost small" type="button" disabled={busy} onclick={() => void stagePicked()}>Stage {lines(picked)}</button>
         {/snippet}
         {#if leftOut}
           <!-- "Commit" would leave out the lines picked: a warning, with what stages them (9.14). -->
@@ -274,13 +281,13 @@
             {@render stage()}
           </div>
         {/if}
-        {#if blocker}
+        {#if reason}
           <div class="hint">
             <!-- Ctrl + Enter refused: an icon is added to the color, and the text is said again at each press. -->
             <p id="{uid}-blocker" class="why small" class:nudged>
               {#key nudged}
                 {#if nudged}<Icon name="warning" size={14} />{/if}
-                <span>{blocker}</span>
+                <span>{reason}</span>
               {/key}
             </p>
             {#if pickedHint}{@render stage()}{/if}
@@ -294,7 +301,7 @@
         disabled={!canCommit}
         aria-describedby={describedBy}
         onclick={() => void commit()}
-        title={blocker || 'Ctrl + Enter'}
+        title={refusal || 'Ctrl + Enter'}
       >
         {#if repo.amend}
           Amend last commit

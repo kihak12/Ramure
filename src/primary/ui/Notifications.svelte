@@ -58,7 +58,7 @@
     if (!focusLost()) return;
     let place = cameFrom;
     if (place && (!place.isConnected || place.closest('[inert]') || !place.getClientRects().length)) {
-      // Drawn again meanwhile, the commit message after an undo, it is known by its name.
+      // Drawn again meanwhile, the commit message after a look at another commit, it is known by its name.
       place = (place.id && usable(`#${CSS.escape(place.id)}`)) || null;
     }
     const disabled = !!(place as HTMLButtonElement | null)?.disabled;
