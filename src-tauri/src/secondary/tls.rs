@@ -160,11 +160,11 @@ type Refused = Box<dyn Fn() -> Option<Unverified> + Send + Sync>;
 pub fn trusting(trusts: TrustCertificate) -> Result<(Arc<rustls::ClientConfig>, Refused), String> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let system = rustls_platform_verifier::Verifier::new(provider.clone())
-        .map_err(|e| format!("The certificates of this machine could not be read: {e}"))?;
+        .map_err(|e| format!("The certificates of this machine could not be read. Restart Ramure, then try again. ({e})"))?;
     let verifier = Arc::new(Verifier { system: Arc::new(system), trusts, refused: Mutex::new(None) });
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
-        .map_err(|e| format!("TLS could not be set up: {e}"))?
+        .map_err(|e| format!("The encrypted connection could not be prepared. Restart Ramure, then try again. ({e})"))?
         .dangerous()
         .with_custom_certificate_verifier(verifier.clone())
         .with_no_client_auth();

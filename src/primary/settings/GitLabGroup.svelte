@@ -113,9 +113,9 @@
     const mine = ++run;
     trying = true;
     trusting = !!acceptCertificate;
-    // What was said of a field stays until the answer: the button just pressed does not move (9.18).
+    // What was said of a field stays until the answer, and the page of the token as long as its
+    // address: the button just pressed does not move (9.18).
     wrong = { ...wrong, other: undefined };
-    page = null;
     if (!acceptCertificate) certificate = null;
     announcer.say('Connecting…');
     // Enter in a field: the button that says so may be under the window.
@@ -137,7 +137,7 @@
       // After the keyboard, which only brings its own field into view: the whole form, its buttons
       // included, then what was said, in a window too low for both.
       reveal(formEl);
-      reveal(formEl?.querySelector('[role="alert"], .ask'));
+      reveal(formEl?.querySelector('#set-gitlab-address-error, #set-gitlab-token-error, .other, .ask'));
     }
   }
 
@@ -202,7 +202,7 @@
       wrong = { ...wrong, address: said(e) };
       await tick();
       addressEl?.focus();
-      reveal(formEl?.querySelector('[role="alert"]'));
+      reveal(formEl?.querySelector('#set-gitlab-address-error'));
       return;
     }
     try {
@@ -211,7 +211,7 @@
     } catch (e) {
       page = { text: `${said(e)} Open this page yourself:`, address: at };
       await tick();
-      reveal(formEl?.querySelector('.refused'));
+      reveal(formEl?.querySelector('.unopened'));
     }
   }
 
@@ -330,7 +330,7 @@
             <button class="btn small" type="button" disabled={trying} onclick={() => void openTokenPage()}>Open token page</button>
           </div>
           {#if page}
-            <p class="refused" role="alert">{page.text}{#if page.address}<span class="page mono">{page.address}</span>{/if}</p>
+            <p class="refused unopened" role="alert">{page.text}{#if page.address}<span class="page mono">{page.address}</span>{/if}</p>
           {/if}
         {/snippet}
       </SettingRow>
@@ -487,5 +487,9 @@
   }
   .labels > .off {
     visibility: hidden;
+  }
+  /* A ring that waits for nothing does not turn (guidelines, 8). */
+  .labels > .off .spinner {
+    animation: none;
   }
 </style>

@@ -2458,7 +2458,8 @@ repositories. Ramure only reads from it."
   signed in and the version it runs, "Jane Doe (@jane) · GitLab 18.5.0"; its control,
   "Disconnect…", a small ghost danger button (9.1), the action being destructive. In a sentence, an
   instance is named by its address without `https://`; `http://` stays, which tells it from the same
-  server in `https://`. When the keyring does not give the token of the instance, a line under the
+  server in `https://`. An address too long for its column breaks, in the row and in a refusal,
+  rather than being cut (3.4): its end, the path, tells an instance from another. When the keyring does not give the token of the instance, a line under the
   help says so, the warning icon before it: "Its token was not found in the system keyring. Unlock
   the keyring, or connect this instance again."
 - Under the rows, "Connect an instance", a small standard button, or "Connect another instance" once
@@ -2474,7 +2475,7 @@ repositories. Ramure only reads from it."
     kept in the system keyring." Under the field, and under its refusal when there is one, "Open token
     page", a small standard button: the browser opens the page of the instance that makes a token, with
     its name and its scope filled in. A browser that does not open is said under the button, with the
-    address of the page.
+    address of the page, for as long as the address of the instance stays the same.
   - On the left, "Connect", a small standard button, which says "Connecting…" while it tries, the
     waiting ring before it, and keeps the width of its longer label (9.1), then "Cancel", a small
     ghost button, which stops a try too. Enter in a field connects. "Connecting…" is announced.
@@ -2494,7 +2495,8 @@ repositories. Ramure only reads from it."
   9.24: "Server certificate changed.", in `--bad`, "The certificate of gitlab.example.com is not the
   one you trusted, and this machine cannot verify the new one.", the fingerprint trusted and the new
   one, and "Trust the new certificate…", a small ghost danger button that a dialog confirms. The way
-  out is "Cancel", above. What the box says first is announced, whole.
+  out is "Cancel", above. What the box says first is announced, whole. The box goes away with the
+  answer to the next try, and when an instance is disconnected.
 - Connected, the form gives way to the row, "Connected to gitlab.example.com as Jane Doe." is announced,
   and the keyboard goes to "Connect another instance". Connecting an instance that is already there
   replaces its token.
