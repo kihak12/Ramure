@@ -145,6 +145,8 @@ export class Repo implements OpenRepository {
     this.commits.find((c) => !c.wip && c.refs.some((r) => r.kind === 'head' || r.kind === 'detached')) ?? null,
   );
   branch = $derived(this.status?.branch ?? this.result?.branch ?? null);
+  /** The branch has no commit yet: that of a new repository, until its first one. */
+  unborn = $derived(!!this.status && !this.status.head);
   /** The loaded commits that are on the current branch: reachable from HEAD. */
   onBranch = $derived(this.head ? reachable(this.head.sha, bySha(this.commits)) : new Set<string>());
 

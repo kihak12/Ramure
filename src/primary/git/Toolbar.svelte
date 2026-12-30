@@ -5,7 +5,7 @@
   import { keys } from '../app/keys.svelte';
   import { display } from '../ui/combo';
   import { menu, type MenuItem } from '../ui/menu.svelte';
-  import { createBranch, openRepoFolder, push, stashChanges } from './actions';
+  import { UNBORN, createBranch, openRepoFolder, push, stashChanges } from './actions';
   import { layout, toggleSide } from './layout.svelte';
   import type { Repo } from './repo.svelte';
 
@@ -132,8 +132,8 @@
     {@render tool(
       'push',
       status && status.branch && !status.upstream ? 'Publish' : 'Push',
-      status?.upstream ? `git push to ${status.upstream}` : 'Publish the branch and link it to its counterpart on the remote',
-      !ready || !status?.branch,
+      repo.unborn ? UNBORN.push : status?.upstream ? `git push to ${status.upstream}` : 'Publish the branch and link it to its counterpart on the remote',
+      !ready || !status?.branch || repo.unborn,
       () => void push(repo),
       status?.ahead ? String(status.ahead) : undefined,
       false,
@@ -142,10 +142,10 @@
     )}
   </div>
   <div class="tools" role="group" aria-label="Branches and stashes">
-    {@render tool('branch', 'Branch', 'Create a branch from the current commit', !ready || !repo.head, () => {
+    {@render tool('branch', 'Branch', repo.unborn ? UNBORN.branch : 'Create a branch from the current commit', !ready || !repo.head, () => {
       if (repo.head) void createBranch(repo, repo.head.sha, repo.branch ?? 'HEAD');
     })}
-    {@render tool('stash', 'Stash', 'Set the working changes aside', !ready || repo.wipCount === 0, () => void stashChanges(repo))}
+    {@render tool('stash', 'Stash', repo.unborn ? UNBORN.stash : 'Set the working changes aside', !ready || repo.wipCount === 0 || repo.unborn, () => void stashChanges(repo))}
     {@render tool('pop', 'Pop', 'Apply the latest stash and drop it', !ready || stashes === 0, popStash, stashes ? String(stashes) : undefined, false, undefined, stashes ? plural(stashes, 'stash', 'stashes') : undefined)}
   </div>
   <div class="tools" role="group" aria-label="Undo and redo" bind:this={travelEl}>

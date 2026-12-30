@@ -67,6 +67,19 @@ test('a commit can be undone: its message is back in the commit box, then gone a
   assert.equal(await undoing.redo(tab), null);
 });
 
+test('the first commit is not undone, and what came before it no longer applies', async () => {
+  const { git, tab, changes, undoing } = open();
+  git.branches.delete('main');
+  git.unstaged = [file('a', 'untracked'), file('b', 'untracked')];
+  await changes.discard(tab, [file('a', 'untracked')]);
+  await changes.discard(tab, [file('b', 'untracked')]);
+  await undoing.undo(tab);
+  assert.deepEqual([tab.steps.done.length, tab.steps.undone.length], [1, 1]);
+  await changes.commit(tab, 'First', false);
+  assert.ok(git.head);
+  assert.deepEqual([tab.steps.done.length, tab.steps.undone.length], [0, 0]);
+});
+
 test('the commit box keeps what is typed in it', async () => {
   const { tab, changes, undoing } = open();
   await changes.commit(tab, 'Fix', false);
@@ -291,6 +304,10 @@ test('the history is out of date once HEAD moved, or the changes came or went', 
   assert.equal(outdated(clean, 'c', line), true);
   assert.equal(outdated({ ...clean, unstaged: [file('a')] }, 'd', line), true);
   assert.equal(outdated({ ...clean, staged: [file('a')] }, 'd', [{ wip: true }, ...line]), false);
+  // Before the first commit: HEAD is nowhere, and the changes are the only row.
+  assert.equal(outdated({ ...clean, head: null, unstaged: [file('a', 'untracked')] }, null, [{ wip: true }]), false);
+  assert.equal(outdated({ ...clean, head: null }, null, [{ wip: true }]), true);
+  assert.equal(outdated({ ...clean, head: 'a' }, null, [{ wip: true }]), true);
 });
 
 test('a commit of the branch can be reworded, those after it are replayed', () => {

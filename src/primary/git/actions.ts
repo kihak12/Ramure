@@ -228,6 +228,13 @@ export async function openRepoFolder(repo: Repo) {
   }
 }
 
+/** Why an action waits for the first commit of the branch (guidelines, 9.22). */
+export const UNBORN = {
+  push: 'There is no commit yet: there is nothing to push',
+  branch: 'There is no commit yet: a branch starts from one',
+  stash: 'There is no commit yet: git needs one to stash changes',
+};
+
 export async function stashChanges(repo: Repo) {
   const answers = await dialogs.ask({
     title: 'Stash changes',
@@ -432,7 +439,7 @@ async function copy(text: string, what: string) {
 export function commitMenu(repo: Repo, commit: CommitRow): MenuItem[] {
   if (commit.wip) {
     return [
-      { label: 'Stash changes…', icon: 'stash', run: () => void stashChanges(repo) },
+      { label: 'Stash changes…', icon: 'stash', disabled: repo.unborn, hint: repo.unborn ? UNBORN.stash : undefined, run: () => void stashChanges(repo) },
       { label: 'Stage all', icon: 'plus', disabled: !repo.status?.unstaged.length, run: () => void repo.stage(repo.status?.unstaged ?? []) },
       { separator: true },
       {

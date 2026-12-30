@@ -50,8 +50,9 @@ impl Staging for Repo {
 
 #[cfg(test)]
 mod tests {
-    use crate::secondary::git_cli::scratch::{Scratch, changing, reading, strings};
-    use ramure_domain::git::ports::primary::{ChangeRepository, ReadRepository};
+    use crate::secondary::git_cli::scratch::{Scratch, changing, reading, strings, undoing};
+    use ramure_domain::git::model::undo::Step;
+    use ramure_domain::git::ports::primary::{ChangeRepository, ReadRepository, UndoActions};
     use std::fs;
 
     #[test]
@@ -107,6 +108,45 @@ mod tests {
         let s = status();
         assert!(s.staged.is_empty() && s.unstaged.is_empty());
         assert_eq!(fs::read_to_string(repo.0.join("a.txt")).unwrap(), "one\nmore\n");
+    }
+
+    /// Some git commands need a commit under HEAD: nothing of what leads to the first one does.
+    #[test]
+    fn a_repository_without_commits_goes_up_to_its_first_one() {
+        let repo = Scratch::new("first");
+        let git = changing();
+        let rows = || {
+            let log = reading().history(&repo.at(), None).unwrap();
+            log.commits.iter().map(|c| (c.wip, c.subject.clone(), c.parents.len())).collect::<Vec<_>>()
+        };
+        let changes = || vec![(true, String::new(), 0)];
+        assert!(rows().is_empty());
+        repo.write("a.txt", "one\n");
+        repo.write("b.txt", "two\n");
+        assert_eq!(rows(), changes());
+
+        // Staged, then changed again: the discard gives back what is staged, as after a commit.
+        git.stage(&repo.at(), &strings(&["a.txt"])).unwrap();
+        let staged = reading().file_diff(&repo.at(), "a.txt", None, true, false).unwrap().data;
+        assert!(staged.text.contains("+one"));
+        repo.write("a.txt", "one\nmore\n");
+        let (tracked, untracked) = (strings(&["a.txt"]), strings(&["b.txt"]));
+        let kept = undoing().keep_files(&repo.at(), &tracked, &untracked).unwrap().data;
+        let s = git.discard(&repo.at(), &tracked, &untracked).unwrap().data;
+        assert_eq!((s.staged.len(), s.unstaged.len(), s.head), (1, 0, None));
+        assert_eq!(fs::read_to_string(repo.0.join("a.txt")).unwrap(), "one\n");
+        let discard = Step::Discard { files: kept };
+        assert_eq!(undoing().undo(&repo.at(), &discard).unwrap().data.refused, None);
+        assert_eq!(fs::read_to_string(repo.0.join("b.txt")).unwrap(), "two\n");
+        assert_eq!(undoing().redo(&repo.at(), &discard).unwrap().data.refused, None);
+        assert_eq!(rows(), changes());
+
+        git.commit(&repo.at(), "first", false).unwrap();
+        assert_eq!(rows(), [(false, "first".to_string(), 0)]);
+        // A new branch without commits: its changes are above the commits of the others, on none.
+        repo.git(&["switch", "-q", "--orphan", "pages"]);
+        repo.write("index.html", "page\n");
+        assert_eq!(rows(), [changes(), vec![(false, "first".to_string(), 0)]].concat());
     }
 
     #[test]

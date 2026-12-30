@@ -2848,6 +2848,12 @@ too, but it scrolls out of sight; the detail panel is where the eye goes after a
   place.
 - **No strip** while the work panel itself is shown, nor once the changes are committed or
   discarded.
+- **Before the first commit**, the same: a repository without commits has its strip, its "WIP" row
+  (10.2) and its work panel, where its first commit is made. The actions of the toolbar and of the
+  panel that need a commit are disabled until then: "Amend last commit"; "Push", or "Publish", whose
+  tooltip says "There is no commit yet: there is nothing to push"; "Branch", "There is no commit
+  yet: a branch starts from one"; "Stash", in the menu of the row too, "There is no commit yet: git
+  needs one to stash changes". The palette says "no commit yet" (9.12).
 - **It comes and goes with the changes**, and what is under it moves with it. This is the one
   exception to "nothing moves without an action from the user" (1, "Calm"): the strip appears when the
   repository is read again, after a change made in an editor, and the strip is the news itself.
@@ -3929,12 +3935,13 @@ commands of git.
   discard keep a copy of what they remove from the files, in the objects of git, so that undoing
   them brings it back. The rest is not undone: what reaches the remote, a push, a branch or a tag
   deleted there; a fetch, which changes nothing of the work; staging and unstaging, which are
-  their own way back; and, for now, merge, rebase, cherry-pick, revert, pull, tags and stashes.
+  their own way back; and, for now, merge, rebase, cherry-pick, revert, pull, tags, stashes and the
+  first commit of a branch without any.
 - **The history** is that of the tab. Each action undone goes to the side of what can be redone; a
   new action empties that side, as in an editor. It holds the last 50 actions, and goes when the
   tab closes or Ramure quits. An action made outside Ramure is not in it. An action of Ramure
   that is not undone and moves the branch, a pull, a merge, a rebase, a cherry-pick, a revert,
-  the end of an operation that stopped, empties it: what came before no longer applies, and the
+  a first commit, the end of an operation that stopped, empties it: what came before no longer applies, and the
   toolbar does not offer an undo that would be refused.
 - **An action is named** by its verb and its object, in lower case after "Undo", "Redo", "Undone:"
   or "Can’t undo": "commit “Fix the parser”", "amend “Fix the parser”", "reword “Fix the
@@ -4437,7 +4444,10 @@ eye; during a scroll, the lanes that do not fit yet are cut as above.
 - **A label** is linked to its commit by a thin line in the branch color.
 - **The current commit** carries a halo (section 8), and the label of its branch is solid.
 - **Changes in progress** take the first row: an empty circle, the words `// WIP` in the code
-  font inside a dashed frame, and the number of changed files.
+  font inside a dashed frame, and the number of changed files. A dashed line links the circle to the
+  current commit; a branch without commits gives it none, whatever the rows under it.
+- **A repository without commits** shows that row alone. With nothing changed either, it has no
+  row, and the graph says so in its center: "This repository has no commits yet."
 - **The lane under the pointer** stands out, so that the eye can follow a branch through the
   crossings: a sleeve of its color at `--tint-lane` (2.7), 8 px wide with round ends (6 px in
   "Classic"), under its 3 px line, along the whole branch, its curve out of the merge that takes it
