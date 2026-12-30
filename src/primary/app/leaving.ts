@@ -69,8 +69,8 @@ function transfersStopped(n: number): string {
 }
 
 /** The line of the choices not saved in the conflict editor, whose own window closes with the main one
- *  (guidelines, 9.26, "Its ends"); empty when there are none. */
-function choicesLost(editors: string[]): string {
+ *  (guidelines, 9.26, "Choices not saved"); empty when there are none. */
+export function choicesLost(editors: string[]): string {
   return editors.length ? `The choices not saved in the conflict editor will be lost for good: ${editors.join(', ')}.` : '';
 }
 

@@ -275,6 +275,8 @@
             onclose={() => void close()}
             onmodified={(value) => {
               modified = value;
+              // For "Skip" and "Abort…" in the banner of this window (9.26, "Choices not saved").
+              repo.editor.modified = value;
               report();
             }}
           />

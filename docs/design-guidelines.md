@@ -2584,7 +2584,9 @@ A local terminal under the graph, opened in the folder of the repository, to run
   tab of the repository, whose terminals may be out of sight: "Close repository demo?", "A
   program is running in the terminal of this repository. It will be stopped and its output
   lost.", with "Cancel", which has the focus, and "Close repository", a danger button. With
-  several, the text agrees: "Programs are running in 2 terminals of this repository…".
+  several, the text agrees: "Programs are running in 2 terminals of this repository…". The same
+  dialog names the choices not saved in the conflict editor of the repository, on a line of its
+  own, after that of the terminals or alone (9.26, "Choices not saved").
 - **The state of the shell is a strip**, not a panel over a veil: under the graph the terminal
   can be five lines high, and a panel would hide the last lines of output, the ones that say why
   the shell stopped. The strip is one line under the terminal, on `--panel`, with a `--line-soft`
@@ -2950,7 +2952,7 @@ next start does not bring back.
     open. Whatever runs in them will be stopped and its output lost.";
   - "2 transfers are running. They will be stopped; the files already copied stay." (9.24);
   - "The choices not saved in the conflict editor will be lost for good: price.txt.", with the
-    words of "Quit Ramure?", wherever the editor is (9.26, "Its ends");
+    words of "Quit Ramure?", wherever the editor is (9.26, "Choices not saved");
   - "Changes to nginx.conf were not sent to staging. Your copy stays at …", one line per file
     (9.24);
   - "The commit message in workshop will be lost.";
@@ -3563,13 +3565,22 @@ files of the same operation open there too, until the operation ends.
   and its "Close", which asks nothing more, nor does the button of the system; the editor under
   the strip waits, out of the tab order, and the strip comes first in it and takes the keyboard.
   Under it, Escape closes the window too, and Ctrl + Shift + W does nothing: the choices can go
-  nowhere. "Abort…" says it then: "The choices not saved in the conflict editor are lost too."
-  Closing the main window closes the editor's, after the question of the quit, which names its
-  choices not saved and says they are lost for good; "Restart and install…" says it the same way
-  (9.23). Both name the choices of an editor in the main window too, which may be out of sight,
-  under another tab, another module or the settings. When the window cannot open, the editor stays
-  in the main window, and the notification says so with the reason. Closed, the window gives the
-  keyboard to the row of its file, otherwise the first row of the changes, otherwise the graph.
+  nowhere. Closing the main window, or the tab of the repository, closes the editor's. When the
+  window cannot open, the editor stays in the main window, and the notification says so with the
+  reason. Closed, the window gives the keyboard to the row of its file, otherwise the first row of
+  the changes, otherwise the graph.
+- **Choices not saved.** What would lose them says so first, wherever the editor is: in its window,
+  or in the main one, where it may be out of sight, under another tab, another module or the
+  settings.
+  - "Quit Ramure?" and "Restart and install…" name the files: "The choices not saved in the
+    conflict editor will be lost for good: price.txt." (9.15, 9.23).
+  - Closing the tab of the repository asks "Close repository demo?", with the same line (9.20).
+  - "Abort…" adds a line to what its dialog says is lost (9.1): "The choices not saved in the
+    conflict editor are lost too."
+  - "Skip" asks only then, and so takes no "…": "Skip this commit?", "The rebase leaves out the
+    current commit (git rebase --skip).", then, in a warning, "The conflicts already resolved for
+    this commit will be lost for good." and the line of "Quit Ramure?", "Cancel", which has the
+    focus, and "Skip commit", a danger button.
 
 **The header**, one line: the merge icon in `--warn`, the path of the file in the code font, and
 under it what is left, then what git did on its own: "2 conflicts to decide · 4 changes merged by

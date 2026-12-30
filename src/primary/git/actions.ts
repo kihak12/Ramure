@@ -1,6 +1,7 @@
 // Actions triggered by the menus and the toolbar: they ask the questions they need (a name, a
 // confirmation), then hand over to the repository.
 
+import { choicesLost } from '../app/leaving';
 import { ports } from '../app/ports';
 import { dialogs } from '../ui/dialogs.svelte';
 import type { MenuItem } from '../ui/menu.svelte';
@@ -341,13 +342,31 @@ export async function abortOperation(repo: Repo) {
   const confirmed = await dialogs.confirm({
     title: `Abort ${what}?`,
     body: `The repository goes back to its state before the ${what} (git ${operation} --abort).`,
-    warning: repo.editor.window?.modified
-      ? 'The conflicts already resolved will be lost for good. The choices not saved in the conflict editor are lost too.'
+    warning: repo.editor.unsaved
+      ? 'The conflicts already resolved will be lost for good.\nThe choices not saved in the conflict editor are lost too.'
       : 'The conflicts already resolved will be lost for good.',
     confirmLabel: `Abort ${what}`,
     danger: true,
   });
   if (confirmed) await repo.operate('abort');
+}
+
+/** Leaves out the commit the operation stopped on. Asks first only when choices are not saved in the
+ *  conflict editor: they go with the commit (guidelines, 9.26, "Choices not saved"). */
+export async function skipCommit(repo: Repo) {
+  const operation = repo.status?.operation;
+  if (!operation) return;
+  if (repo.editor.unsaved) {
+    const confirmed = await dialogs.confirm({
+      title: 'Skip this commit?',
+      body: `The ${OPERATION[operation].toLowerCase()} leaves out the current commit (git ${operation} --skip).`,
+      warning: `The conflicts already resolved for this commit will be lost for good.\n${choicesLost([repo.editor.unsaved])}`,
+      confirmLabel: 'Skip commit',
+      danger: true,
+    });
+    if (!confirmed) return;
+  }
+  await repo.operate('skip');
 }
 
 /**

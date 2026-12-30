@@ -136,10 +136,13 @@ class Workspace {
     this.activate(this.tabs[(at + step + this.tabs.length) % this.tabs.length].id);
   }
 
-  /** Closes a tab. If a program runs in the terminal of the repository, asks first. */
+  /** Closes a tab. If a program runs in the terminal of the repository, or choices are not saved in
+   *  its conflict editor, asks first. */
   async closeTab(id: number) {
     const closing = this.tabs.find((tab) => tab.id === id);
-    if (!closing || !(await mayCloseRepo(this.title(closing), closing.repo.terminals.sessions))) return;
+    if (!closing) return;
+    const { editor, terminals } = closing.repo;
+    if (!(await mayCloseRepo(this.title(closing), terminals.sessions, editor.unsaved ? [editor.unsaved] : []))) return;
     // The question may have taken a while: the tab is looked up again.
     const at = this.tabs.findIndex((tab) => tab.id === id);
     if (at < 0) return;

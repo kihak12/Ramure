@@ -1,9 +1,10 @@
 // Before closing a tab: is a program running in its local terminal, or a connection open through its
 // tunnels? Closing it stops the shell, and with it a development server or a long build (guidelines,
-// sections 9.15 and 9.20). Quitting and restarting ask in app/leaving.ts.
+// sections 9.15 and 9.20). Are choices not saved in the conflict editor of the repository (9.26)?
+// Quitting and restarting ask in app/leaving.ts.
 
 import { ramure } from '../app/ports';
-import { LOST } from '../app/leaving';
+import { choicesLost, LOST } from '../app/leaving';
 import { dialogs } from '../ui/dialogs.svelte';
 import { connectionsCut } from '../../domain/sessions/model/tunnels';
 import type { Session } from './ssh.svelte';
@@ -42,22 +43,31 @@ export async function mayCloseTerminal(session: Session): Promise<boolean> {
   });
 }
 
+/** The line of the terminals of a repository; empty when none would lose anything. */
+async function repoTerminalsStopped(sessions: Session[]): Promise<string> {
+  const { programs, unknown } = await ramure.terminals.running(sessions);
+  if (programs) {
+    return programs === 1
+      ? `A program is running in the terminal of this repository. It will be stopped ${LOST}.`
+      : `Programs are running in ${programs} terminals of this repository. They will be stopped and their output lost.`;
+  }
+  if (!unknown) return '';
+  return unknown === 1
+    ? `A terminal is open in this repository. Whatever runs in it will be stopped ${LOST}.`
+    : `${unknown} terminals are open in this repository. Whatever runs in them will be stopped and its output lost.`;
+}
+
 /**
  * Closing the tab of a repository stops its terminals, which are not always in view. Ask when a
- * program runs in them, and also when there is no way to know and a shell is open.
+ * program runs in them, and also when there is no way to know and a shell is open. `editors`: the
+ * files whose choices are not saved in its conflict editor, lost with the tab (guidelines, 9.26).
  */
-export async function mayCloseRepo(name: string, sessions: Session[]): Promise<boolean> {
-  const { programs, unknown } = await ramure.terminals.running(sessions);
-  if (!programs && !unknown) return true;
+export async function mayCloseRepo(name: string, sessions: Session[], editors: string[]): Promise<boolean> {
+  const lines = [await repoTerminalsStopped(sessions), choicesLost(editors)].filter(Boolean);
+  if (!lines.length) return true;
   return dialogs.confirm({
     title: `Close repository ${name}?`,
-    body: programs
-      ? programs === 1
-        ? `A program is running in the terminal of this repository. It will be stopped ${LOST}.`
-        : `Programs are running in ${programs} terminals of this repository. They will be stopped and their output lost.`
-      : unknown === 1
-        ? `A terminal is open in this repository. Whatever runs in it will be stopped ${LOST}.`
-        : `${unknown} terminals are open in this repository. Whatever runs in them will be stopped and its output lost.`,
+    body: lines.join('\n'),
     confirmLabel: 'Close repository',
     danger: true,
   });

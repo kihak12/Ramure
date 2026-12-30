@@ -648,7 +648,7 @@
     else repo.editor.file = null;
   }
 
-  // The place of the editor is told whether choices are not saved: quitting names them (9.26, "Its ends").
+  // The place of the editor is told whether choices are not saved: what would lose them says so (9.26, "Choices not saved").
   $effect(() => {
     onmodified?.(modified);
   });
