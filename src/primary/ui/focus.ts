@@ -114,7 +114,7 @@ export function rescue(root: HTMLElement | null | undefined) {
   const active = document.activeElement;
   if (active && active !== document.body && !active.closest('[inert]')) return;
   const usable = (el: HTMLElement | undefined): el is HTMLElement =>
-    !!el && el.isConnected && !el.closest('[inert]') && el.getClientRects().length > 0;
+    !!el && el.isConnected && !(el as HTMLButtonElement).disabled && !el.closest('[inert]') && el.getClientRects().length > 0;
   const before = last.get(root);
   const main = [...root.querySelectorAll<HTMLElement>('[data-main]')].find(usable);
   focusBack(usable(before) ? before : (main ?? tabbables(root)[0]));

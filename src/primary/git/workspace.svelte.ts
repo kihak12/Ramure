@@ -148,6 +148,7 @@ class Workspace {
     if (at < 0) return;
     // Its conflict editor, in its own window, goes with it (guidelines, 9.26, "Its ends").
     void closeEditorWindows([closing.repo]);
+    closing.repo.close();
     const rest = this.tabs.filter((tab) => tab.id !== id);
     // There is always a tab left: closing the last one leaves room for the start page.
     if (!rest.length) rest.push(this.#create());

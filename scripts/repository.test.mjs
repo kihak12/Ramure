@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bySha, outdated, placeAgain, reachable, rewordCheck } from '../src/domain/git/model/history.ts';
 import { record } from '../src/domain/git/model/repository.ts';
-import { add, subject } from '../src/domain/git/model/undo.ts';
+import { add, isNext, subject } from '../src/domain/git/model/undo.ts';
 import { Asking } from '../src/domain/git/use_cases/asking.ts';
 import { Changes } from '../src/domain/git/use_cases/changes.ts';
 import { Rewriting } from '../src/domain/git/use_cases/rewriting.ts';
@@ -112,6 +112,27 @@ test('an undo that is refused changes nothing; the history goes when the reposit
   git.refusal = { why: 'moved', message: 'main has moved.' };
   await undoing.undo(tab);
   assert.deepEqual(tab.steps, { done: [], undone: [] });
+});
+
+test('what a notification offers after an undo or a redo no longer applies once another action is next', async () => {
+  const { tab, changes, undoing } = open();
+  await changes.commit(tab, 'Fix', false);
+  const { entry } = await undoing.undo(tab);
+  assert.deepEqual([isNext(tab.steps, entry, true), isNext(tab.steps, entry, false)], [true, false]);
+  await undoing.redo(tab);
+  assert.deepEqual([isNext(tab.steps, entry, true), isNext(tab.steps, entry, false)], [false, true]);
+  // "Undo" would take back the new commit, not the one the notification names.
+  await changes.commit(tab, 'Fix more', false);
+  assert.equal(isNext(tab.steps, entry, false), false);
+  // A pull, then a new action, leave nothing to redo.
+  const next = (await undoing.undo(tab)).entry;
+  assert.equal(isNext(tab.steps, next, true), true);
+  await changes.sync(tab, 'pull', 'ff-only');
+  assert.equal(isNext(tab.steps, next, true), false);
+  await changes.commit(tab, 'Fix again', false);
+  const last = (await undoing.undo(tab)).entry;
+  await changes.commit(tab, 'Fix otherwise', false);
+  assert.equal(isNext(tab.steps, last, true), false);
 });
 
 test('a commit that fails, or that leaves the branch where it was, adds nothing', async () => {
