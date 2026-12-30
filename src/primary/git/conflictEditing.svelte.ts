@@ -3,7 +3,6 @@
 
 import type { EditorSnapshot } from './conflictWindow';
 import { openInWindow } from './editorWindow.svelte';
-import { placeOf } from './fileLists';
 import type { Repo } from './repo.svelte';
 import { toasts } from '../ui/toasts.svelte';
 import { errorText } from '../ui/errors';
@@ -25,11 +24,6 @@ export class ConflictEditing {
   hold = false;
   /** Moves the editor open in the main window to its window: set by the view while it is open. */
   move: (() => void) | null = null;
-  /**
-   * The row that opened the conflict editor, and its list: closing the editor gives one of them
-   * the keyboard back (guidelines, 9.26).
-   */
-  opener: { element: HTMLElement; list: HTMLElement | null; at: number } | null = null;
 
   #repo: Repo;
 
@@ -50,10 +44,6 @@ export class ConflictEditing {
       void openInWindow(this.#repo, file, null);
       return;
     }
-    const focused = typeof document === 'undefined' ? null : document.activeElement;
-    const list = focused instanceof HTMLElement ? focused.closest<HTMLElement>('ul.files') : null;
-    const at = list ? placeOf(focused) : -1;
-    this.opener = focused instanceof HTMLElement && focused !== document.body ? { element: focused, list, at } : null;
     this.#repo.diff.close();
     this.file = file;
   }

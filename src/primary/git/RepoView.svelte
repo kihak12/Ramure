@@ -3,7 +3,7 @@
   import CommitPanel from './CommitPanel.svelte';
   import ConflictEditor from './ConflictEditor.svelte';
   import DiffView from './DiffView.svelte';
-  import { rowAt } from './fileLists';
+  import { focusChanges } from './fileLists';
   import Graph from './Graph.svelte';
   import { SIDES, TERMINAL, fit, fitTerminal, layout, saveLayout } from './layout.svelte';
   import OperationBanner from './OperationBanner.svelte';
@@ -19,9 +19,10 @@
   import WorkPanel from './WorkPanel.svelte';
   import { workspace } from './workspace.svelte';
   import Splitter from '../ui/Splitter.svelte';
-  import { focusBack, focusSoon, usable as usable2 } from '../ui/focus';
+  import { focusLost } from '../ui/focus';
   import { openInWindow } from './editorWindow.svelte';
   import type { EditorSnapshot } from './conflictWindow';
+  import { fileAfter } from '../../domain/git/model/conflicts';
 
   /** `active`: this tab is the one being looked at. */
   let { repo, active = true }: { repo: Repo; active?: boolean } = $props();
@@ -51,36 +52,29 @@
   const covered = $derived(!!repo.editor.file);
 
   // The conflict editor closed, by Escape, "Close" or saving: the keyboard it had goes back to the
-  // row of its file, otherwise to the row that takes its place in its list, otherwise to the first
-  // list of the changes, otherwise to the commit message (guidelines, 9.26).
-  let conflictWasOpen = false;
+  // changes (guidelines, 9.26). The place of its file among the conflicts is followed while it is
+  // open, wherever the editor was meanwhile: resolved, the file is no longer one of them.
+  let edited: { path: string; at: number } | null = null;
   $effect(() => {
-    const open = covered;
+    const open = repo.editor.file?.path;
+    const conflicts = repo.conflicts.map((file) => file.path);
     untrack(() => {
-      if (conflictWasOpen && !open) void tick().then(giveBackFromConflict);
-      conflictWasOpen = open;
+      if (open !== undefined) {
+        const at = conflicts.indexOf(open);
+        edited = { path: open, at: at < 0 ? (edited?.at ?? 0) : at };
+      } else if (edited) {
+        const path = fileAfter(conflicts, edited.path, edited.at);
+        edited = null;
+        void tick().then(() => giveBackFromConflict(path));
+      }
     });
   });
 
-  function giveBackFromConflict() {
-    const opener = repo.editor.opener;
-    repo.editor.opener = null;
-    // Still in the editor that leaves (its animation keeps it on the page for a moment), or lost.
-    const now = document.activeElement;
-    const leaving = !!now?.closest('[data-conflict-editor]');
-    if (now && now !== document.body && now.isConnected && !leaving) return;
-    const usable = (el: Element | null | undefined): el is HTMLElement =>
-      el instanceof HTMLElement && el.isConnected && !el.closest('[inert], [hidden]');
-    // The row resolved has left its list: the row in its place.
-    const instead = opener ? rowAt(opener.list, opener.at) : null;
-    const target = [
-      opener?.element,
-      instead,
-      detailEl?.querySelector('ul.files button.open[tabindex="0"]'),
-      detailEl?.querySelector('ul.files button.open'),
-      detailEl?.querySelector('textarea'),
-    ].find(usable);
-    focusSoon(target ?? usable2('[role="listbox"][aria-label="Commit history"]'));
+  function giveBackFromConflict(path: string) {
+    // Still in the editor that leaves (its animation keeps it on the page for a moment), or lost;
+    // taken by something else meanwhile, it stays there.
+    const leaving = !!document.activeElement?.closest('[data-conflict-editor]');
+    if (active && (leaving || focusLost())) void focusChanges(path, terminals);
   }
   // A new tab, or a folder that could not be opened: the start page replaces the graph.
   const empty = $derived(!repo.result && !repo.loading);

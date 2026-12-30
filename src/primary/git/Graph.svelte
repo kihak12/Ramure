@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { date } from '../ui/dates';
   import Icon from '../ui/Icon.svelte';
   import { menu } from '../ui/menu.svelte';
@@ -461,6 +461,12 @@
     if (repo.selected < 0) repo.selected = 0;
     reveal(repo.selected);
   }
+  // The history read again takes the selected row away, the working changes once none is left: the
+  // list that has the keyboard then still shows where it is (guidelines, 11).
+  $effect(() => {
+    void commits;
+    if (repo.selected < 0 && scroller && document.activeElement === scroller) untrack(onFocus);
+  });
 
   function onKey(e: KeyboardEvent) {
     if (!commits.length) return;

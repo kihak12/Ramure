@@ -8,6 +8,17 @@
 //   lines of the second side
 //   >>>>>>> other-branch    ← end, with the name of the second side
 
+/**
+ * The file that takes the keyboard once the editor of `path` closes, `paths` being the files still in
+ * conflict and `at` its place among them while it was open: itself while it is one of them, otherwise
+ * the one that took its place, the last when there are fewer. With no conflict left, itself again,
+ * wherever it went (guidelines, 9.26).
+ */
+export function fileAfter(paths: readonly string[], path: string, at: number): string {
+  if (!paths.length || paths.includes(path)) return path;
+  return paths[Math.min(at, paths.length - 1)];
+}
+
 export interface ConflictBlock {
   /** Indexes (from 0) of the `<<<<<<<` and `>>>>>>>` lines. */
   start: number;

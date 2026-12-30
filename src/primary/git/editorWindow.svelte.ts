@@ -3,8 +3,7 @@
 
 import { tick } from 'svelte';
 import { ports } from '../app/ports';
-import { focusBack } from '../ui/focus';
-import { bringRow } from './fileLists';
+import { focusChanges } from './fileLists';
 import { toasts } from '../ui/toasts.svelte';
 import { EVENT, labelOf, urlOf, type EditorSnapshot, type Moved } from './conflictWindow';
 import type { Repo } from './repo.svelte';
@@ -70,21 +69,11 @@ export function operationEnded(repo: Repo) {
   if (repo.editor.window) void ports.window.tell(repo.editor.window.label, EVENT.ended, { label: repo.editor.window.label });
 }
 
-/** Gives the keyboard back to the main window, on the row of `path` in the list of the conflicts. */
-async function backToRow(path: string | null) {
+/** Gives the keyboard back to the main window, on the row of `path` in the changes of `repo`. */
+async function backToRow(repo: Repo, path: string | null) {
   await ports.window.focus();
   await tick();
-  // The lists of the tab shown: those of the other tabs are inert.
-  const lists = [...document.querySelectorAll<HTMLElement>('[data-file-lists] ul.files')].filter((l) => !l.closest('[inert], [hidden]'));
-  // The row of the file, otherwise the first row of the changes, otherwise the graph (9.26). A
-  // list draws only the rows in view: the row asked for is drawn first, wherever it is.
-  const list = (path !== null && lists.find((l) => bringRow(l, path))) || lists.find((l) => bringRow(l, null));
-  await tick();
-  const graph = document.querySelector<HTMLElement>('[data-repo-view]:not([inert]) .center [role="listbox"]');
-  const row = list?.querySelector<HTMLElement>(':scope > li > button.open[tabindex="0"]');
-  // In view: the focus given while the window comes back to the front does not scroll to it.
-  row?.scrollIntoView({ block: 'nearest' });
-  focusBack(row ?? graph);
+  await focusChanges(path, repo.terminals);
 }
 
 /** Listens to the windows of the editors, for the repositories of `repos`. Returns how to stop. */
@@ -109,7 +98,7 @@ export function listenEditorWindows(repos: () => Repo[]): () => void {
       const repo = repoOf(label);
       if (!repo) return;
       repo.editor.window = null;
-      void repo.refreshStatus().then(() => backToRow(path));
+      void repo.refreshStatus().then(() => backToRow(repo, path));
     }),
     ports.window.hear<{ label: string; path: string | null; modified: boolean }>(EVENT.state, ({ label, path, modified }) => {
       const repo = repoOf(label);
