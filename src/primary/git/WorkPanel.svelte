@@ -5,6 +5,7 @@
   import Icon from '../ui/Icon.svelte';
   import { discardFiles } from './actions';
   import FileList from './FileList.svelte';
+  import { focusCenter } from './fileLists';
   import ChangesView from './ChangesView.svelte';
   import MessageField from './MessageField.svelte';
   import type { Repo } from './repo.svelte';
@@ -111,6 +112,9 @@
     if (untrack(() => nudged && blocker)) announcer.say(untrack(() => blocker));
   });
 
+  /** The last change left with its row, and the panel goes with it (guidelines, 9.6). */
+  const leave = () => focusCenter(repo.terminals);
+
   /** Commits; the keyboard, dropped while the field and the button were disabled, goes back to
    *  the message, or to the graph when the panel gave way to the new commit (guidelines, 11). */
   async function commit() {
@@ -136,10 +140,11 @@
           active={repo.editor.file?.path ?? null}
           disabled={busy}
           onopen={(f) => repo.editor.open(f)}
+          onemptied={leave}
           actions={[
-            { label: sides.ours, icon: 'laptop', unavailable: inEditor, run: (f: FileChange) => void repo.resolve(f, 'ours') },
-            { label: sides.theirs, icon: 'cloud', unavailable: inEditor, run: (f: FileChange) => void repo.resolve(f, 'theirs') },
-            { label: 'Mark as resolved (after fixing it in your editor)', icon: 'check', unavailable: inEditor, run: (f: FileChange) => void repo.stage([f]) },
+            { label: sides.ours, icon: 'laptop', unavailable: inEditor, run: (f: FileChange) => repo.resolve(f, 'ours') },
+            { label: sides.theirs, icon: 'cloud', unavailable: inEditor, run: (f: FileChange) => repo.resolve(f, 'theirs') },
+            { label: 'Mark as resolved (after fixing it in your editor)', icon: 'check', unavailable: inEditor, run: (f: FileChange) => repo.stage([f]) },
           ]}
         />
       </div>
@@ -167,6 +172,7 @@
           active={activeIn('u:')}
           disabled={busy}
           onopen={(f) => repo.diff.openWork(f, false)}
+          onemptied={leave}
           actions={[
             {
               label: 'Discard changes…',
@@ -211,6 +217,7 @@
           active={activeIn('s:')}
           disabled={busy}
           onopen={(f) => repo.diff.openWork(f, true)}
+          onemptied={leave}
           actions={[
             {
               label: 'Unstage',

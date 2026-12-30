@@ -34,8 +34,9 @@ export function rowAt(list: Element | null | undefined, at: number): HTMLElement
 
 /**
  * Where the keyboard goes when a list of files is left empty (guidelines, 9.6): the current row of
- * the next list of the changes, otherwise of the previous one, otherwise the commit message. The
- * lists are read again, after the change: a list the change filled is one of them.
+ * the next list of the changes, otherwise of the previous one. The lists are read again, after the
+ * change: a list the change filled is one of them. Null when nothing is left changed: the panel goes
+ * then, its commit message with it, and `focusCenter` says where the keyboard goes.
  */
 export function besideList(scope: Element | null | undefined, order: number): HTMLElement | null {
   if (!scope) return null;
@@ -43,8 +44,17 @@ export function besideList(scope: Element | null | undefined, order: number): HT
   const lists = [...scope.querySelectorAll<HTMLElement>('ul.files[data-order]')].filter((list) => list.querySelector('button.open'));
   const next = lists.filter((list) => at(list) > order).sort((a, b) => at(a) - at(b))[0];
   const previous = lists.filter((list) => at(list) < order).sort((a, b) => at(b) - at(a))[0];
-  const list = next ?? previous;
-  return list?.querySelector<HTMLElement>('button.open[tabindex="0"]') ?? scope.querySelector<HTMLElement>('textarea');
+  return (next ?? previous)?.querySelector<HTMLElement>('button.open[tabindex="0"]') ?? null;
+}
+
+/**
+ * Gives the keyboard to the graph, or to the terminal that holds the center in its place: nothing is
+ * left changed, and the panel of the changes goes (guidelines, 9.6, 9.17 and 11).
+ */
+export function focusCenter(terminals: RepoTerminals) {
+  const graph = usable('[role="listbox"][aria-label="Commit history"]');
+  if (graph) focusBack(graph);
+  else if (terminals.shown && terminals.alone) terminals.focusAsk++;
 }
 
 /** The event `bringRow` sends to a list: `FileList.svelte` answers it. */
@@ -78,7 +88,6 @@ export async function focusChanges(path: string | null, terminals: RepoTerminals
   const row = list?.querySelector<HTMLElement>(':scope > li > button.open[tabindex="0"]');
   // In view: a focus given while the window comes back to the front does not scroll to it.
   row?.scrollIntoView({ block: 'nearest' });
-  const target = row ?? usable('[role="listbox"][aria-label="Commit history"]');
-  if (target) focusBack(target);
-  else if (terminals.shown && terminals.alone) terminals.focusAsk++;
+  if (row) focusBack(row);
+  else focusCenter(terminals);
 }

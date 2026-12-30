@@ -1162,8 +1162,12 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   action has the key (the files in conflict, the files of a commit), Space opens the row, as Enter
   does.
 - The keyboard stays in the list when the file leaves it, on the row that takes its place. When
-  the list is left empty, it goes to the next list of the changes, otherwise the previous one,
-  otherwise to the commit message.
+  the list is left empty, it goes to the next list of the changes, otherwise the previous one.
+  With nothing left changed, the panel goes, its commit message with it: the keyboard goes to the
+  graph, or to the terminal while the graph is hidden (9.17, 11). The diff of a stash that lies
+  over the graph closes then, and gives the keyboard to the row of its stash (9.14). This holds
+  for the keys and for the buttons of a row, in conflict too, with the mouse as from the keyboard,
+  the ring coming only after a key.
 - The current row carries the inner ring on the whole row, its buttons included, never cut by the
   list that scrolls. A button whose action has a key is for the mouse, out of the tab order, its
   tooltip saying the key ("Stage (Space)"). The others, those of the files in conflict, follow the
@@ -1627,7 +1631,7 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   back to the row that opened it. That row gone, it goes to the row that takes its place in its
   list, otherwise to the current row of that list; the list left empty, to the next list of the
   changes, as for a key in the list (9.6); otherwise to the list of the graph that takes the place
-  of the diff. The ring comes with it
+  of the diff, or to the terminal while the graph is hidden (9.17). The ring comes with it
   after a key, not after the mouse (9.9, 11). Escape closes the diff from the diff, from the list
   that opened it, or from anywhere in the repository, a click on a part that takes no focus
   included, but a field that holds text, a menu, a dialog or the command log, which use it
@@ -4477,10 +4481,12 @@ eye; during a scroll, the lanes that do not fit yet are cut as above.
   "Continue", "Skip" or "Abort…" that end an operation, the graph, the banner keeping it while
   the operation stops again;
   after "Show working changes", the first list of the changes; after a commit, the message, or
-  the graph when nothing is left; after an action of a file in conflict, its list (9.6); after a
-  closed tab, the tab shown in its place; after the editor of a conflict closes, its file, or
-  the next one in conflict once it is resolved, else the file just resolved, now staged, else the
-  first row of the changes, else the graph, or the terminal while the graph is hidden (9.17, 9.26).
+  the graph when nothing is left; after an action on a file of the changes, in conflict or not,
+  its list, else the next one, else the previous one, else the graph, or the terminal while the
+  graph is hidden (9.6); after a closed tab, the tab shown in its place; after the editor of a
+  conflict closes, its file, or the next one in conflict once it is resolved, else the file just
+  resolved, now staged, else the first row of the changes, else the graph, or the terminal while
+  the graph is hidden (9.17, 9.26).
   The graph that has the keyboard with its ring and loses its selected row, the working changes
   once none is left for instance, selects its first row. A target disabled while git works, the
   message field, gets the keyboard once enabled. The ring comes with it after a key, not

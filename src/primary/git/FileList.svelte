@@ -2,7 +2,7 @@
   import { tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import Icon, { type IconName } from '../ui/Icon.svelte';
-  import { focusBack } from '../ui/focus';
+  import { focusBack, focusLost } from '../ui/focus';
   import FileIcon from '../ui/FileIcon.svelte';
   import { BRING_ROW, besideList, scroller, type BringRow } from './fileLists';
   import { above, drawnPlaces, listRows, rowKey, treeRows, type TreeRow } from '../../domain/git/model/fileTree';
@@ -36,6 +36,7 @@
     tree = false,
     folded,
     onopen,
+    onemptied,
   }: {
     files: FileChange[];
     /** Paths of the files that are only partly staged. */
@@ -51,6 +52,8 @@
     /** The folded folders, kept by whoever outlives the list; its own otherwise. */
     folded?: SvelteSet<string>;
     onopen: (file: FileChange) => void;
+    /** An action left this list empty, and the others: whoever holds them gives the keyboard. */
+    onemptied?: () => void;
   } = $props();
 
   const LETTER: Record<ChangeKind, string> = {
@@ -219,9 +222,10 @@
   }
 
   /**
-   * Runs the action of a key, then gives the keyboard back if the file took it away when it left
-   * the list: to the row that takes its place, or, the list being empty, to the next list of the
-   * panel, the previous one, or the commit message (guidelines, 9.6). On a folder, on its files.
+   * Runs the action of a key or of a button, then gives the keyboard back if the file took it away
+   * when it left the list: to the row that takes its place, or, the list being empty, to the next
+   * list of the panel, or the previous one; none left, `onemptied` (guidelines, 9.6). On a folder,
+   * on its files.
    */
   async function runKey(action: Action, row: TreeRow<FileChange>, at: number) {
     const scope = listEl?.closest<HTMLElement>('[data-file-lists]');
@@ -232,10 +236,13 @@
       running = false;
     }
     await tick();
-    const now = document.activeElement;
-    if (now && now !== document.body && now.isConnected) return;
-    if (listEl?.isConnected && rows.length) return focusRow(Math.min(at, rows.length - 1));
-    focusBack(besideList(scope, order ?? 0));
+    if (!focusLost()) return;
+    // The list in conflict left empty slides away: still on the page, it can no longer be reached.
+    const stays = !!listEl?.isConnected && !listEl.closest('[inert]');
+    if (stays && rows.length) return focusRow(Math.min(at, rows.length - 1));
+    const beside = besideList(scope, order ?? 0);
+    if (beside) focusBack(beside);
+    else onemptied?.();
   }
   let running = false;
 

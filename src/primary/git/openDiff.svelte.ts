@@ -2,9 +2,9 @@
 // at a time in the tab of a repository.
 
 import { tick } from 'svelte';
-import { focusSoon, usable as visibleOne } from '../ui/focus';
+import { focusSoon } from '../ui/focus';
 import { errorText } from '../ui/errors';
-import { besideList, placeOf, rowAt } from './fileLists';
+import { besideList, focusCenter, placeOf, rowAt } from './fileLists';
 import type { Repo } from './repo.svelte';
 import type { Diff, FileChange } from '../../domain/git/model/types';
 
@@ -120,8 +120,9 @@ export class OpenDiff {
     const instead = rowAt(opener.list, opener.at);
     const emptied = opener.list && !opener.list.isConnected && opener.panel ? besideList(opener.panel, Number(opener.list.dataset.order ?? 0)) : null;
     const target = [opener.element, instead, opener.list?.querySelector('[tabindex="0"]'), emptied, view?.querySelector('.center [role="listbox"]')].find(usable);
-    // Nothing found where it was: the graph, which is always there (11).
-    focusSoon(target ?? visibleOne('[role="listbox"][aria-label="Commit history"]'));
+    // Nothing found where it was: the graph, or the terminal in its place (11).
+    if (target) focusSoon(target);
+    else focusCenter(this.#repo.terminals);
   }
 
   openWork(file: FileChange, staged: boolean) {
