@@ -30,6 +30,15 @@
     (status.staged.length > 0 || repo.amend) && message.trim().length > 0 && !busy && conflicts.length === 0,
   );
   const headPushed = $derived(repo.hasRemote && !!repo.head && !repo.head.localOnly);
+  // Amending a commit already on the remote needs a force push: said as "Amend last commit" is ticked,
+  // not again when the panel is drawn again with it ticked (9.14, 11).
+  const FORCE_PUSH = 'This commit is already on the remote: after amending it, you will have to force push.';
+  const forcePush = $derived(repo.amend && headPushed);
+  let forcePushSaid = untrack(() => forcePush);
+  $effect(() => {
+    if (forcePush && !forcePushSaid) announcer.say(FORCE_PUSH);
+    forcePushSaid = forcePush;
+  });
   const plural = (n: number) => (n === 1 ? '' : 's');
 
   // A file in both lists is only partly staged.
@@ -66,8 +75,11 @@
   });
   // The hint is that of the lines picked: the button that stages them goes beside it, and nowhere else.
   const pickedHint = $derived(!busy && !conflicts.length && !!picked && !status.staged.length && !repo.amend);
-  // The sentences under the message describe it and "Commit", which Tab does not reach while disabled (9.14).
-  const describedBy = $derived([leftOut && `${uid}-left-out`, blocker && `${uid}-blocker`].filter(Boolean).join(' ') || undefined);
+  // The force push of an amend and the sentences under the message describe it and "Commit", which Tab
+  // does not reach while disabled (9.14).
+  const describedBy = $derived(
+    [forcePush && `${uid}-force-push`, leftOut && `${uid}-left-out`, blocker && `${uid}-blocker`].filter(Boolean).join(' ') || undefined,
+  );
 
   /** The commit message of this tab, if it can be reached. */
   const messageField = () => usable(`#${uid}-message`);
@@ -250,10 +262,10 @@
       <input type="checkbox" checked={repo.amend} disabled={busy || !repo.head} onchange={(e) => void repo.toggleAmend(e.currentTarget.checked)} />
       <span>Amend last commit</span>
     </label>
-    {#if repo.amend && headPushed}
-      <p class="warn small" transition:slide={{ duration: motion.med }}>
+    {#if forcePush}
+      <p id="{uid}-force-push" class="warn small" transition:slide={{ duration: motion.med }}>
         <Icon name="warning" size={14} />
-        <span>This commit is already on the remote: after amending it, you will have to force push.</span>
+        <span>{FORCE_PUSH}</span>
       </p>
     {/if}
     <label class="label" for="{uid}-message">Commit message</label>
