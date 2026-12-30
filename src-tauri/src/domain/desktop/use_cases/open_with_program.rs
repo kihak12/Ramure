@@ -58,6 +58,14 @@ impl OpenWithProgram for Opening {
             .map_err(|e| format!("{program} could not be started: {e}. Check that it can be run, or choose another with “Open with…”."))
     }
 
+    fn open_web(&self, address: &str) -> Result<(), String> {
+        let is_page = ["https://", "http://"].iter().any(|scheme| address.starts_with(scheme)) && !address.chars().any(|c| c.is_whitespace() || c.is_control());
+        if !is_page {
+            return Err("This is not the address of a web page.".into());
+        }
+        self.programs.browse(address).map_err(|e| format!("The browser could not be opened: {e}."))
+    }
+
     fn finds(&self, program: &str) -> bool {
         self.programs.find(program).is_some()
     }
@@ -147,6 +155,20 @@ mod tests {
             "No program of the system opens logo.png. Choose one with “Open with…”. (access denied)"
         );
         assert!(opening.finds("kate") && !opening.finds("vim"));
+    }
+
+    #[test]
+    fn only_a_web_page_goes_to_the_browser() {
+        let (opening, machine, _) = opening(machine());
+        let page = "https://git.example.com/token?name=Ramure&scopes=read_api";
+        assert_eq!(opening.open_web(page), Ok(()));
+        assert_eq!(machine.asked(), [format!("browse {page}")]);
+        for other in ["file:///etc/passwd", "/srv/nginx.conf", "--help", "javascript:alert(1)", "https://a.b/ c"] {
+            assert_eq!(opening.open_web(other).unwrap_err(), "This is not the address of a web page.", "{other}");
+        }
+        assert_eq!(machine.asked().len(), 1);
+        let (opening, ..) = self::opening(self::machine().refusing("not found"));
+        assert_eq!(opening.open_web(page).unwrap_err(), "The browser could not be opened: not found.");
     }
 
     #[test]

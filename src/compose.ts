@@ -16,6 +16,7 @@ import { storage } from './secondary/storage/settings';
 import { clock, ids } from './secondary/system/system';
 import { desktop } from './secondary/tauri/desktop';
 import { files } from './secondary/tauri/files';
+import { forge } from './secondary/tauri/forge';
 import { git } from './secondary/tauri/git';
 import { hosts } from './secondary/tauri/hosts';
 import { picker } from './secondary/tauri/picker';
@@ -36,5 +37,5 @@ connect(
     tunnels: new Tunnels(sessions, ids),
     terminals: new LocalTerminals(sessions),
   },
-  { git, hosts, sessions, files, desktop, picker, window: appWindow, diff, storage },
+  { git, hosts, sessions, files, forge, desktop, picker, window: appWindow, diff, storage },
 );

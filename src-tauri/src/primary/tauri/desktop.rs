@@ -32,6 +32,11 @@ pub fn open_file(programs: State<'_, Arc<dyn OpenWithProgram>>, path: String, pr
 }
 
 #[tauri::command]
+pub fn open_web(programs: State<'_, Arc<dyn OpenWithProgram>>, address: String) -> Result<(), String> {
+    programs.open_web(&address)
+}
+
+#[tauri::command]
 pub fn program_found(programs: State<'_, Arc<dyn OpenWithProgram>>, program: String) -> bool {
     programs.finds(&program)
 }

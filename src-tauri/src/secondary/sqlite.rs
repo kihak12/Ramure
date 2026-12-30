@@ -1,11 +1,13 @@
-//! Host book, and the certificates trusted with it, in a SQLite file in the configuration folder of
-//! Ramure.
-//! No secret is stored in it: neither a password nor a passphrase.
+//! Host book, the certificates trusted with it and the instances of GitLab, in a SQLite file in the
+//! configuration folder of Ramure.
+//! No secret is stored in it: neither a password, nor a passphrase, nor a token.
 
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use ramure_domain::forge::model::connection::Instance;
+use ramure_domain::forge::ports::secondary::ForgeBook;
 use ramure_domain::hosts::model::host::{Host, Tunnel};
 use ramure_domain::hosts::ports::secondary::{HostBook, TrustedCertificates};
 use rusqlite::{Connection, params};
@@ -42,11 +44,20 @@ CREATE TABLE IF NOT EXISTS hosts (
     updated_at      INTEGER NOT NULL,
     deleted         INTEGER NOT NULL DEFAULT 0
 );
--- The certificates of FTPS servers the user trusted for good, though this machine could not
--- verify them (guidelines, 9.24), by `address:port`: the counterpart of `known_hosts`.
+-- The certificates the user trusted for good, though this machine could not verify them
+-- (guidelines, 9.24), by `address:port`: the counterpart of `known_hosts`.
 CREATE TABLE IF NOT EXISTS certificates (
     address         TEXT PRIMARY KEY,
     fingerprint     TEXT NOT NULL,
+    updated_at      INTEGER NOT NULL
+);
+-- The instances of GitLab that are connected (guidelines, 9.18), by web address. Their tokens are in
+-- the keyring of this machine: a row means nothing on another one, and goes when it is disconnected.
+CREATE TABLE IF NOT EXISTS forges (
+    address         TEXT PRIMARY KEY,
+    username        TEXT NOT NULL,
+    name            TEXT NOT NULL,
+    version         TEXT NOT NULL,
     updated_at      INTEGER NOT NULL
 );
 ";
@@ -56,7 +67,8 @@ fn certificate_address(host: &str, port: u16) -> String {
     format!("{}:{port}", host.trim().to_lowercase())
 }
 
-/// The date of a certificate, which nothing reads yet. That of a host comes from the domain.
+/// The date of a certificate or of an instance, which nothing reads yet. That of a host comes from
+/// the domain.
 fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
@@ -240,6 +252,32 @@ impl TrustedCertificates for Store {
     }
 }
 
+impl ForgeBook for Store {
+    fn instances(&self) -> Result<Vec<Instance>, String> {
+        let conn = self.conn()?;
+        let mut statement = conn.prepare("SELECT address, username, name, version FROM forges ORDER BY address").map_err(db)?;
+        let rows = statement
+            .query_map([], |row| Ok(Instance { address: row.get(0)?, username: row.get(1)?, name: row.get(2)?, version: row.get(3)? }))
+            .map_err(db)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(db)
+    }
+
+    fn write(&self, instance: &Instance) -> Result<(), String> {
+        self.conn()?
+            .execute(
+                "INSERT INTO forges (address, username, name, version, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(address) DO UPDATE SET username = ?2, name = ?3, version = ?4, updated_at = ?5",
+                params![instance.address, instance.username, instance.name, instance.version, now()],
+            )
+            .map(drop)
+            .map_err(db)
+    }
+
+    fn remove(&self, address: &str) -> Result<(), String> {
+        self.conn()?.execute("DELETE FROM forges WHERE address = ?1", [address]).map(drop).map_err(db)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -394,6 +432,29 @@ mod tests {
         assert_eq!(store.trusted("ftp.example.com", 21).as_deref(), Some("EF:01"));
         store.forget("ftp.example.com", 21).unwrap();
         assert_eq!(store.trusted("ftp.example.com", 21), None);
+    }
+
+    #[test]
+    fn an_instance_is_still_there_after_a_restart() {
+        let dir = std::env::temp_dir().join(format!("ramure-forges-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let open = || Store::open(&dir.join("ramure.db")).unwrap();
+        let instance = |address: &str, version: &str| Instance { address: address.into(), username: "ada".into(), name: "Ada Lovelace".into(), version: version.into() };
+        let store = open();
+        assert_eq!(store.instances(), Ok(vec![]));
+        ForgeBook::write(&store, &instance("https://git.example.com", "18.5.0")).unwrap();
+        ForgeBook::write(&store, &instance("https://example.com/gitlab", "17.11.2")).unwrap();
+        // Connected again, it takes the place of the one before.
+        ForgeBook::write(&store, &instance("https://git.example.com", "18.6.0")).unwrap();
+        drop(store);
+        let store = open();
+        assert_eq!(store.instances(), Ok(vec![instance("https://example.com/gitlab", "17.11.2"), instance("https://git.example.com", "18.6.0")]));
+        store.remove("https://git.example.com").unwrap();
+        store.remove("https://git.example.com").unwrap();
+        assert_eq!(store.instances().unwrap().len(), 1);
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

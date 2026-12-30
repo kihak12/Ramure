@@ -45,10 +45,11 @@ direction:
 | Context | What it is about | May use |
 |---|---|---|
 | `git` | the repositories | |
-| `hosts` | the host book, the keys, the secrets | |
+| `hosts` | the host book, the keys, the secrets, the certificates | |
 | `sessions` | the terminals, their logs, the tunnels | `hosts` |
 | `files` | the file explorer, the transfers | `sessions`, `hosts` |
 | `compare` | the comparison of two texts | `git`, for the line diff they share |
+| `forge` | the server that repositories are pushed to, such as GitLab: its instances, and who is signed in there | `git`; `hosts`, for the keyring and the certificates |
 | `desktop` | the icon, the updates, the other programs | |
 | `settings` | what the user chose | `git`, `files`, `desktop`, for the words of what is chosen: a way to pull, a program for a file, an IDE |
 | `shared` | the user of this machine, the clock, the identifiers, the file manager | |
@@ -84,10 +85,15 @@ What was settled there holds for the next contexts:
 - **A type that crosses to the interface is in `model/`,** with its `serde` derives.
 - **Adapters that differ say how, not who they are.** This machine, SFTP and FTP implement the same
   port, `FileSystem`. A transfer never asks whether a place is local: it asks what changes its rule,
-  `replaces_in_one_step()` or `trusts_names()`.
+  `replaces_in_one_step()` or `trusts_names()`. The rules of `forge` never ask whether the server is
+  GitLab either: the name of a scope, the address of the page that makes a token and the words of a
+  refusal are those of its adapter.
 - **A decision taken in the middle of what an adapter does is a function the domain gives it.** The
   key of a server is judged during the handshake: `SshDialer` receives a `TrustServer`, calls it, and
-  obeys.
+  obeys. So do FTPS and GitLab with a `TrustCertificate`.
+- **What two adapters share is a third one, which `compose` gives them.** `secondary/tls.rs` checks the
+  certificate of a server, for FTPS and for GitLab: each receives the function that makes its TLS
+  configuration.
 - **What only the adapters look into crosses the domain as a type parameter.** `SignIn<C>` opens and
   authenticates a connection `C`. It knows the port `SshConnection`, and not that russh is behind it;
   `compose` says what `C` is.
@@ -140,7 +146,7 @@ In `src/primary/`, each folder shows one context, and may use only the folders o
 | Folder | What it shows | May use |
 |---|---|---|
 | `ui` | the shared components: they know no context, so they use no `domain` either | |
-| `app` | what the screens share about the application: the palette, the shortcuts, the modules and the settings page that takes their place, the updates, what quitting would stop | `ui` |
+| `app` | what the screens share about the application: the palette, the shortcuts, the modules and the settings page that takes their place, the updates, what quitting would stop, why a certificate is not verified | `ui` |
 | `settings` | the settings | `app`, `ui` |
 | `hosts` | the host book | `settings`, `app`, `ui` |
 | `sessions` | the terminals | `hosts`, `settings`, `app`, `ui` |

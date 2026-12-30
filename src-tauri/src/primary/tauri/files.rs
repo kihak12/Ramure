@@ -121,9 +121,10 @@ pub fn transfer_cancel(transfers: State<'_, Arc<dyn TransferFiles>>, id: u32) {
 mod tests {
     use super::*;
     use crate::frozen;
-    use ramure_domain::files::model::connection::{Security, Unverified};
+    use ramure_domain::files::model::connection::Security;
     use ramure_domain::files::model::entry::{Entry, Kind};
     use ramure_domain::files::model::transfer::{Failure, Taken};
+    use ramure_domain::hosts::model::certificate::Unverified;
     use ramure_domain::sessions::model::sign_in::Auth;
 
     #[test]
@@ -190,7 +191,7 @@ mod tests {
             ConnectError::Certificate(Box::new(unverified.clone())),
             ConnectError::Other { message: "The server does not answer.".into() },
         ]);
-        frozen::sent("files", "Unverified", &[unverified, bare]);
+        frozen::sent("hosts", "Unverified", &[unverified, bare]);
     }
 
     #[test]

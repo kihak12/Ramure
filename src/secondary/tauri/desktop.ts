@@ -7,6 +7,7 @@ import type { DesktopCore } from '../../domain/desktop/ports/secondary';
 export const desktop: DesktopCore = {
   openFolder: (path) => invoke('open_folder', { path }),
   openFile: (path, program, editor) => invoke('open_file', { path, program, editor }),
+  openWeb: (address) => invoke('open_web', { address }),
   programFound: (program) => invoke('program_found', { program }),
   ides: () => invoke('ide_list'),
   ideAt: (path) => invoke('ide_program', { path }),

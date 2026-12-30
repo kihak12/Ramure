@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { desktop } from '../src/secondary/tauri/desktop.ts';
 import { files } from '../src/secondary/tauri/files.ts';
+import { forge } from '../src/secondary/tauri/forge.ts';
 import { git } from '../src/secondary/tauri/git.ts';
 import { hosts } from '../src/secondary/tauri/hosts.ts';
 import { sessions } from '../src/secondary/tauri/sessions.ts';
@@ -149,11 +150,16 @@ const CALLS = {
       onDropped: [none],
     },
   },
+  forge: {
+    adapter: forge,
+    calls: { instances: [], tokenPage: ['git.example.org'], connect: [{}], cancel: [], disconnect: ['https://git.example.org'] },
+  },
   desktop: {
     adapter: desktop,
     calls: {
       openFolder: ['/srv'],
       openFile: ['/srv/a', null, 'code'],
+      openWeb: ['https://git.example.org'],
       programFound: ['code'],
       ides: [],
       ideAt: ['/usr/bin/code'],

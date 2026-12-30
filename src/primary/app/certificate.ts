@@ -1,6 +1,7 @@
-// Why a certificate is not trusted, in words: the form of a host and the Files module both say it.
+// Why a certificate is not trusted, in words: the form of a host, the Files module and the settings of
+// GitLab all say it.
 
-import type { Unverified } from '../../domain/files/model/types';
+import type { Unverified } from '../../domain/hosts/model/types';
 import { date } from '../ui/dates';
 
 /** Why a certificate could not be verified, in one sentence (guidelines, 9.24). */

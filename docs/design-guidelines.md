@@ -2449,6 +2449,51 @@ fetched as soon as it opens. 0 turns it off."
   no remote has nothing to fetch.
 - 0 turns it off: nothing is fetched, on opening either. The status bar says how it goes (9.13).
 
+**GitLab** is a group of the "Git" section, before "IDE": the GitLab instances that Ramure reads. A
+note under its title, in 11.5 px and `--muted`: "An instance is connected once, for all its
+repositories. Ramure only reads from it."
+
+- One row per instance connected, a row that states a fact (above): its address; as its help, who is
+  signed in and the version it runs, "Jane Doe (@jane) · GitLab 18.5.0"; its control,
+  "Disconnect…", a small ghost danger button (9.1). When the keyring does not give the token of the
+  instance, a line under the help says so, the warning icon before it: "Its token was not found in
+  the system keyring. Unlock the keyring, or connect this instance again."
+- Under the rows, "Connect an instance", a small standard button, or "Connect another instance" once
+  there is one. It gives way to a form in place, as the one of a tunnel (9.21). A connection is not a
+  setting: it is tried, then kept, and the form has the two buttons that the rest of the page does
+  without.
+  - "Address", a field, "https://gitlab.example.com" its hint; its help: "The web address of your
+    GitLab, with its path if it has one." Without `http://` or `https://`, it is `https://`.
+  - An address in `http://` shows a warning box (9.10) under its row, as plain FTP does (9.21), and
+    announces it: "Your token travels unencrypted: anyone on the way can read it. Use https:// if
+    your GitLab offers it."
+  - "Access token", a password field; its help: "A personal access token with the scope read_api. It is
+    kept in the system keyring." Under the field, "Open token page", a small standard button: the
+    browser opens the page of the instance that makes a token, with its name and its scope filled
+    in. A browser that does not open is said under the button, with the address of the page.
+  - On the left, "Connect", a small standard button, which says "Connecting…" while it tries and
+    keeps the width of its longer label (9.1), then "Cancel", a small ghost button, which stops a try
+    too. Enter in a field connects.
+- A refusal says what to do, and is announced: under the field it is about, which takes the error
+  state (9.3) and the keyboard, when it is the address (nothing answers there, or something that is
+  not GitLab) or the token (refused, expired, revoked, without the scope); else under the buttons, the
+  warning icon before it.
+- A certificate that this machine cannot verify is asked about under the buttons, in the box of the
+  test of a host (9.21) with the words of 9.24: why, "Issued by", "Valid until", its fingerprint, and
+  "Your token has not been sent.". One button, "Trust and connect": the instance is read again and
+  again, so its certificate is remembered with it; "Trust this time" would mean nothing. A certificate
+  that replaced the one trusted for this instance cannot be trusted there: "It is not the one you
+  trusted. If you know why it changed, disconnect this instance, then connect it again."
+- Connected, the form gives way to the row, "Connected to gitlab.example.com as Jane Doe." is announced,
+  and the keyboard goes to "Connect another instance". Connecting an instance that is already there
+  replaces its token.
+- "Disconnect…" asks first (9.10): "Disconnect gitlab.example.com?", "Its token is removed from the system
+  keyring: connecting again takes a new one.", then "The token itself still works. If you no longer
+  need it, revoke it on GitLab.". The certificate trusted for the instance is forgotten too. The
+  keyboard then goes to the row that takes its place, or to the one before, or to "Connect an
+  instance".
+- "Reset all" never disconnects an instance.
+
 **IDE** is the last group of the "Git" section: the IDEs that the tab row offers (9.7). A note
 under its title, in 11.5 px and `--muted`: "The IDEs that are on are offered at the right of
 the tabs. Every IDE found stays in the command palette."

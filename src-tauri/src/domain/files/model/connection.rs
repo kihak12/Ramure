@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::hosts::model::certificate::Unverified;
 use crate::sessions::model::sign_in::Auth;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -84,27 +85,6 @@ pub struct FtpTested {
     /// Signed in, but the folder could not be listed: why. A passive connection blocked by a
     /// firewall is the failure FTP is known for, and signing in alone would not show it.
     pub list_failed: Option<String>,
-}
-
-/// What a certificate that could not be verified is, for the panel that asks (guidelines, 9.24).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Unverified {
-    /// SHA-256 of the certificate, in pairs of capitals: `AB:12:…`.
-    pub fingerprint: String,
-    /// `selfSigned`, `otherName`, `expired`, `notYetValid`, `unknownIssuer` or `other`.
-    pub reason: String,
-    /// For `otherName`: the names it is issued for.
-    pub names: Vec<String>,
-    /// For `other`: what the check said.
-    pub detail: String,
-    /// The common name, or the organization, of who issued it.
-    pub issued_by: String,
-    /// Seconds since 1970.
-    pub valid_from: Option<i64>,
-    pub valid_until: Option<i64>,
-    /// The certificate trusted for good before, when it is another one: it changed.
-    pub previous: Option<String>,
 }
 
 /// Why an FTP connection could not be opened. The interface asks for what is missing, or says why.

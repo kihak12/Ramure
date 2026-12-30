@@ -4,6 +4,7 @@ import type { DiffRunner } from '../../domain/compare/ports/secondary';
 import type { AppWindow, DesktopCore, FilePicker } from '../../domain/desktop/ports/secondary';
 import type { BrowseFiles, ConnectToHost, OpenFiles, TransferFiles } from '../../domain/files/ports/primary';
 import type { FilesCore } from '../../domain/files/ports/secondary';
+import type { ForgeCore } from '../../domain/forge/ports/secondary';
 import type { AskRepository, ChangeRepository, RewriteHistory, UndoActions } from '../../domain/git/ports/primary';
 import type { GitCore } from '../../domain/git/ports/secondary';
 import type { HostsCore } from '../../domain/hosts/ports/secondary';
@@ -32,6 +33,7 @@ export interface Ports {
   hosts: HostsCore;
   sessions: SessionsCore;
   files: FilesCore;
+  forge: ForgeCore;
   desktop: DesktopCore;
   picker: FilePicker;
   window: AppWindow;

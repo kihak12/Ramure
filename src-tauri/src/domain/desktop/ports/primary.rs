@@ -18,6 +18,10 @@ pub trait OpenWithProgram: Send + Sync {
     /// the file is text, else in the program of the system.
     fn open_file(&self, path: &str, program: Option<&str>, editor: Option<&str>) -> Result<(), String>;
 
+    /// Opens a web page in the browser of the system. Anything else than `http://` and `https://` is
+    /// refused: the system would give it to another program.
+    fn open_web(&self, address: &str) -> Result<(), String>;
+
     /// Whether a program can be found, for the settings and "Open with…" (guidelines, 9.18).
     fn finds(&self, program: &str) -> bool;
 

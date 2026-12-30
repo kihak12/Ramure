@@ -3,6 +3,7 @@
 
 pub mod ftp;
 pub mod git_cli;
+pub mod gitlab;
 pub mod keyring;
 pub mod local_fs;
 pub mod log_files;
@@ -13,4 +14,5 @@ pub mod pty;
 pub mod russh;
 pub mod sqlite;
 pub mod system;
+pub mod tls;
 pub mod updater;

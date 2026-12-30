@@ -1,0 +1,72 @@
+{
+  "Connected": {
+    "samples": [
+      {
+        "address": "https://git.example.org",
+        "name": "Ada Lovelace",
+        "tokenKept": true,
+        "username": "ada",
+        "version": "18.5.0"
+      }
+    ]
+  },
+  "ForgeError": {
+    "samples": [
+      {
+        "kind": "address",
+        "message": "Nothing answers."
+      },
+      {
+        "kind": "token",
+        "message": "The token is refused."
+      },
+      {
+        "detail": "",
+        "fingerprint": "AA:BB",
+        "issuedBy": "Example",
+        "kind": "certificate",
+        "names": [
+          "git.example.org"
+        ],
+        "previous": null,
+        "reason": "selfSigned",
+        "validFrom": 1700000000,
+        "validUntil": 1800000000
+      },
+      {
+        "kind": "canceled"
+      },
+      {
+        "kind": "other",
+        "message": "The keyring is locked."
+      }
+    ]
+  },
+  "ForgeParams": {
+    "optional": {
+      "acceptCertificate": null
+    },
+    "samples": [
+      {
+        "acceptCertificate": "AA:BB",
+        "address": "https://git.example.org",
+        "token": "typed"
+      },
+      {
+        "acceptCertificate": null,
+        "address": "https://git.example.org",
+        "token": "typed"
+      }
+    ]
+  },
+  "Instance": {
+    "samples": [
+      {
+        "address": "https://git.example.org",
+        "name": "Ada Lovelace",
+        "username": "ada",
+        "version": "18.5.0"
+      }
+    ]
+  }
+}

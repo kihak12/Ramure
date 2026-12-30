@@ -10,7 +10,7 @@
   import type { Pane } from '../../domain/files/model/pane';
   import { announcer } from '../ui/announce.svelte';
   import { date } from '../ui/dates';
-  import { certificateReason } from '../hosts/certificate';
+  import { certificateReason } from '../app/certificate';
 
   let { pane }: { pane: Pane } = $props();
 

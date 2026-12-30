@@ -240,3 +240,18 @@ export interface Exported {
   backup: string | null;
   written: string;
 }
+
+/** The certificate of a server, FTPS or GitLab, that this machine could not verify
+ *  (src-tauri/src/secondary/tls.rs). */
+export interface Unverified {
+  fingerprint: string;
+  reason: 'selfSigned' | 'otherName' | 'expired' | 'notYetValid' | 'unknownIssuer' | 'other';
+  names: string[];
+  detail: string;
+  issuedBy: string;
+  /** Seconds since the epoch. */
+  validFrom: number | null;
+  validUntil: number | null;
+  /** The certificate trusted for good before, when this one is another: it changed. */
+  previous: string | null;
+}
