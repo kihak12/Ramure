@@ -9,10 +9,6 @@ This document is the reference for where the code goes and what it may use, in R
 document disagree, this document is right; a rule changes here first, then in
 `scripts/check-architecture.mjs`.
 
-**The interface is almost there.** The Rust code follows this rule, and so do the rules of the
-interface. Some folders of `src/primary` still use one another against the table below: those imports
-are listed in `scripts/architecture-exceptions.json` ([what is left](#what-is-left)).
-
 ## Three folders, one rule
 
 | Folder | What it holds | May use |
@@ -144,13 +140,21 @@ In `src/primary/`, each folder shows one context, and may use only the folders o
 | Folder | What it shows | May use |
 |---|---|---|
 | `ui` | the shared components: they know no context, so they use no `domain` either | |
-| `app` | what the screens share about the application: the palette, the shortcuts, the modules and the settings page that takes their place, the updates | `ui` |
+| `app` | what the screens share about the application: the palette, the shortcuts, the modules and the settings page that takes their place, the updates, what quitting would stop | `ui` |
 | `settings` | the settings | `app`, `ui` |
 | `hosts` | the host book | `settings`, `app`, `ui` |
 | `sessions` | the terminals | `hosts`, `settings`, `app`, `ui` |
 | `files` | the file explorer | `sessions`, `hosts`, `settings`, `app`, `ui` |
 | `git` | the repositories | `sessions`, for the terminal under a repository; `settings`, `app`, `ui` |
 | `compare` | the comparator | `settings`, `app`, `ui` |
+
+Each of them may use any context of the domain, except `ui`.
+
+**What a folder needs from one that it may not use, `App.svelte` gives it.** It is the one place that
+knows all the modules. "Browse files", on a host, opens the Files module: `SshWorkspace` receives
+`browse`. The settings page reads the repositories again when the number of commits to load changes: it
+receives `repositories`, and says what it asks of them. Before Ramure ends, `src/primary/app/leaving.ts`
+asks once for all the modules: `App.svelte` tells it what each has under way.
 
 In `src/secondary/`, each technology is in one folder, and nowhere else:
 
@@ -188,6 +192,17 @@ of the notifications, the keyboard, what is open.
   use case that only passes a call along would add nothing.
 - **What is true without asking anything outside is a function of the model,** which a component may
   call itself: `visible(pane)`, `rewordCheck(commit, …)`.
+
+**How a store is split.** By what it shows: each part of the screen that has a state of its own has a
+store of its own, in a file of its own. `Repo` keeps the history and the changes; `repo.diff`,
+`repo.detail`, `repo.rewording`, `repo.editor` and `repo.terminals` are the rest of the tab. `Files`
+keeps the panes; `files.card`, `files.drops` and `files.opened` are what is around them.
+
+- **A part receives the store that holds it,** and imports its type only: the store imports the part.
+- **What a use case reads stays where its interface says.** `Explorer` has the list of the transfers:
+  `files.transfers` gives the one of the card.
+- **What only asks a question first is a function beside the store,** in `actions.ts`: a name, a
+  confirmation.
 
 **How a shared component follows a setting.** It does not know the settings either.
 `src/primary/ui/look.ts` says what the shared components need to know, such as the format of the dates,
@@ -241,12 +256,5 @@ It reads imports, not intentions. It does not see:
 
 These are for the review.
 
-### What is left
-
-`scripts/architecture-exceptions.json` lists, by file, the forbidden imports written before the
-rule. What is left is between the folders of `src/primary`: the host book, the terminals, the file
-explorer and the settings page use one another.
-
-**The list only gets shorter.** The check fails on a forbidden import that is not in it, and also on
-an entry that is no longer needed: removing the import means removing its entry. When a file moves,
-its entries follow it. Adding one is a decision that the pull request explains.
+**There is no list of exceptions.** An import that has to go against this document is a rule to change
+here first, and in the check with it.
