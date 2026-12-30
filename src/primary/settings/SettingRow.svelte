@@ -12,6 +12,7 @@
    * `fact`: the name states something and labels no field: its control, a button, names itself.
    * `named`: the control is named by `aria-labelledby` pointing to `{id}-name`, on the right of the
    * name, as a choice in segments: the name is no `<label>`.
+   * `after`: what goes with the control, under its error.
    */
   let {
     id,
@@ -24,7 +25,8 @@
     named = false,
     code = false,
     children,
-  }: { id: string; name: string; help?: string; error?: string; busy?: string; group?: boolean; fact?: boolean; named?: boolean; code?: boolean; children?: Snippet } = $props();
+    after,
+  }: { id: string; name: string; help?: string; error?: string; busy?: string; group?: boolean; fact?: boolean; named?: boolean; code?: boolean; children?: Snippet; after?: Snippet } = $props();
 
   // What the setting is doing, said through the region kept in the page (guidelines, 11).
   $effect(() => {
@@ -51,6 +53,7 @@
     {:else if busy}
       <p class="busy"><span class="spinner" aria-hidden="true"></span>{busy}</p>
     {/if}
+    {@render after?.()}
   </div>
 </div>
 
@@ -67,8 +70,10 @@
     /* The name is level with the control: 32 px, like a field. */
     padding-top: 6px;
   }
+  /* A long word, the address of a server, breaks rather than leaving its column. */
   .name {
     font-size: var(--fs-body);
+    overflow-wrap: anywhere;
   }
   .group {
     grid-template-columns: minmax(0, 1fr);
@@ -97,6 +102,7 @@
   }
   .error {
     color: var(--bad);
+    overflow-wrap: anywhere;
   }
   .busy {
     display: flex;

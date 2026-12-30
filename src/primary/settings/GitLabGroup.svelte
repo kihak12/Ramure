@@ -10,7 +10,7 @@
   import { announcer } from '../ui/announce.svelte';
   import { date } from '../ui/dates';
   import { dialogs } from '../ui/dialogs.svelte';
-  import { focusBack } from '../ui/focus';
+  import { focusBack, focusLost } from '../ui/focus';
   import Icon from '../ui/Icon.svelte';
   import SettingRow from './SettingRow.svelte';
 
@@ -27,6 +27,8 @@
   let address = $state('');
   let token = $state('');
   let trying = $state(false);
+  /** The try was started by the button that trusts a certificate, which then says so. */
+  let trusting = $state(false);
   let wrong = $state<{ address?: string; token?: string; other?: string }>({});
   let certificate = $state.raw<Unverified | null>(null);
   /** The page of the token, when the browser did not open. */
@@ -36,6 +38,7 @@
 
   let section = $state<HTMLElement>();
   let addButton = $state<HTMLButtonElement>();
+  let formEl = $state<HTMLElement>();
   let addressEl = $state<HTMLInputElement>();
   let tokenEl = $state<HTMLInputElement>();
   let trustButton = $state<HTMLButtonElement>();
@@ -54,7 +57,7 @@
       instances = await ports.forge.instances();
       unread = '';
     } catch (e) {
-      unread = `The instances connected could not be read: ${said(e)}`;
+      unread = said(e);
     }
   }
   onMount(() => void read());
@@ -69,11 +72,15 @@
     kept = '';
     await tick();
     addressEl?.focus();
+    reveal(formEl);
   }
+
+  /** The group is low in the page: what comes under the window is brought into view. */
+  const reveal = (element: Element | null | undefined) => element?.scrollIntoView({ block: 'nearest' });
 
   function forget() {
     run++;
-    trying = false;
+    trying = trusting = false;
     address = '';
     token = '';
     wrong = {};
@@ -89,26 +96,34 @@
     focusBack(addButton);
   }
 
-  /** What was said of a field no longer stands once it changes; nor does the certificate of another
-   *  address. */
+  /** What was said of a field no longer stands once it changes; of the other one neither, when it is
+   *  the address: another instance has other tokens, and another certificate. */
   function typed(field: 'address' | 'token') {
-    wrong = { ...wrong, [field]: undefined, other: undefined };
-    if (field === 'address') {
-      certificate = null;
-      page = null;
+    if (field === 'token') {
+      wrong = { address: wrong.address };
+      return;
     }
+    wrong = {};
+    certificate = null;
+    page = null;
   }
 
   async function connect(acceptCertificate: string | null = null) {
     if (trying) return;
     const mine = ++run;
     trying = true;
-    wrong = {};
+    trusting = !!acceptCertificate;
+    // What was said of a field stays until the answer: the button just pressed does not move (9.18).
+    wrong = { ...wrong, other: undefined };
     page = null;
     if (!acceptCertificate) certificate = null;
+    announcer.say('Connecting…');
+    // Enter in a field: the button that says so may be under the window.
+    reveal(acceptCertificate ? trustButton : connectButton);
     try {
       const instance = await ports.forge.connect({ address, token, acceptCertificate });
-      if (mine !== run) return;
+      // Stopped too late: it is connected all the same, and the list shows it.
+      if (mine !== run) return void read();
       forget();
       announcer.say(`Connected to ${shortAddress(instance.address)} as ${instance.name}.`);
       await read();
@@ -116,15 +131,22 @@
       focusBack(addButton);
     } catch (e) {
       if (mine !== run) return;
-      trying = false;
+      trying = trusting = false;
       certificate = null;
       await refuse(e as ForgeError | string);
+      // After the keyboard, which only brings its own field into view: the whole form, its buttons
+      // included, then what was said, in a window too low for both.
+      reveal(formEl);
+      reveal(formEl?.querySelector('[role="alert"], .ask'));
     }
   }
 
   /** Says why, where it is about, and gives the keyboard to what answers it. */
   async function refuse(error: ForgeError | string) {
     const refusal: ForgeError = typeof error === 'object' && error && 'kind' in error ? error : { kind: 'other', message: said(error) };
+    // Emptied first: the same refusal, said again, is announced again.
+    wrong = {};
+    await tick();
     switch (refusal.kind) {
       case 'canceled':
         return;
@@ -138,9 +160,12 @@
         return tokenEl?.focus();
       case 'certificate':
         certificate = refusal;
-        announcer.say(`Certificate not verified. ${why(refusal)}`);
+        announcer.say(refusal.previous ? `Server certificate changed. ${changed()} ${why(refusal)}` : `Certificate not verified. ${why(refusal)} Check its fingerprint before you trust it.`);
         await tick();
-        return focusBack(trustButton ?? connectButton);
+        // One that changed is not the next thing to press: the keyboard stays where it was.
+        if (trustButton) focusBack(trustButton);
+        else if (focusLost()) focusBack(connectButton);
+        return;
       default:
         wrong = { other: refusal.message };
         await tick();
@@ -149,6 +174,22 @@
   }
 
   const why = (c: Unverified) => certificateReason(c, serverOf(address));
+  const changed = () => `The certificate of ${serverOf(address)} is not the one you trusted, and this machine cannot verify the new one.`;
+
+  /** As for an FTPS host (guidelines, 9.24): what is replaced, and how to go back. */
+  async function trustChanged(cert: Unverified) {
+    const sure = await dialogs.confirm({
+      title: 'Trust the new certificate?',
+      body: [
+        `The certificate of ${serverOf(address)} is not the one you trusted, and this machine cannot verify it.`,
+        'Trust it only if you know why it changed: who runs this GitLab renewed it, or moved it. Otherwise, someone may be intercepting the connection.',
+        'It replaces the certificate you trusted, and your token is then sent to this server. Disconnecting the instances of this server forgets it.',
+      ].join('\n'),
+      confirmLabel: 'Trust new certificate',
+      danger: true,
+    });
+    if (sure && certificate?.fingerprint === cert.fingerprint) await connect(cert.fingerprint);
+  }
 
   async function openTokenPage() {
     page = null;
@@ -156,17 +197,21 @@
     try {
       at = await ports.forge.tokenPage(address);
     } catch (e) {
+      wrong = { ...wrong, address: undefined };
+      await tick();
       wrong = { ...wrong, address: said(e) };
       await tick();
       addressEl?.focus();
+      reveal(formEl?.querySelector('[role="alert"]'));
       return;
     }
-    wrong = { ...wrong, address: undefined };
     try {
       await ports.desktop.openWeb(at);
       tokenEl?.focus();
     } catch (e) {
       page = { text: `${said(e)} Open this page yourself:`, address: at };
+      await tick();
+      reveal(formEl?.querySelector('.refused'));
     }
   }
 
@@ -183,8 +228,7 @@
     const name = shortAddress(instance.address);
     const sure = await dialogs.confirm({
       title: `Disconnect ${name}?`,
-      body: 'Its token is removed from the system keyring: connecting again takes a new one.',
-      note: 'The token itself still works. If you no longer need it, revoke it on GitLab.',
+      body: 'Its token is removed from the system keyring: connecting again takes a new one.\nThe token itself still works. If you no longer need it, revoke it on GitLab.',
       confirmLabel: 'Disconnect',
       danger: true,
     });
@@ -192,9 +236,12 @@
     try {
       await ports.forge.disconnect(instance.address);
     } catch (e) {
-      kept = `${name} is still connected. ${said(e)}`;
-      return;
+      kept = `${name} is not disconnected. ${said(e)}`;
+      // Its token may be gone already: its row says so.
+      return void read();
     }
+    // The question of the form may be about the certificate just forgotten.
+    certificate = null;
     announcer.say(`${name} disconnected.`);
     await read();
     await tick();
@@ -202,6 +249,14 @@
     focusBack(rows[index] ?? rows[index - 1] ?? addButton ?? addressEl);
   }
 </script>
+
+{#snippet label(text: string, busy: boolean)}
+  <!-- It keeps the width of its longer label: what follows does not move (9.1). -->
+  <span class="labels"><span class:off={busy}>{text}</span><span class:off={!busy}><span class="spinner" aria-hidden="true"></span>Connecting…</span></span>
+{/snippet}
+
+<!-- It breaks after a colon only, never inside a byte. -->
+{#snippet print(fingerprint: string)}<p class="print mono">{#each fingerprint.split(':') as byte, i (i)}{#if i}:<wbr />{/if}{byte}{/each}</p>{/snippet}
 
 <!-- The rows are children of the section: the line between two settings is drawn there (9.18). -->
 <!-- The Enter key is only watched: the fields stay the interactive elements. -->
@@ -233,7 +288,7 @@
   {/if}
 
   {#if open}
-    <div class="form" role="group" aria-label="Connect a GitLab instance" onkeydown={onKey}>
+    <div class="form" class:apart={!!instances?.length} role="group" aria-label="Connect a GitLab instance" bind:this={formEl} onkeydown={onKey}>
       <SettingRow id="set-gitlab-address" name="Address" help="The web address of your GitLab, with its path if it has one." error={wrong.address}>
         <input
           id="set-gitlab-address"
@@ -270,49 +325,51 @@
           bind:value={token}
           oninput={() => typed('token')}
         />
-        <div class="row-control">
-          <button class="btn small" type="button" disabled={trying} onclick={() => void openTokenPage()}>Open token page</button>
-        </div>
-        {#if page}
-          <p class="refused" role="alert">{page.text}{#if page.address}<span class="page mono">{page.address}</span>{/if}</p>
-        {/if}
+        {#snippet after()}
+          <div class="row-control">
+            <button class="btn small" type="button" disabled={trying} onclick={() => void openTokenPage()}>Open token page</button>
+          </div>
+          {#if page}
+            <p class="refused" role="alert">{page.text}{#if page.address}<span class="page mono">{page.address}</span>{/if}</p>
+          {/if}
+        {/snippet}
       </SettingRow>
       <div class="actions">
-        <!-- It keeps the width of its longer label: "Cancel" does not move (9.1). -->
-        <button class="btn small labels" type="button" disabled={trying} bind:this={connectButton} onclick={() => void connect()}>
-          <span class:off={trying}>Connect</span><span class:off={!trying}>Connecting…</span>
-        </button>
+        <button class="btn small" type="button" disabled={trying} bind:this={connectButton} onclick={() => void connect()}>{@render label('Connect', trying && !trusting)}</button>
         <button class="btn ghost small" type="button" onclick={() => void cancel()}>Cancel</button>
       </div>
       {#if wrong.other}
         <p class="refused other" role="alert"><Icon name="warning" size={14} /><span>{wrong.other}</span></p>
       {/if}
       {#if certificate}
-        <!-- A certificate this machine cannot verify, asked about as that of an FTPS host is (9.21). -->
-        <div class="ask" role="group" aria-label="Certificate not verified">
-          <p>
-            <b>Certificate not verified.</b>
-            {why(certificate)}
-            {#if certificate.previous}
-              It is not the one you trusted. If you know why it changed, disconnect this instance, then connect it again.
-            {:else}
-              Check its fingerprint before you trust it.
-            {/if}
-          </p>
-          {#if certificate.issuedBy || certificate.validUntil}
+        {@const cert = certificate}
+        <!-- A certificate this machine cannot verify, asked about as that of an FTPS host is (9.21, 9.24). -->
+        <div class="ask" role="group" aria-label={cert.previous ? 'Server certificate changed' : 'Certificate not verified'}>
+          {#if cert.previous}
+            <p><b class="bad">Server certificate changed.</b> {changed()} {why(cert)}</p>
+          {:else}
+            <p><b>Certificate not verified.</b> {why(cert)} Check its fingerprint before you trust it.</p>
+          {/if}
+          {#if cert.issuedBy || cert.validUntil}
             <dl>
-              {#if certificate.issuedBy}<dt>Issued by</dt><dd>{certificate.issuedBy}</dd>{/if}
-              {#if certificate.validUntil}<dt>Valid until</dt><dd>{date(certificate.validUntil * 1000)}</dd>{/if}
+              {#if cert.issuedBy}<dt>Issued by</dt><dd>{cert.issuedBy}</dd>{/if}
+              {#if cert.validUntil}<dt>Valid until</dt><dd>{date(cert.validUntil * 1000)}</dd>{/if}
             </dl>
           {/if}
-          <!-- It breaks after a colon only, never inside a byte. -->
-          <p class="print mono">{#each certificate.fingerprint.split(':') as byte, i (i)}{#if i}:<wbr />{/if}{byte}{/each}</p>
-          <p class="unsent">Your token has not been sent.</p>
-          {#if !certificate.previous}
-            <div class="row-control">
-              <button class="btn small" type="button" disabled={trying} bind:this={trustButton} onclick={() => certificate && void connect(certificate.fingerprint)}>Trust and connect</button>
-            </div>
+          {#if cert.previous}
+            <div><p class="muted">Trusted</p>{@render print(cert.previous)}</div>
+            <div><p class="muted">New</p>{@render print(cert.fingerprint)}</div>
+          {:else}
+            {@render print(cert.fingerprint)}
           {/if}
+          <p class="muted">Your token has not been sent.</p>
+          <div class="row-control">
+            {#if cert.previous}
+              <button class="btn ghost bad small" type="button" disabled={trying} onclick={() => void trustChanged(cert)}>{@render label('Trust the new certificate…', trusting)}</button>
+            {:else}
+              <button class="btn small" type="button" disabled={trying} bind:this={trustButton} onclick={() => void connect(cert.fingerprint)}>{@render label('Trust and connect', trusting)}</button>
+            {/if}
+          </div>
         </div>
       {/if}
     </div>
@@ -332,8 +389,11 @@
     font-size: var(--fs-small);
   }
   .note,
-  .unsent {
+  .muted {
     color: var(--muted);
+  }
+  b.bad {
+    color: var(--bad);
   }
   .refused {
     color: var(--bad);
@@ -361,6 +421,12 @@
   .form {
     display: grid;
     gap: 12px;
+    scroll-margin-bottom: 12px;
+  }
+  /* Parted from the instances above, as two rows are; its fields are one thing (9.18). */
+  .form.apart {
+    padding-top: 12px;
+    border-top: 1px solid var(--line-soft);
   }
   .row-control,
   .actions {
@@ -414,6 +480,10 @@
   }
   .labels > span {
     grid-area: 1 / 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
   }
   .labels > .off {
     visibility: hidden;

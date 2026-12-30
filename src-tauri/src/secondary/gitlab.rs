@@ -56,7 +56,7 @@ impl Forge for GitLab {
             .timeout(ANSWER)
             .user_agent("Ramure")
             .build()
-            .map_err(|e| ForgeError::other(format!("The connection could not be prepared: {}", reason(&e))))?;
+            .map_err(|e| ForgeError::other(format!("The connection could not be prepared. Restart Ramure, then try again. ({})", reason(&e))))?;
         let session = Session { client, access, refused };
         session.is_gitlab().await?;
         let user = session.read("user").await?;
@@ -203,7 +203,7 @@ fn sent_elsewhere(response: &Response, path: &str) -> String {
     let Some(location) = location else { return "The server sends to another address, which it does not give. Check the address.".into() };
     match location.as_str().strip_suffix(&format!("/api/v4/{path}")) {
         Some(home) => format!("This address moved to {home}. Enter that one."),
-        None => format!("The server sends to {} instead of answering: another sign-in stands before GitLab, and a token does not open it.", origin(&location)),
+        None => format!("The server sends to {} instead of answering: another sign-in stands before GitLab, and a token does not open it. Ask who runs it whether its API can be reached without that sign-in.", origin(&location)),
     }
 }
 

@@ -47,13 +47,19 @@ impl Connecting {
         if let Some(fingerprint) = accepted.filter(|_| access.address.secure()) {
             self.certificates
                 .trust(access.address.host(), access.address.port(), &fingerprint)
-                .map_err(|e| format!("The certificate could not be remembered: {e}"))?;
+                .map_err(|e| format!("The certificate could not be remembered. Check that the disk is not full, then connect again. ({e})"))?;
         }
         self.secrets
             .keep(&token_account(&access.address), &access.token)
             .await
-            .map_err(|e| format!("The system keyring refused the token: {e}"))?;
-        self.book.write(instance).map_err(|e| format!("The instance could not be saved: {e}"))
+            .map_err(|e| format!("The system keyring refused the token. Unlock the keyring, then connect again. ({e})"))?;
+        self.book
+            .write(instance)
+            .map_err(|e| format!("The instance could not be saved. Check that the disk is not full, then connect again. ({e})"))
+    }
+
+    fn known(&self) -> Result<Vec<Instance>, String> {
+        self.book.instances().map_err(|e| format!("The instances connected could not be read. Restart Ramure, then try again. ({e})"))
     }
 
     /// Forgets the token of an instance, and its certificate unless another instance is on the same
@@ -62,10 +68,12 @@ impl Connecting {
         self.secrets
             .forget(&token_account(address))
             .await
-            .map_err(|e| format!("The system keyring could not forget the token: {e}. Unlock the keyring, then try again."))?;
-        let others = self.book.instances()?.into_iter().filter_map(|other| Address::read(&other.address).ok());
+            .map_err(|e| format!("The system keyring could not forget the token. Unlock the keyring, then disconnect again. ({e})"))?;
+        let others = self.known()?.into_iter().filter_map(|other| Address::read(&other.address).ok());
         if address.secure() && !others.filter(|other| other != address).any(|other| other.shares_server(address)) {
-            self.certificates.forget(address.host(), address.port())?;
+            self.certificates
+                .forget(address.host(), address.port())
+                .map_err(|e| format!("Its token is forgotten, but not its certificate. Check that the disk is not full, then disconnect again. ({e})"))?;
         }
         Ok(())
     }
@@ -75,7 +83,7 @@ impl Connecting {
 impl ConnectForge for Connecting {
     async fn instances(&self) -> Result<Vec<Connected>, String> {
         let mut all = Vec::new();
-        for instance in self.book.instances()? {
+        for instance in self.known()? {
             let token_kept = match Address::read(&instance.address) {
                 Ok(address) => self.secrets.held(&token_account(&address)).await.is_some(),
                 Err(_) => false,
@@ -103,7 +111,7 @@ impl ConnectForge for Connecting {
         }?;
         let Identity { username, name, version } = identity;
         let instance = Instance { address: access.address.to_string(), username, name, version };
-        let known = self.book.instances().map_err(ForgeError::other)?.iter().any(|other| other.address == instance.address);
+        let known = self.known().map_err(ForgeError::other)?.iter().any(|other| other.address == instance.address);
         if let Err(e) = self.keep(&access, params.accept_certificate, &instance).await {
             // Kept whole or not at all; one that was there before keeps what it had.
             if !known {
@@ -123,7 +131,9 @@ impl ConnectForge for Connecting {
     async fn disconnect(&self, address: &str) -> Result<(), String> {
         // The row goes last: what could not be forgotten can be tried again.
         self.forget_secrets(&Address::read(address)?).await?;
-        self.book.remove(address)
+        self.book
+            .remove(address)
+            .map_err(|e| format!("Its token is forgotten, but the instance is still in the list. Check that the disk is not full, then disconnect again. ({e})"))
     }
 }
 
@@ -217,7 +227,11 @@ mod tests {
         forge.shows("EF:01");
         let Err(ForgeError::Certificate(asked)) = connecting.connect(params(HOME, "right")).await else { panic!("not asked") };
         assert_eq!((asked.fingerprint.as_str(), asked.previous.as_deref()), ("EF:01", Some("AB:CD")));
-        // Disconnected, it is forgotten: the new one is asked about as a first one.
+        assert_eq!(certificates.trusted("git.example.com", 443).as_deref(), Some("AB:CD"));
+        // Trusted in its turn, it takes the place of the other.
+        connecting.connect(accepting("EF:01")).await.unwrap();
+        assert_eq!(certificates.trusted("git.example.com", 443).as_deref(), Some("EF:01"));
+        // Disconnected, it is forgotten: it is asked about as a first one.
         connecting.disconnect(HOME).await.unwrap();
         let Err(ForgeError::Certificate(asked)) = connecting.connect(params(HOME, "right")).await else { panic!("not asked") };
         assert_eq!(asked.previous, None);
@@ -267,7 +281,7 @@ mod tests {
     async fn an_instance_that_cannot_be_saved_leaves_nothing_behind() {
         let Bench { connecting, secrets, certificates, .. } =
             bench_with(MemoryForge::new("right").certificate("AB:CD"), MemoryForgeBook::full(), MemorySecrets::default());
-        assert_eq!(connecting.connect(accepting("AB:CD")).await, Err(ForgeError::other("The instance could not be saved: the disk is full")));
+        assert_eq!(connecting.connect(accepting("AB:CD")).await, Err(ForgeError::other("The instance could not be saved. Check that the disk is not full, then connect again. (the disk is full)")));
         assert_eq!(secrets.kept(ACCOUNT), None);
         assert_eq!(certificates.trusted("git.example.com", 443), None);
     }
