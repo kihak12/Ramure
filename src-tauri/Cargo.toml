@@ -6,7 +6,7 @@ default-members = [".", "src/domain"]
 
 [package]
 name = "ramure"
-version = "0.7.0"
+version = "0.8.0"
 description = "Graphical Git client and SSH/SFTP client"
 authors = ["Ramure contributors"]
 license = "MIT"
