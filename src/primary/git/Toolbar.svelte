@@ -7,7 +7,7 @@
   import { menu, type MenuItem } from '../ui/menu.svelte';
   import { createBranch, openRepoFolder, push, stashChanges } from './actions';
   import { layout, toggleSide } from './layout.svelte';
-  import type { Repo } from './repo.svelte';
+  import { EDITING, type Repo } from './repo.svelte';
 
   let { repo, onpick }: { repo: Repo; onpick: () => void } = $props();
 
@@ -55,7 +55,6 @@
   const undoCombo = $derived(keys.binding('undo'));
   const redoCombo = $derived(keys.binding('redo'));
   // Disabled, the tooltip says why (9.1): nothing to take back, or the conflict editor open.
-  const EDITING = 'Not while the conflict editor is open.';
   const undoTitle = $derived(!lastDone ? 'Nothing to undo' : repo.editor.file ? EDITING : `Undo ${lastDone.label}${undoCombo ? ` (${display(undoCombo)})` : ''}`);
   const redoTitle = $derived(!lastUndone ? 'Nothing to redo' : repo.editor.file ? EDITING : `Redo ${lastUndone.label}${redoCombo ? ` (${display(redoCombo)})` : ''}`);
   let travelEl = $state<HTMLElement>();

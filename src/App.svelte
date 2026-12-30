@@ -266,7 +266,7 @@
 <CommandPalette />
 <Dialog />
 <ContextMenu />
-<Notifications />
+<Notifications shown={() => sections[shown]} />
 <Announcements />
 
 <style>

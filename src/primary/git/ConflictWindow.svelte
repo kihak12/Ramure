@@ -6,7 +6,7 @@
   import ContextMenu from '../ui/ContextMenu.svelte';
   import Dialog from '../ui/Dialog.svelte';
   import { dialogs } from '../ui/dialogs.svelte';
-  import { focusLost, focusWithRing, keepFocusInDialogs, keepFocusThroughDisabling } from '../ui/focus';
+  import { focusLost, focusWithRing, keepFocusInDialogs, keepFocusThroughDisabling, remember } from '../ui/focus';
   import { comboOf, keys } from '../app/keys.svelte';
   import { ports } from '../app/ports';
   import Notifications from '../ui/Notifications.svelte';
@@ -42,6 +42,9 @@
   function report() {
     void window.tell('main', EVENT.state, { label, path: repo.editor.file?.path ?? null, modified });
   }
+
+  /** What the notifications of this window give the keyboard back to (guidelines, 9.11). */
+  let windowEl = $state<HTMLElement>();
 
   function keyboardToEditor() {
     if (focusLost()) editor?.takeKeyboard();
@@ -264,7 +267,7 @@
 <!-- Back in the window: a terminal may have moved the operation on, as in the main window. -->
 <svelte:window onkeydowncapture={onKey} onfocus={() => loaded && !repo.locked && void repo.refreshStatus()} />
 
-<div class="window">
+<div class="window" bind:this={windowEl} use:remember>
   {#if repo.status}
     <OperationBanner {repo} place="window" />
   {/if}
@@ -313,7 +316,7 @@
 
 <Dialog />
 <ContextMenu />
-<Notifications />
+<Notifications shown={() => windowEl} />
 <Announcements />
 
 <style>

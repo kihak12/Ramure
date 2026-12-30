@@ -20,7 +20,7 @@ import type { Settings } from '../../domain/settings/model/settings';
 import { RepoTerminals } from './terminals.svelte';
 import { bySha, outdated, placeAgain, reachable } from '../../domain/git/model/history';
 import { record, type OpenRepository } from '../../domain/git/model/repository';
-import { clear, type Entry, type UndoHistory } from '../../domain/git/model/undo';
+import { clear, isNext, type Entry, type UndoHistory } from '../../domain/git/model/undo';
 import type { Travel } from '../../domain/git/ports/primary';
 import type { Repository } from '../../domain/git/ports/secondary';
 import type {
@@ -54,6 +54,9 @@ export const OPERATION: Record<Operation, string> = {
   'cherry-pick': 'Cherry-pick',
   revert: 'Revert',
 };
+
+/** Why the toolbar and a notification do not undo nor redo while a conflict is resolved (9.28). */
+export const EDITING = 'Not while the conflict editor is open.';
 
 
 /** The last actions, as the components follow them. */
@@ -91,6 +94,7 @@ export class Repo implements OpenRepository {
   readonly steps = new Steps();
   /** The notification of the last undo or redo: the next one closes it. */
   #travelToast = 0;
+  #closed = false;
   /** Smoothness of the last scroll of the graph, measured by the graph. */
   frames = $state<{ avg: number; worst: number } | null>(null);
   /** What the tab shows beside the graph and the changes: each part has its store. */
@@ -510,15 +514,28 @@ export class Repo implements OpenRepository {
     await this.reload();
   }
 
+  /** Its tab closes: the history goes with it, and the notification that offers to go through it. */
+  close() {
+    this.#closed = true;
+    clear(this.steps);
+  }
+
   #sayTravel({ entry, refused, said, revert }: Travel, redo: boolean) {
+    // The tab was closed while git was at it: nothing is offered in a repository no longer open.
+    if (this.#closed) return;
+    // What is offered goes the other way; after a refusal, the action is still the one to undo.
+    const applies = () => isNext(this.steps, entry, refused ? redo : !redo);
+    const waits = () => (this.editor.file ? EDITING : this.locked ? 'git is working: wait until it has finished' : undefined);
     if (!refused) {
       this.#travelToast = toasts.ok(`${redo ? 'Redone' : 'Undone'}: ${entry.label}`, said, {
         label: redo ? 'Undo' : 'Redo',
-        run: () => void (redo ? this.undo() : this.redo()),
+        run: () => (redo ? this.undo() : this.redo()),
+        applies,
+        waits,
       });
       return;
     }
-    const action = revert ? { label: 'Revert', run: () => void this.history({ op: 'revert', sha: revert, mainline: false }, 'Commit reverted', 'Revert failed') } : undefined;
+    const action = revert ? { label: 'Revert', applies, waits, run: () => this.history({ op: 'revert', sha: revert, mainline: false }, 'Commit reverted', 'Revert failed') } : undefined;
     this.#travelToast = toasts.warn(`Can’t ${redo ? 'redo' : 'undo'} ${entry.label}`, said, action);
   }
 
