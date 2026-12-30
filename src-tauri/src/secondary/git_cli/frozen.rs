@@ -391,7 +391,8 @@ fn conflicts_are_frozen() {
     logs.read("git_resolve: keep theirs", resolve("a.txt", "theirs"));
     let _ = operate("abort");
     let _ = merge();
-    logs.read("git_conflict_write: a file resolved by hand", git.write_resolution(&dir(), "a.txt", "both\n"));
+    let versions = reading().conflict(&dir(), "a.txt").unwrap().data.versions;
+    logs.read("git_conflict_write: a file resolved by hand", git.write_resolution(&dir(), "a.txt", "both\n", &versions));
     let _ = operate("abort");
 
     logs.read("git_history: a cherry-pick that stops", git.change_history(&dir(), &HistoryOp::CherryPick { sha: theirs, mainline: false }));

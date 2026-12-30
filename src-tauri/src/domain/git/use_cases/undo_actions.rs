@@ -341,7 +341,7 @@ mod tests {
     }
 
     fn change(path: &str, kind: &'static str) -> FileChange {
-        FileChange { path: path.into(), old_path: None, kind, lines: None }
+        FileChange { path: path.into(), old_path: None, kind, lines: None, versions: None }
     }
 
     fn staged(repo: MemoryRepo) -> MemoryRepo {

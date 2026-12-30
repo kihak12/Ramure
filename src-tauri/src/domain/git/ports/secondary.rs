@@ -205,7 +205,9 @@ pub trait Operations {
 
 /// The files in conflict. `path` is inside the repository.
 pub trait Conflicts {
-    fn in_conflict(&self, path: &str) -> Result<bool, String>;
+    /// The versions the file is between, as the status names them: the ancestor, then the two sides.
+    /// None when it is not in conflict.
+    fn versions(&self, path: &str) -> Result<Option<String>, String>;
     /// None when this version does not exist.
     fn version(&self, path: &str, version: Version) -> Option<Vec<u8>>;
     /// The file in the working tree; none when it cannot be read.

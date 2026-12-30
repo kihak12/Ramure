@@ -6,8 +6,8 @@ import { openInWindow } from './editorWindow.svelte';
 import type { Repo } from './repo.svelte';
 import { toasts } from '../ui/toasts.svelte';
 import { errorText } from '../ui/errors';
+import { anotherConflict } from '../../domain/git/model/conflicts';
 import type { ConflictFile, FileChange, Status } from '../../domain/git/model/types';
-
 
 export class ConflictEditing {
   /** File open in the conflict editor. */
@@ -26,6 +26,11 @@ export class ConflictEditing {
   hold = false;
   /** Moves the editor open in the main window to its window: set by the view while it is open. */
   move: (() => void) | null = null;
+  /** A question named the choices not saved, and the user gave them up: they are lost without a word
+   *  more (guidelines, 9.26, "Another conflict in the same file"). */
+  lossAccepted = false;
+  /** The versions that the editor of this window shows of `file`; null until they are read. */
+  #shown: string | null = null;
 
   #repo: Repo;
 
@@ -40,10 +45,27 @@ export class ConflictEditing {
     return this.modified ? (this.file?.path ?? null) : null;
   }
 
-  /** The file open in the editor may have been resolved or discarded in the meantime. */
-  follow({ unstaged }: Status) {
+  /** The file open in the editor may have been resolved or discarded in the meantime, or be in
+   *  conflict for another commit. */
+  follow(status: Status) {
     const path = this.file?.path;
-    if (path && !this.hold && !unstaged.some((f) => f.kind === 'conflict' && f.path === path)) this.file = null;
+    if (!path) return;
+    const another = this.#shown === null ? null : anotherConflict(status, path, this.#shown);
+    if (another) this.#openAnother(another, this.modified && !this.lossAccepted);
+    else if (!this.hold && !status.unstaged.some((f) => f.kind === 'conflict' && f.path === path)) this.file = null;
+  }
+
+  /** Opens the conflict that another commit has in the same file, with nothing of the one before.
+   *  `say`: choices are lost that no question named. */
+  #openAnother(file: FileChange, say: boolean) {
+    this.#shown = null;
+    this.file = file;
+    if (say) this.sayLost(file.path);
+  }
+
+  /** Says that choices not saved were for a conflict that the file no longer has. */
+  sayLost(path: string) {
+    toasts.warn(`Another conflict in ${path}`, 'The editor shows it now. The choices not saved were for the one before and are lost.');
   }
 
   /** Opens a conflicted file in the three-way editor. */
@@ -58,24 +80,43 @@ export class ConflictEditing {
   }
 
   /** Versions of a conflicted file: base, both sides, and the file with its markers. */
-  read(file: FileChange): Promise<ConflictFile> {
-    return this.#repo.git((git) => git.conflict(file.path), true);
+  async read(file: FileChange): Promise<ConflictFile> {
+    this.#shown = null;
+    this.lossAccepted = false;
+    const read = await this.#repo.git((git) => git.conflict(file.path), true);
+    if (this.file === file) this.#shown = read.versions;
+    return read;
   }
 
-  /** Writes the result of the resolution and marks the file as resolved. */
-  async save(file: FileChange, content: string) {
+  /** Writes the result of the resolution and marks the file as resolved. `versions`: those the
+   *  result was made from. */
+  async save(file: FileChange, content: string, versions: string) {
     if (!this.#repo.result || this.#repo.busy) return false;
     this.#repo.busy = 'index';
     try {
-      this.#repo.applyStatus(await this.#repo.git((git) => git.writeConflict(file.path, content)));
+      this.#repo.applyStatus(await this.#repo.git((git) => git.writeConflict(file.path, content, versions)));
       this.file = null;
       toasts.ok('Conflict resolved', file.path);
       return true;
     } catch (e) {
-      toasts.err('Could not save file', errorText(e));
+      if (!(await this.#wentOn(file.path, versions))) toasts.err('Could not save file', errorText(e));
       return false;
     } finally {
       this.#repo.busy = '';
+    }
+  }
+
+  /** A save was refused: when the file is in conflict for another commit, that conflict opens. */
+  async #wentOn(path: string, versions: string) {
+    try {
+      const status = await this.#repo.git((git) => git.status(), true);
+      const another = anotherConflict(status, path, versions);
+      if (!another) return false;
+      this.#openAnother(another, true);
+      this.#repo.applyStatus(status);
+      return true;
+    } catch {
+      return false; // the reason of the refusal is the one to say
     }
   }
 }

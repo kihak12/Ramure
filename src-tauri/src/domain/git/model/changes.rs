@@ -15,6 +15,10 @@ pub struct FileChange {
     /// Lines added and removed, for a file of a commit; absent in the status.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lines: Option<Lines>,
+    /// The versions a file in conflict is between, the ancestor and the two sides, as git names them:
+    /// others when another commit stops on the same file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub versions: Option<String>,
 }
 
 /// Lines that a file of a commit adds and removes.

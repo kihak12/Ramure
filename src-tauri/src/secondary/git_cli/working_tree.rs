@@ -64,6 +64,7 @@ fn parse_status(raw: &[u8]) -> Status {
                         old_path: if moved { old_path.clone() } else { None },
                         kind: kind_of(xy[0]),
                         lines: None,
+                        versions: None,
                     });
                 }
                 if xy[1] != b'.' {
@@ -73,17 +74,20 @@ fn parse_status(raw: &[u8]) -> Status {
                         old_path: if moved { old_path } else { None },
                         kind: kind_of(xy[1]),
                         lines: None,
+                        versions: None,
                     });
                 }
             }
             Some(b'u') => {
-                if let Some((_, path)) = split_entry(entry, 10) {
-                    status.unstaged.push(FileChange { path: utf8(path), old_path: None, kind: "conflict", lines: None });
+                if let Some((head, path)) = split_entry(entry, 10) {
+                    // The three versions come last before the path: the ancestor, then the two sides.
+                    let versions = Some(utf8(&head[7..].join(&b' ')));
+                    status.unstaged.push(FileChange { path: utf8(path), old_path: None, kind: "conflict", lines: None, versions });
                 }
             }
             Some(b'?') => {
                 if let Some(path) = entry.get(2..) {
-                    status.unstaged.push(FileChange { path: utf8(path), old_path: None, kind: "untracked", lines: None });
+                    status.unstaged.push(FileChange { path: utf8(path), old_path: None, kind: "untracked", lines: None, versions: None });
                 }
             }
             _ => {}
@@ -189,6 +193,9 @@ u UU N... 100644 100644 100644 100644 aaa bbb ccc clash.rs\0\
                 ("notes/todo.md", "untracked"),
             ]
         );
+        // A file in conflict says its versions: the ancestor, then the two sides.
+        assert_eq!(s.unstaged[2].versions.as_deref(), Some("aaa bbb ccc"));
+        assert!(s.unstaged.iter().filter(|f| f.versions.is_some()).count() == 1);
     }
 
     #[test]
