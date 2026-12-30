@@ -111,8 +111,13 @@
   const inEditor = (f: FileChange) =>
     f.path === (repo.editor.file?.path ?? repo.editor.window?.file) ? 'This file is open in the conflict editor.' : null;
 
+  // The sentence goes while git works, an automatic fetch included: back unchanged once git is done, it
+  // is not said again (11). Gone with git at rest, it is forgotten, and said when it comes back.
+  let leftOutSaid = '';
   $effect(() => {
-    if (leftOut) announcer.say(leftOut);
+    if (busy) return;
+    if (leftOut && leftOut !== leftOutSaid) announcer.say(leftOut);
+    leftOutSaid = leftOut;
   });
   $effect(() => {
     void nudges;
