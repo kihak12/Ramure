@@ -3805,7 +3805,7 @@ announced: the sides say the conflict reached.
   saving, it gives the keyboard back to the row of its file in "In conflict", otherwise to the row
   that takes its place there, the next file to resolve. With no conflict left, the keyboard goes to
   the row of the file where it now is, among the staged files, otherwise to the first row of the
-  changes, otherwise to the graph, or to the terminal while the graph is hidden (9.17): a file
+  changes, otherwise to the graph, or to the terminal while the graph is hidden (9.17). A file
   resolved as it was before leaves nothing changed, and the changes panel goes. It is the same
   after a stay in its own window. The ring comes with it after a key, not after the mouse (9.9, 11).
 - The captions of the bars of the result and of the ancestor are sentences: "Keep a side of each
@@ -4480,9 +4480,10 @@ eye; during a scroll, the lanes that do not fit yet are cut as above.
   the graph when nothing is left; after an action of a file in conflict, its list (9.6); after a
   closed tab, the tab shown in its place; after the editor of a conflict closes, its file, or
   the next one in conflict once it is resolved, else the file just resolved, now staged, else the
-  first row of the changes, else the graph (9.26). The graph that loses its selected row, the
-  working changes once none is left, while it has the keyboard with its ring, selects the first
-  one. A target disabled while git works, the message field, gets the keyboard once enabled. The ring comes with it after a key, not
+  first row of the changes, else the graph, or the terminal while the graph is hidden (9.17, 9.26).
+  The graph that has the keyboard with its ring and loses its selected row, the working changes
+  once none is left for instance, selects its first row. A target disabled while git works, the
+  message field, gets the keyboard once enabled. The ring comes with it after a key, not
   after the mouse.
 - **A module or a tab shown from the keyboard takes it**: a module shortcut, a command of the
   palette, Ctrl + Tab between repositories or comparisons. The part that was shown is now out of reach, and the
