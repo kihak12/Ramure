@@ -37,7 +37,8 @@ pub struct CommitRow {
     pub subject: String,
     pub lane: u16,
     pub edges: Vec<[u16; 3]>,
-    /// The “work in progress” row, put at the top when the working tree is not clean.
+    /// The “work in progress” row, put at the top when the working tree is not clean. Its parent is
+    /// the current commit; it has none on a branch without commits.
     pub wip: bool,
     /// True if no remote branch can reach the commit: it has not been pushed.
     /// Always false when the repository tracks no remote branch.

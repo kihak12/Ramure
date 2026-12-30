@@ -56,6 +56,8 @@ export class Changes implements ChangeRepository {
   async commit(tab: OpenRepository, message: string, amend: boolean) {
     const before = await this.#asking.mark(tab);
     await this.#asking.answer(tab, (git) => git.commit(message, amend));
+    // The first commit is not undone, and moves the branch: what came before no longer applies (9.28).
+    if (!before.head) return clear(tab.steps);
     add(tab.steps, moved(amend ? 'amend' : 'commit', message, before, await this.#asking.mark(tab)));
   }
 

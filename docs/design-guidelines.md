@@ -819,7 +819,8 @@ States are the same everywhere:
   "Format" in the bar of a text of the comparator, the "JSON", "SQL" or "XML" counter beside it saying
   already whether it applies, and "Format both", when neither text has one (9.29), and the "+"
   of the comparisons with eight open, its tab bar leaving no room for a sentence: Ctrl + T,
-  tried all the same, says it in a warning notification (9.29). A button
+  tried all the same, says it in a warning notification (9.29); and the button of the notification
+  of an undo or a redo, which only waits for git or for the conflict editor (9.28). A button
   whose sentence would stand under almost every item it acts on says it in its tooltip alone
   too, until the user tries the action: then the sentence shows, in `--warn` with the warning
   icon. "Reword" in the detail of a commit is the one (9.25).
@@ -1473,6 +1474,9 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   was just done ("Undo"), or, after an undo, brings it again ("Redo"), or, when an undo is
   refused, is the way out the refusal names ("Revert", 9.28). A click runs the action and closes
   the notification.
+- **Its button always does what it says.** The notification of an undo or a redo closes as soon as
+  what it offers no longer applies (9.28). When its action only has to wait, its button is
+  disabled, and its tooltip says why.
 - **A question** is the one other action: a warning that asks about something that waits on the
   user, with the button that answers it, a verb and its object ("Send the changes to staging?",
   "Send changes", 9.24). It stays until it is answered or closed; closing it means "not now", and
@@ -1483,8 +1487,11 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   when they leave. When what the action undoes was run from the keyboard, the focus goes to the
   button of the action: it is one key away. Not after Ctrl + Z or Ctrl + Shift + Z (9.28): the
   same keys go on through the history, and the focus stays where it was.
-- A notification closed or answered with the keyboard on it gives the keyboard back to where it
-  was before it came to the notification, when that is still there; never to nowhere (11).
+- A notification that goes with the keyboard on it, closed, answered, or because what it offers no
+  longer applies, gives the keyboard back to where it was before it came to the notification. When
+  that is gone or disabled, it goes as to a part just shown, where it was last in it, else to its
+  main control; never to nowhere (11). A place disabled only while the action of the button runs is
+  looked at again once it is over: the commit message, which may be gone by then.
 - The close button is 24 × 24 px.
 
 | Type | Duration |
@@ -2851,6 +2858,12 @@ too, but it scrolls out of sight; the detail panel is where the eye goes after a
   place.
 - **No strip** while the work panel itself is shown, nor once the changes are committed or
   discarded.
+- **Before the first commit**, the same: a repository without commits has its strip, its "WIP" row
+  (10.2) and its work panel, where its first commit is made. The actions of the toolbar and of the
+  panel that need a commit are disabled until then: "Amend last commit"; "Push", or "Publish", whose
+  tooltip says "There is no commit yet: there is nothing to push"; "Branch", "There is no commit
+  yet: a branch starts from one"; "Stash", in the menu of the row too, "There is no commit yet: git
+  needs one to stash changes". The palette says "no commit yet" (9.12).
 - **It comes and goes with the changes**, and what is under it moves with it. This is the one
   exception to "nothing moves without an action from the user" (1, "Calm"): the strip appears when the
   repository is read again, after a change made in an editor, and the strip is the news itself.
@@ -3943,12 +3956,13 @@ commands of git.
   discard keep a copy of what they remove from the files, in the objects of git, so that undoing
   them brings it back. The rest is not undone: what reaches the remote, a push, a branch or a tag
   deleted there; a fetch, which changes nothing of the work; staging and unstaging, which are
-  their own way back; and, for now, merge, rebase, cherry-pick, revert, pull, tags and stashes.
+  their own way back; and, for now, merge, rebase, cherry-pick, revert, pull, tags, stashes and the
+  first commit of a branch without any.
 - **The history** is that of the tab. Each action undone goes to the side of what can be redone; a
   new action empties that side, as in an editor. It holds the last 50 actions, and goes when the
   tab closes or Ramure quits. An action made outside Ramure is not in it. An action of Ramure
   that is not undone and moves the branch, a pull, a merge, a rebase, a cherry-pick, a revert,
-  the end of an operation that stopped, empties it: what came before no longer applies, and the
+  a first commit, the end of an operation that stopped, empties it: what came before no longer applies, and the
   toolbar does not offer an undo that would be refused.
 - **An action is named** by its verb and its object, in lower case after "Undo", "Redo", "Undone:"
   or "Can’t undo": "commit “Fix the parser”", "amend “Fix the parser”", "reword “Fix the
@@ -3982,9 +3996,15 @@ commands of git.
   message is in the commit box."; when the box held something typed, it keeps it, and the text
   says so: "Its changes are staged; the commit box keeps what you typed.". Its action, "Redo",
   for 9 s. After a redo: "Redone: commit “Fix the parser”", with "Undo". The next undo or redo
-  closes it. A redo asks nothing, even of a discard or a hard reset: the core refuses it when the
-  files changed since, and an undo brings them back again. The actions themselves add
-  no notification for this: the toolbar shows that an undo is at hand.
+  closes it, and so does all that takes away what it offers: a new action, which "Undo" would take
+  back in place of the one named, what empties the history, or the tab closed. While git works, or
+  while the conflict editor is open, its button is disabled, as those of the toolbar, and its
+  tooltip says why: "git is working: wait until it has finished", "Not while the conflict editor is
+  open.". A refusal that offers "Revert" closes and waits in the same way: on another branch, or in
+  a tab closed, it would revert the commit elsewhere than where it was refused. A redo asks
+  nothing, even of a discard or a hard reset: the core refuses it when the files changed since, and
+  an undo brings them back again. The actions themselves add no notification for this: the toolbar
+  shows that an undo is at hand.
 - **The keyboard.** Ctrl + Z undoes and Ctrl + Shift + Z redoes, in the Git module, but never in a
   text field, a terminal, the conflict editor or a dialog, where they edit what has the keyboard
   (9.26). The palette has "Undo commit “Fix the parser”" and "Redo …", disabled with "nothing to
@@ -4451,7 +4471,10 @@ eye; during a scroll, the lanes that do not fit yet are cut as above.
 - **A label** is linked to its commit by a thin line in the branch color.
 - **The current commit** carries a halo (section 8), and the label of its branch is solid.
 - **Changes in progress** take the first row: an empty circle, the words `// WIP` in the code
-  font inside a dashed frame, and the number of changed files.
+  font inside a dashed frame, and the number of changed files. A dashed line links the circle to the
+  current commit; a branch without commits gives it none, whatever the rows under it.
+- **A repository without commits** shows that row alone. With nothing changed either, it has no
+  row, and the graph says so in its center: "This repository has no commits yet."
 - **The lane under the pointer** stands out, so that the eye can follow a branch through the
   crossings: a sleeve of its color at `--tint-lane` (2.7), 8 px wide with round ends (6 px in
   "Classic"), under its 3 px line, along the whole branch, its curve out of the merge that takes it
@@ -4520,7 +4543,8 @@ eye; during a scroll, the lanes that do not fit yet are cut as above.
   graph, or the terminal while the graph is hidden (9.17, 9.26).
   The graph that has the keyboard with its ring and loses its selected row, the working changes
   once none is left for instance, selects its first row. A target disabled while git works, the
-  message field, gets the keyboard once enabled. The ring comes with it after a key, not
+  message field, gets the keyboard once enabled; one that a notification would give it back to only
+  when the action of the notification is what runs (9.11). The ring comes with it after a key, not
   after the mouse.
 - **A module or a tab shown from the keyboard takes it**: a module shortcut, a command of the
   palette, Ctrl + Tab between repositories or comparisons. The part that was shown is now out of reach, and the

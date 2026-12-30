@@ -54,6 +54,9 @@ export function clear(history: UndoHistory) {
   history.undone = [];
 }
 
+/** Whether `entry` is still the action that the next undo, or the next redo, runs. */
+export const isNext = (history: UndoHistory, entry: Entry, redo: boolean) => (redo ? history.undone : history.done).at(-1) === entry;
+
 const short = (sha: string) => sha.slice(0, 7);
 const targetName = (target: Target) => target.branch ?? short(target.sha);
 const target = (mark: Mark): Target | null => (mark.head ? { branch: mark.branch, sha: mark.head } : null);

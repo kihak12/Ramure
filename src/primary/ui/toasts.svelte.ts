@@ -5,7 +5,11 @@ export type ToastKind = 'ok' | 'warn' | 'err';
 /** The action a notification can offer: undoing what was just done. */
 export interface ToastAction {
   label: string;
-  run: () => void;
+  run: () => void | Promise<unknown>;
+  /** Whether what it offers still applies: once it does not, the notification closes (9.11). */
+  applies?: () => boolean;
+  /** Why it has to wait: its button is then disabled, with this as its tooltip (9.11). */
+  waits?: () => string | undefined;
   /** What it undoes was just run from the keyboard: the focus goes to its button. */
   focus?: boolean;
 }

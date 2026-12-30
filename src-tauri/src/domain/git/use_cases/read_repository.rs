@@ -42,12 +42,13 @@ impl ReadRepository for Reading {
         let local_only = find_local_only(&list);
 
         let wip_files = repo.count_changes().unwrap_or(0);
-        let wip_parent = head.as_deref().filter(|_| wip_files > 0);
+        // The parents of the row of the changes; without a commit yet, it has none.
+        let wip_parents: Option<Vec<&str>> = (wip_files > 0).then(|| head.as_deref().into_iter().collect());
 
         let start = self.clock.now();
         let mut input: Vec<(&str, Vec<&str>)> = Vec::with_capacity(list.len() + 1);
-        if let Some(parent) = wip_parent {
-            input.push(("WIP", vec![parent]));
+        if let Some(parents) = &wip_parents {
+            input.push(("WIP", parents.clone()));
         }
         for commit in &list {
             input.push((commit.sha.as_str(), commit.parents.iter().map(String::as_str).collect()));
@@ -58,12 +59,12 @@ impl ReadRepository for Reading {
 
         let mut layout = layout.into_iter();
         let mut commits = Vec::with_capacity(list.len() + 1);
-        if let Some(parent) = wip_parent
+        if let Some(parents) = wip_parents
             && let Some(row) = layout.next()
         {
             commits.push(CommitRow {
                 sha: "WIP".into(),
-                parents: vec![parent.to_string()],
+                parents: parents.into_iter().map(str::to_string).collect(),
                 author: String::new(),
                 time: 0,
                 refs: Vec::new(),
@@ -274,9 +275,24 @@ mod tests {
         let row = &log.commits[0];
         assert!(row.wip && row.sha == "WIP" && row.parents == ["c3"] && !row.local_only);
         assert!(!log.commits[1].wip);
-        // Without a commit, there is nothing to put it above.
-        let log = changed(MemoryRepo { commits: vec![], locals: vec![], remote_branches: vec![], ..shop() });
-        assert_eq!((log.wip_files, log.commits.len(), log.branch.as_deref()), (2, 0, Some("main")));
+    }
+
+    #[test]
+    fn work_in_progress_is_a_row_before_the_first_commit_too() {
+        let status = || Status { unstaged: vec![file("a.rs", "untracked")], ..Status::default() };
+        let unborn = |status| MemoryRepo { commits: vec![], locals: vec![], remote_branches: vec![], status, ..shop() };
+        let log = reading(unborn(status())).0.history(SHOP, None).unwrap();
+        assert_eq!((log.wip_files, log.commits.len(), log.branch.as_deref()), (1, 1, Some("main")));
+        // It is above nothing: no parent, and no line that would lead to it.
+        let row = &log.commits[0];
+        assert!(row.wip && row.sha == "WIP" && row.parents.is_empty() && row.edges.is_empty());
+        assert!(reading(unborn(Status::default())).0.history(SHOP, None).unwrap().commits.is_empty(), "nothing changed");
+
+        // A new branch without commits, beside others: the row is above theirs, linked to none.
+        let orphan = MemoryRepo { branch: Some("pages".into()), status: status(), ..shop() };
+        let log = reading(orphan).0.history(SHOP, None).unwrap();
+        assert_eq!(log.commits.iter().map(|c| c.sha.as_str()).collect::<Vec<_>>(), ["WIP", "c3", "c2", "c1"]);
+        assert!(log.commits[0].parents.is_empty() && log.commits[0].edges.is_empty());
     }
 
     #[test]
