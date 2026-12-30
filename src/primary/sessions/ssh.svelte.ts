@@ -2,11 +2,10 @@
 
 import { ramure } from '../app/ports';
 import { toasts } from '../ui/toasts.svelte';
-import type { Carrying } from './guard';
 import { book } from '../hosts/book.svelte';
 import { addressOf, listenOf, type Host, type Tunnel } from '../../domain/hosts/model/types';
 import { freeTitle, type OpenSession, type OpenSessions, type TunnelTalk } from '../../domain/sessions/model/session';
-import { connectionsOf, noTunnels, pausedSentence, tunnelsOf, type SessionTunnel } from '../../domain/sessions/model/tunnels';
+import { connectionsOf, noTunnels, pausedSentence, runningOf, tunnelsOf, type Carrying, type SessionTunnel } from '../../domain/sessions/model/tunnels';
 
 export interface Session extends OpenSession {
   /** Id of the tab (not the same as that of the connection on the Rust side). */
@@ -143,6 +142,16 @@ class Ssh implements OpenSessions {
   /** The connections open through the tunnels of a session: closing it asks first (9.15). */
   openConnections(session: Session): number {
     return connectionsOf(this.tunnelsOf(session));
+  }
+
+  /** The sessions on a host that are not over. */
+  get remote(): number {
+    return this.sessions.filter((s) => s.kind === 'ssh' && s.status !== 'closed').length;
+  }
+
+  /** The tunnels that run, whatever their session. */
+  get tunnelsRunning(): number {
+    return runningOf(this.sessions.flatMap((session) => this.tunnelsOf(session))).length;
   }
 
   /** The sessions whose tunnels carry open connections: quitting says them, once for all. */

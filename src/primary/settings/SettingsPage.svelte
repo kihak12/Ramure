@@ -2,13 +2,15 @@
   import { tick } from 'svelte';
   import FilesSection from './FilesSection.svelte';
   import GeneralSection from './GeneralSection.svelte';
-  import GitSection from './GitSection.svelte';
+  import GitSection, { type OpenRepositories } from './GitSection.svelte';
   import KeysSection from './KeysSection.svelte';
   import SshSection from './SshSection.svelte';
   import { updates } from '../app/updates.svelte';
   import { SECTIONS, settingsPage } from '../app/settingsPage.svelte';
 
   // The settings page (guidelines, section 9.18): the navigation on the left, the section on the right.
+  let { repositories }: { repositories: OpenRepositories } = $props();
+
   let nav = $state<HTMLElement>();
 
   // On opening, the focus goes to the entry of the current section.
@@ -56,7 +58,7 @@
       {#if settingsPage.section === 'general'}
         <GeneralSection />
       {:else if settingsPage.section === 'git'}
-        <GitSection />
+        <GitSection {repositories} />
       {:else if settingsPage.section === 'ssh'}
         <SshSection />
       {:else if settingsPage.section === 'files'}

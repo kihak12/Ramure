@@ -4,7 +4,7 @@
   import { DEFAULTS, type TerminalColors } from '../../domain/settings/model/settings';
   import Choice from '../ui/Choice.svelte';
   import Icon from '../ui/Icon.svelte';
-  import { journalDir } from '../sessions/journal';
+  import { journalDir } from './journalFolder';
   import Switch from '../ui/Switch.svelte';
   import SectionHeader from './SectionHeader.svelte';
   import SettingRow from './SettingRow.svelte';

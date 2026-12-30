@@ -2,7 +2,9 @@
 // The tabs are reopened at startup.
 
 import { ports } from '../app/ports';
+import type { OpenRepo } from '../app/leaving';
 import { mayCloseRepo } from '../sessions/guard';
+import type { Session } from '../sessions/ssh.svelte';
 import { closeEditorWindows } from './editorWindow.svelte';
 import { toasts } from '../ui/toasts.svelte';
 import { Repo } from './repo.svelte';
@@ -83,6 +85,35 @@ class Workspace {
   /** Title of a tab: the name of the repository, or that of the folder while it loads. */
   title(tab: Tab) {
     return tab.repo.result?.name ?? (tab.repo.path ? basename(tab.repo.path) : 'New tab');
+  }
+
+  /** The terminals of every repository. */
+  get terminals(): Session[] {
+    return this.tabs.flatMap((tab) => tab.repo.terminals.sessions);
+  }
+
+  /** The files whose choices are not saved in the window of the conflict editor (guidelines, 9.26). */
+  get unsavedChoices(): string[] {
+    return this.tabs.flatMap(({ repo }) => (repo.editorWindow?.modified && repo.editorWindow.file ? [repo.editorWindow.file] : []));
+  }
+
+  /** What a restart would close in each tab (guidelines, 9.23). */
+  get openRepos(): OpenRepo[] {
+    return this.tabs
+      .filter((tab) => tab.repo.path)
+      .map((tab) => ({ name: this.title(tab), message: tab.repo.message.trim() !== '', busy: tab.repo.busy !== '' }));
+  }
+
+  /** The history of a repository is being read. */
+  get reading(): boolean {
+    return this.tabs.some((tab) => tab.repo.loading);
+  }
+
+  /** Reads every repository again: the number of commits to load changed. */
+  readAgain() {
+    for (const { repo } of this.tabs) {
+      if (repo.result) void repo.load(repo.result.repo, false);
+    }
   }
 
   newTab() {

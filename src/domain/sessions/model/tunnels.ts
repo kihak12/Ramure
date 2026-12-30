@@ -69,3 +69,16 @@ export function pausedSentence(rows: SessionTunnel[]): string {
   if (!paused) return '';
   return `${count(paused, 'tunnel')} ${paused === 1 ? 'is' : 'are'} paused. Connections in progress are cut.`;
 }
+
+/** An SSH session whose tunnels carry open connections, and their number (guidelines, 9.15). */
+export interface Carrying {
+  title: string;
+  connections: number;
+}
+
+/** "3 connections are open through the tunnels of web-staging. They will be cut." */
+export function connectionsCut(connections: number, of: string): string {
+  return connections === 1
+    ? `A connection is open through the tunnels of ${of}. It will be cut.`
+    : `${connections} connections are open through the tunnels of ${of}. They will be cut.`;
+}

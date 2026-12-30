@@ -1,17 +1,11 @@
-// The log of a terminal session: its folder, and what the terminal already shows (guidelines, 9.15,
+// The log of a terminal session: its file, and what the terminal already shows (guidelines, 9.15,
 // "The log of a session"). The Rust core writes what is shown.
 
 import { ports } from '../app/ports';
 import { fileName, header } from '../../domain/sessions/model/log';
 import type { JournalOpen } from '../../domain/sessions/model/types';
 import type { Terminal } from '@xterm/xterm';
-import { prefs } from '../settings/prefs.svelte';
-
-/** The log folder: the one chosen in the settings, otherwise the default of the Rust core,
- *  `Documents/Ramure/Logs`. */
-export async function journalDir(): Promise<string> {
-  return prefs.journalDir || (await ports.sessions.journalFolder()) || '';
-}
+import { journalDir } from '../settings/journalFolder';
 
 /** A new log: `stem` names the file, `title` starts its first line. */
 export async function newJournal(stem: string, title: string): Promise<JournalOpen> {

@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { gitCommands } from './primary/git/commands';
   import { workspace } from './primary/git/workspace.svelte';
-  import { mayQuit } from './primary/sessions/guard';
+  import { mayQuit, type UnderWay } from './primary/app/leaving';
   import { sshCommands } from './primary/sessions/commands';
   import { ssh } from './primary/sessions/ssh.svelte';
   import GitWorkspace from './primary/git/GitWorkspace.svelte';
@@ -35,14 +35,24 @@
   import { closeEditorWindows, listenEditorWindows } from './primary/git/editorWindow.svelte';
   import { ides } from './primary/settings/ide.svelte';
 
+  /** What is under way in the modules, and would stop with Ramure. */
+  const underWay = (): UnderWay => ({
+    terminals: [...ssh.sessions, ...workspace.terminals],
+    remote: ssh.remote,
+    tunnels: ssh.tunnelsRunning,
+    carrying: ssh.carrying(),
+    transfers: files.running,
+    unsent: files.unsent,
+    editors: workspace.unsavedChoices,
+    repos: workspace.openRepos,
+  });
+
   // Closing the window stops every local terminal: if a program runs in one, ask first.
   // An error must never prevent quitting: when in doubt, the window closes.
   onMount(() => {
     const stop = ports.window.onClosing(async () => {
       try {
-        const locals = [...ssh.sessions, ...workspace.tabs.flatMap((tab) => tab.repo.terminals.sessions)];
-        const editors = workspace.tabs.flatMap((tab) => (tab.repo.editorWindow?.modified && tab.repo.editorWindow.file ? [tab.repo.editorWindow.file] : []));
-        if (!(await mayQuit(locals, files.running, editors, files.unsent, ssh.carrying()))) return false;
+        if (!(await mayQuit(underWay()))) return false;
         await closeEditorWindows(workspace.tabs.map((tab) => tab.repo));
         await files.cleanCopies();
       } catch {
@@ -64,7 +74,7 @@
 
   // Updates (guidelines, 9.23): what this copy is, then the automatic check.
   onMount(() => {
-    void updates.start(() => prefs.updateCheck);
+    void updates.start(() => prefs.updateCheck, underWay);
     return () => updates.stop();
   });
 
@@ -245,7 +255,7 @@
       ><CompareWorkspace /></section
     >
     <section class="pane" class:hidden={shown !== 'settings'} inert={shown !== 'settings'} aria-label="Settings" bind:this={sections.settings} use:remember
-      ><SettingsPage /></section
+      ><SettingsPage repositories={workspace} /></section
     >
   </main>
 </div>

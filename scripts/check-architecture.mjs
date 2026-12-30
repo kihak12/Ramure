@@ -1,8 +1,5 @@
 // Checks that the code follows docs/architecture.md: three folders, `primary`, `domain` and
 // `secondary`, in Rust as in TypeScript, and which one may use which.
-//
-// The forbidden imports that are left are listed in scripts/architecture-exceptions.json. The list
-// only gets shorter: a new exception fails, and so does one that is no longer needed.
 // Run by `npm run check`. Exits with code 1 and the list of what it finds, if any.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
@@ -12,7 +9,6 @@ import ts from 'typescript';
 const RUST = 'src-tauri/src/';
 const DOMAIN_CRATE = `${RUST}domain/`;
 const INTERFACE = 'src/';
-const LIST = 'scripts/architecture-exceptions.json';
 
 /** The contexts of the domain, and the other contexts each may use, in both languages. */
 const DOMAIN = {
@@ -278,11 +274,9 @@ function testModules(files) {
  *
  * - `files`: the text of each source file, by its path.
  * - `crates`: the crates that the core depends on.
- * - `imports`: by file, the forbidden imports that are left.
  */
-export function check({ files, crates = new Set(), imports = {} }) {
+export function check({ files, crates = new Set() }) {
   const problems = [];
-  const left = new Map(Object.entries(imports).map(([path, list]) => [path, new Set(list)]));
   const tests = testModules(files);
 
   for (const [path, text] of files) {
@@ -299,22 +293,15 @@ export function check({ files, crates = new Set(), imports = {} }) {
     }
     if (from.layer === 'domain' && /\.svelte(\.ts)?$/.test(path)) problems.push(`${path}: the domain is plain TypeScript, without Svelte`);
 
-    const allowed = left.get(path) ?? new Set();
-    const needed = new Set();
+    const seen = new Set();
     for (const { file, outside, index } of from.rust ? coreUses(path, text, files, crates) : interfaceUses(path, text, files)) {
       const to = file && !tests.has(file) ? place(file) : null;
       const why = outside ? (from.rust ? whyNotCrate : whyNotOutside)(from, outside) : to && whyNot(from, to);
       const name = file ?? outside;
-      if (!why || needed.has(name)) continue;
-      needed.add(name);
-      if (!allowed.has(name)) problems.push(`${path}:${text.slice(0, index).split('\n').length} uses ${name}: ${why}`);
+      if (!why || seen.has(name)) continue;
+      seen.add(name);
+      problems.push(`${path}:${text.slice(0, index).split('\n').length} uses ${name}: ${why}`);
     }
-    for (const name of allowed) {
-      if (!needed.has(name)) problems.push(`${path} no longer uses ${name}: remove it from the list`);
-    }
-  }
-  for (const path of left.keys()) {
-    if (!files.has(path)) problems.push(`${path} is gone: remove it from the list`);
   }
   return problems;
 }
@@ -348,15 +335,13 @@ export function repository(root) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const root = fileURLToPath(new URL('..', import.meta.url));
-  const { files, crates } = repository(root);
-  const imports = JSON.parse(readFileSync(join(root, LIST), 'utf8'));
-  const problems = check({ files, crates, imports });
+  const { files, crates } = repository(fileURLToPath(new URL('..', import.meta.url)));
+  const problems = check({ files, crates });
   if (problems.length > 0) {
     console.error(`Architecture: ${problems.length} problem(s).\n`);
     for (const problem of problems) console.error(`  ${problem}`);
-    console.error(`\nThe rule is in docs/architecture.md. ${LIST} lists what is left from before it: it only gets shorter.`);
+    console.error('\nThe rule is in docs/architecture.md.');
     process.exit(1);
   }
-  console.log(`Architecture: ${files.size} files, ${Object.values(imports).flat().length} forbidden imports left.`);
+  console.log(`Architecture: ${files.size} files follow the rule.`);
 }
