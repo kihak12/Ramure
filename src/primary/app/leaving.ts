@@ -67,14 +67,19 @@ function transfersStopped(n: number): string {
     : `${n} transfers are running. They will be stopped; the files already copied stay.`;
 }
 
+/** The line of the choices not saved in the window of the conflict editor, which closes with the main
+ *  one (guidelines, 9.26, "Its ends"); empty when there are none. */
+function choicesLost(editors: string[]): string {
+  return editors.length ? `The choices not saved in the conflict editor will be lost for good: ${editors.join(', ')}.` : '';
+}
+
 /** Closing the window: asks when something would stop. */
 export async function mayQuit({ terminals, carrying, transfers, editors, unsent }: UnderWay): Promise<boolean> {
   const lines = [
     await terminalsStopped(terminals),
     carriedCut(carrying),
     transfersStopped(transfers),
-    // The window of the conflict editor closes with the main one (guidelines, 9.26, "Its ends").
-    editors.length ? `The choices not saved in the conflict editor will be lost for good: ${editors.join(', ')}.` : '',
+    choicesLost(editors),
     // The changes not sent of the files opened elsewhere stay in their copies (guidelines, 9.24).
     ...unsent,
   ].filter(Boolean);
@@ -85,10 +90,10 @@ export async function mayQuit({ terminals, carrying, transfers, editors, unsent 
 
 /**
  * What installing an update would lose, one line each (guidelines, 9.23): the restart closes SSH
- * sessions and their tunnels, with the connections they carry, local terminals, and what a
- * repository tab does not keep.
+ * sessions and their tunnels, with the connections they carry, local terminals, the window of the
+ * conflict editor, and what a repository tab does not keep.
  */
-async function restartLosses({ terminals, remote, tunnels, carrying, transfers, unsent, repos }: UnderWay): Promise<string[]> {
+async function restartLosses({ terminals, remote, tunnels, carrying, transfers, editors, unsent, repos }: UnderWay): Promise<string[]> {
   const sessions = remote === 1 ? '1 SSH session will be closed' : `${remote} SSH sessions will be closed`;
   const withThem = tunnels ? `, and ${tunnels} tunnel${tunnels === 1 ? '' : 's'} with ${remote === 1 ? 'it' : 'them'}` : '';
   return [
@@ -97,6 +102,7 @@ async function restartLosses({ terminals, remote, tunnels, carrying, transfers, 
     carriedCut(carrying),
     await terminalsStopped(terminals),
     transfersStopped(transfers),
+    choicesLost(editors),
     ...unsent,
     ...repos.flatMap((repo) => [
       repo.busy ? `Git is working in ${repo.name}. Restarting now would stop it.` : '',

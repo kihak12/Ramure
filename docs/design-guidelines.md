@@ -2949,6 +2949,8 @@ next start does not bring back.
     words of "Quit Ramure?" (9.15); where there is no way to know, on Windows: "3 terminals are
     open. Whatever runs in them will be stopped and its output lost.";
   - "2 transfers are running. They will be stopped; the files already copied stay." (9.24);
+  - "The choices not saved in the conflict editor will be lost for good: price.txt.", with the
+    words of "Quit Ramure?", for an editor in its own window (9.26, "Its ends");
   - "Changes to nginx.conf were not sent to staging. Your copy stays at …", one line per file
     (9.24);
   - "The commit message in workshop will be lost.";
@@ -3563,9 +3565,10 @@ files of the same operation open there too, until the operation ends.
   Under it, Escape closes the window too, and Ctrl + Shift + W does nothing: the choices can go
   nowhere. "Abort…" says it then: "The choices not saved in the conflict editor are lost too."
   Closing the main window closes the editor's, after the question of the quit, which names its
-  choices not saved and says they are lost for good. When the window cannot open, the editor stays
-  in the main window, and the notification says so with the reason. Closed, the window gives the
-  keyboard to the row of its file, otherwise the first row of the changes, otherwise the graph.
+  choices not saved and says they are lost for good; "Restart and install…" says it the same way
+  (9.23). When the window cannot open, the editor stays in the main window, and the notification
+  says so with the reason. Closed, the window gives the keyboard to the row of its file, otherwise
+  the first row of the changes, otherwise the graph.
 
 **The header**, one line: the merge icon in `--warn`, the path of the file in the code font, and
 under it what is left, then what git did on its own: "2 conflicts to decide · 4 changes merged by
