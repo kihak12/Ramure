@@ -117,9 +117,11 @@ What was settled there holds for the next contexts:
 database, a keyring, a disk or a server: `MemoryFs` even cuts its connection in the middle of a
 file. They are adapters like the others, but the use cases are in the other crate, which cannot
 depend on `ramure`: `domain/lib.rs` therefore builds this folder too, for its tests only. An
-adapter keeps its own tests, on a real file or a real server. In the interface, `npm test` gives the
-use cases the ports of `src/secondary/memory/`: `scripts/repository.test.mjs`, `scripts/files.test.mjs`
-and `scripts/sessions.test.mjs`. Its clock only moves when the test says so.
+adapter keeps its own tests, on a real file or a real server; one that starts a script of its own
+writes it with `secondary/script.rs`, or Linux may refuse to start it while other tests run. In the
+interface, `npm test` gives the use cases the ports of `src/secondary/memory/`:
+`scripts/repository.test.mjs`, `scripts/files.test.mjs` and `scripts/sessions.test.mjs`. Its clock
+only moves when the test says so.
 
 ## What the domain may use
 
