@@ -1698,6 +1698,10 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   commit, describes the message and "Commit" for a screen reader (`aria-describedby`), as the
   notes of a reworded commit do (9.25): "Commit" is disabled while something is missing, so Tab
   does not reach it, and the message is where the keyboard is.
+- **The force push of an amend**, when the last commit is already on the remote (9.25), is said
+  under "Amend last commit" as soon as it is ticked. It is announced as it comes (11), not again
+  when the panel is only drawn again. It also describes the message and "Commit", before what is
+  said under the message.
 - **The message takes what is typed while git works**, an automatic fetch included (9.13). It is
   locked only from its own commit to the history read again after it, as a reworded message is while
   it is saved (9.25), and nothing is said under it then: the lists are still those of before. During
@@ -3509,7 +3513,7 @@ as an address is in a sentence (9.21):
   this one is replayed and gets a new SHA."
 - A commit already on the remote, in a box on `--warn-soft` with the warning icon, 8 px corners
   (5): "This commit is already on the remote: after rewording it, you will have to force push."
-  The amend of the panel of the changes says it the same way, "…after amending it…".
+  The amend of the panel of the changes says it the same way, "…after amending it…" (9.14).
 
 **When it cannot be done**, "Reword" is disabled, and its tooltip says why, as its description
 for a screen reader and the hint of the menu item do; the palette says "cannot be reworded here",
