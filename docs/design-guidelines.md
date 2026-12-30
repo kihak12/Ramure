@@ -1677,9 +1677,10 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   picks the line, or lets go of it; Shift with any of these keys extends the choice; Enter
   stages what is picked, or the whole hunk when nothing is. A line of the diff is a band across
   the card: its ring has square corners.
-- **The lines picked stay picked**, and the keyboard cursor stays on its line, as long as the diff
-  of their file is the same: staging, unstaging or discarding another file does not touch them. A
-  diff that changed, by the lines just staged for instance, starts again with no line picked.
+- **The lines picked stay picked**, and the keyboard cursor stays on its line, while their diff
+  stays open and reads the same: staging, unstaging or discarding another file does not touch them.
+  A diff that changed, by the lines just staged for instance, starts again with no line picked, as
+  does one opened again.
 - When only one half of a modified line is picked, the removed line or the added one, a warning
   says so under the lines: a box on a `--warn-soft` background, with the warning icon and a
   button that picks the other half. It sits under the lines so that they do not move while they

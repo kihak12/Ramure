@@ -1,7 +1,7 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity';
   import { fly } from 'svelte/transition';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import Choice from '../ui/Choice.svelte';
   import { focusBack, focusLost } from '../ui/focus';
   import Icon from '../ui/Icon.svelte';
@@ -121,9 +121,11 @@
       if (focusLost() && linesEl?.isConnected) focusBack(linesEl);
     });
   });
-  // The lines picked are known outside the diff, and forgotten when it closes (9.14).
+  // The lines picked are known outside the diff, and forgotten when it closes (9.14). Told when they
+  // change here, not when they are forgotten there: the lines just staged.
   $effect(() => {
-    onpick?.(canSelect ? [...selected] : []);
+    const lines = canSelect ? [...selected] : [];
+    untrack(() => onpick?.(lines));
   });
   $effect(() => () => onpick?.([]));
 
