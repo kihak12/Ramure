@@ -303,6 +303,7 @@
           file={repo.editor.file}
           {restore}
           onmove={moveEditor}
+          onmodified={(modified) => (repo.editor.modified = modified)}
         />
       {/if}
     </div>
