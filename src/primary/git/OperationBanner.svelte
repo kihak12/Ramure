@@ -7,7 +7,7 @@
   import Icon from '../ui/Icon.svelte';
   import { OPERATION, type Repo } from './repo.svelte';
   import { motion } from '../ui/motion';
-  import { abortOperation } from './actions';
+  import { abortOperation, skipCommit } from './actions';
   import { announcer } from '../ui/announce.svelte';
 
   /** `window`: the banner of the window of the conflict editor, whose list is beside the editor
@@ -85,7 +85,7 @@
       <Icon name="play" size={14} /> Continue
     </button>
     {#if operation !== 'merge'}
-      <button class="btn" type="button" disabled={repo.locked} onclick={() => void ended(repo.operate('skip'))} title="Leave out the current commit and move on to the next one">
+      <button class="btn" type="button" disabled={repo.locked} onclick={() => void ended(skipCommit(repo))} title="Leave out the current commit and move on to the next one">
         <Icon name="skip" size={14} /> Skip
       </button>
     {/if}
