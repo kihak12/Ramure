@@ -15,7 +15,10 @@
   import { prefs, savePrefs } from '../settings/prefs.svelte';
   import { announcer } from '../ui/announce.svelte';
 
-  let { repo }: { repo: Repo } = $props();
+  /** `uid`: what the ids of the commit box start with, given by the view of the tab and not made here:
+   *  a commit that leaves changes draws the panel again, and `commit()`, in the panel that left, finds
+   *  the new message by its id. */
+  let { repo, uid }: { repo: Repo; uid: string } = $props();
 
   const status = $derived(repo.status!);
   const busy = $derived(repo.locked);
@@ -63,10 +66,10 @@
   });
   // The hint is that of the lines picked: the button that stages them goes beside it, and nowhere else.
   const pickedHint = $derived(!busy && !conflicts.length && !!picked && !status.staged.length && !repo.amend);
-  const describedBy = $derived([leftOut && 'commit-left-out', blocker && 'commit-blocker'].filter(Boolean).join(' ') || undefined);
+  const describedBy = $derived([leftOut && `${uid}-left-out`, blocker && `${uid}-blocker`].filter(Boolean).join(' ') || undefined);
 
-  /** The commit message that can be reached: the panel of another tab has one too. */
-  const messageField = () => usable('#commit-message');
+  /** The commit message of this tab, if it can be reached. */
+  const messageField = () => usable(`#${uid}-message`);
 
   /** "Stage N lines" of the commit box: the lines picked in the diff, as its own button does; the
    *  button gone, the keyboard goes to the message, the next step (9.14). */
@@ -252,8 +255,8 @@
         <span>This commit is already on the remote: after amending it, you will have to force push.</span>
       </p>
     {/if}
-    <label class="label" for="commit-message">Commit message</label>
-    <MessageField id="commit-message" bind:value={repo.message} onkeydown={onKey} disabled={busy}>
+    <label class="label" for="{uid}-message">Commit message</label>
+    <MessageField id="{uid}-message" bind:value={repo.message} onkeydown={onKey} disabled={busy}>
       {#snippet notes()}
         {#snippet stage()}
           <button class="btn ghost small" type="button" onclick={() => void stagePicked()}>Stage {lines(picked)}</button>
@@ -261,14 +264,14 @@
         {#if leftOut}
           <!-- "Commit" would leave out the lines picked: a warning, with what stages them (9.14). -->
           <div class="hint">
-            <p id="commit-left-out" class="why small warned"><Icon name="warning" size={14} /><span>{leftOut}</span></p>
+            <p id="{uid}-left-out" class="why small warned"><Icon name="warning" size={14} /><span>{leftOut}</span></p>
             {@render stage()}
           </div>
         {/if}
         {#if blocker}
           <div class="hint">
             <!-- Ctrl + Enter refused: an icon is added to the color, and the text is said again at each press. -->
-            <p id="commit-blocker" class="why small" class:nudged>
+            <p id="{uid}-blocker" class="why small" class:nudged>
               {#key nudged}
                 {#if nudged}<Icon name="warning" size={14} />{/if}
                 <span>{blocker}</span>

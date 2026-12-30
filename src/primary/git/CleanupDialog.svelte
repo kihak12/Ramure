@@ -10,6 +10,8 @@
   // Deleting in one go the local branches whose work has landed in main (guidelines, 9.30).
 
   let { repo }: { repo: Repo } = $props();
+  // Each tab has its dialog, even closed: the ids belong to each.
+  const uid = $props.id();
 
   let element = $state<HTMLDialogElement>();
   let audit = $state.raw<Audit | null>(null);
@@ -57,7 +59,10 @@
 
   // What the dialog says, in the order it shows it, for a screen reader that lands on "Cancel" (9.10).
   const described = $derived(
-    ['cleanup-intro', compared && 'cleanup-compared', (failure || empty) && 'cleanup-state', warning && 'cleanup-warning'].filter(Boolean).join(' '),
+    ['intro', compared && 'compared', (failure || empty) && 'state', warning && 'warning']
+      .filter(Boolean)
+      .map((part) => `${uid}-${part}`)
+      .join(' '),
   );
 
   /** Why the branch can go, under its name. */
@@ -160,7 +165,7 @@
 
 <dialog
   bind:this={element}
-  aria-labelledby="cleanup-title"
+  aria-labelledby="{uid}-title"
   aria-describedby={described}
   oncancel={(e) => {
     e.preventDefault();
@@ -171,20 +176,20 @@
 >
   <form class="box" onsubmit={remove}>
     <header>
-      <h2 id="cleanup-title">Clean up branches</h2>
+      <h2 id="{uid}-title">Clean up branches</h2>
       <div class="intro">
-        <p id="cleanup-intro">Only local branches are deleted. Nothing changes on the remote.</p>
-        {#if compared}<p id="cleanup-compared">Compared with {compared}.</p>{/if}
+        <p id="{uid}-intro">Only local branches are deleted. Nothing changes on the remote.</p>
+        {#if compared}<p id="{uid}-compared">Compared with {compared}.</p>{/if}
       </div>
     </header>
 
     <div class="list">
       {#if failure}
-        <p class="bad" id="cleanup-state" role="alert"><Icon name="warning" size={14} /><span>{failure}</span></p>
+        <p class="bad" id="{uid}-state" role="alert"><Icon name="warning" size={14} /><span>{failure}</span></p>
       {:else if !audit}
         <p class="reading" role="status"><span class="spinner" aria-hidden="true"></span><span>Looking at the branches…</span></p>
       {:else if empty}
-        <p class="none" id="cleanup-state">No branch to clean up: every branch is the current one or still in progress.</p>
+        <p class="none" id="{uid}-state">No branch to clean up: every branch is the current one or still in progress.</p>
       {:else}
         {#if merged.length}
           <label class="group">
@@ -214,7 +219,7 @@
     {#if warning}
       <div class="warning" role="alert">
         <Icon name="warning" />
-        <p id="cleanup-warning">{warning}</p>
+        <p id="{uid}-warning">{warning}</p>
       </div>
     {/if}
 

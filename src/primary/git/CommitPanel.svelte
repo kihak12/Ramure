@@ -217,11 +217,11 @@
           label="Commit message"
           rows={5}
           disabled={saving}
-          describedby={check.pushed || check.replayed || (check.head && staged) ? 'reword-notes' : undefined}
+          describedby={check.pushed || check.replayed || (check.head && staged) ? `${uid}-notes` : undefined}
         >
           {#snippet notes()}
             <!-- What saving does: it describes the field and the main button (guidelines, 9.25). -->
-            <div class="notes" id="reword-notes">
+            <div class="notes" id="{uid}-notes">
             {#if check.head && staged}
               <p class="note">The {staged === 1 ? 'staged file is' : `${numFmt.format(staged)} staged files are`} not part of this commit.</p>
             {/if}
@@ -246,7 +246,7 @@
                 type="button"
                 disabled={!!unsaved || saving}
                 title={unsaved || 'Ctrl + Enter'}
-                aria-describedby={check.pushed || check.replayed || (check.head && staged) ? 'reword-notes' : undefined}
+                aria-describedby={check.pushed || check.replayed || (check.head && staged) ? `${uid}-notes` : undefined}
                 onclick={() => void repo.rewording.save()}
               >
                 {saving ? 'Saving…' : 'Save message'}
