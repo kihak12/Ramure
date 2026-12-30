@@ -9,11 +9,9 @@ This document is the reference for where the code goes and what it may use, in R
 document disagree, this document is right; a rule changes here first, then in
 `scripts/check-architecture.mjs`.
 
-**The interface is on its way there.** The Rust code follows this rule. In the interface, what is
-outside the window is behind secondary ports, but the stores still hold rules that belong to the
-domain: until its use cases and its primary ports exist, a store calls the secondary ports itself.
-Some folders of `primary` also use one another against the table below: those imports are listed in
-`scripts/architecture-exceptions.json` ([what is left](#what-is-left)).
+**The interface is almost there.** The Rust code follows this rule, and so do the rules of the
+interface. Some folders of `src/primary` still use one another against the table below: those imports
+are listed in `scripts/architecture-exceptions.json` ([what is left](#what-is-left)).
 
 ## Three folders, one rule
 
@@ -123,7 +121,9 @@ What was settled there holds for the next contexts:
 database, a keyring, a disk or a server: `MemoryFs` even cuts its connection in the middle of a
 file. They are adapters like the others, but the use cases are in the other crate, which cannot
 depend on `ramure`: `domain/lib.rs` therefore builds this folder too, for its tests only. An
-adapter keeps its own tests, on a real file or a real server.
+adapter keeps its own tests, on a real file or a real server. In the interface, `npm test` gives the
+use cases the ports of `src/secondary/memory/`: `scripts/repository.test.mjs`, `scripts/files.test.mjs`
+and `scripts/sessions.test.mjs`. Its clock only moves when the test says so.
 
 ## What the domain may use
 
@@ -134,7 +134,8 @@ adapter keeps its own tests, on a real file or a real server.
   own, `ramure-domain`: any other crate does not even compile there. Adding one is a decision, and
   it is named here.
 - **In TypeScript:** no package, not even Svelte. A file of the domain is plain TypeScript that
-  Node can read, so that `npm test` tests it.
+  Node can read, so that `npm test` tests it: it names the extension of the files whose values it
+  imports, and uses neither `enum` nor a parameter property, which Node cannot erase.
 
 ## The interface
 
@@ -158,12 +159,35 @@ In `src/secondary/`, each technology is in one folder, and nowhere else:
 | `tauri` | `@tauri-apps/*`: the core, with one adapter per context; the pickers of the system; the windows |
 | `storage` | `localStorage`: what is kept from one launch to the next |
 | `worker` | the worker that compares two texts |
+| `system` | the clock and the identifiers of the browser |
+| `memory` | nothing: the ports in memory, for the tests of the use cases |
 
-**How a screen gets its ports.** `src/primary/app/ports.ts` holds them, by their types only:
-`ports.git`, `ports.picker`… `src/compose.ts` builds the adapters and puts them there. It is the
-first import of `main.ts`, since the settings are read as their module loads, before the first
-paint. The components of `primary/ui` know no port: what they need comes with what they are given,
-such as the picker behind the "Browse…" button of a dialog.
+**How a screen gets its ports.** `src/primary/app/ports.ts` holds them, by their types only: the
+primary ports in `ramure` (`ramure.transfers`, `ramure.undoing`), the secondary ones in `ports`
+(`ports.git`, `ports.picker`). `src/compose.ts` builds the adapters, gives them to the use cases,
+and puts both there. It is the first import of `main.ts`, since the settings are read as their
+module loads, before the first paint. The components of `primary/ui` know no port: what they need
+comes with what they are given, such as the picker behind the "Browse…" button of a dialog.
+
+**How a store and a use case share their work.** `Repo`, `Files` and `Ssh` are the stores of the three
+modules. A store holds what is shown, and what is only about the screen: the words of the dialogs and
+of the notifications, the keyboard, what is open.
+
+- **The state a use case works on is an interface of the domain, which the store implements.**
+  `Repo implements OpenRepository`, `Files implements Explorer`, `Ssh implements OpenSessions`. The store
+  gives itself to the use case, `ramure.changes.commit(this, …)`, and its runes show what the use case
+  writes in it. A test gives a plain object.
+- **What a use case adds to a list, it reads again from the list before changing it.** The runes
+  follow the objects that a list holds, not the one that was given to it.
+- **What the user is asked or told in the middle of an action is the `talk` of that state.** A copy
+  finds names already there: it calls `talk.replace` with the facts, and obeys the answer. The store
+  writes the question.
+- **A refusal or a result that the screen has to act on is an answer; the rest is an `Error`** whose
+  message is for the user. A push that the remote rejects is an answer: a force push may be offered.
+- **What carries no rule is asked of the secondary port:** a diff, a list for a picker, a new folder. A
+  use case that only passes a call along would add nothing.
+- **What is true without asking anything outside is a function of the model,** which a component may
+  call itself: `visible(pane)`, `rewordCheck(commit, …)`.
 
 **How a shared component follows a setting.** It does not know the settings either.
 `src/primary/ui/look.ts` says what the shared components need to know, such as the format of the dates,
@@ -189,7 +213,7 @@ so does a command that no adapter calls.
 ## Where to put new code
 
 - **Something the user can ask for:** a method of a primary port, its use case, and an adapter in
-  `primary` that calls the port.
+  `primary` that calls the port: a command in Rust, a store in the interface.
 - **Something Ramure needs from outside** (a program, a file, a server): a method of a secondary
   port, and an adapter in `secondary`.
 - **A decision:** in `domain`, with a test. If a component or a command holds an `if` that is about
@@ -210,7 +234,8 @@ covers.
 It reads imports, not intentions. It does not see:
 
 - a path asked for its state (`path.exists()`), which reaches the disk without `std::fs`;
-- the current time (`SystemTime::now()`, `Date.now()`), which the domain takes from its clock;
+- the current time (`SystemTime::now()`, `Date.now()`) and the timers, which the domain takes from its
+  clock;
 - the rest of the browser (`window`, `document`) in a file of `src/domain`;
 - a type exported again by a module that may use it.
 

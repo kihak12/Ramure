@@ -62,10 +62,12 @@ test('after a lost connection, the tunnels of the session and those stopped are 
   await tunnels.stop(all, session, 'web');
   tunnels.closeAll(session, true);
   assert.deepEqual([core.listening.size, session.tunnels.live, states()], [0, false, { db: 'stopped', web: 'stopped', tmp: 'stopped' }]);
+  tunnels.startAll(all, session);
+  await settled();
   // Another group: what is still said of the old one is not heard.
   core.say('g', 'db', { state: 'failed', error: 'Late.' });
-  assert.equal(states().db, 'stopped');
-  tunnels.startAll(all, session);
+  // Nor does saving the host start what the user stopped.
+  await all.save({ ...all.hosts[0] });
   await settled();
   assert.deepEqual(states(), { db: 'listening', web: 'stopped', tmp: 'listening' });
   // The end of the session: the next one starts afresh.
