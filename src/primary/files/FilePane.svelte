@@ -11,6 +11,7 @@
   import { count } from '../../domain/hosts/model/types';
   import ConnectPanel from './ConnectPanel.svelte';
   import LocationPicker from './LocationPicker.svelte';
+  import { copyPath, newFile, newFolder, remove, rename } from './actions';
   import { files } from './files.svelte';
   import { MAX_PANES, SYSTEM, visible, type Dragged, type Pane, type SortBy } from '../../domain/files/model/pane';
   import { droppedPaths } from './drop';
@@ -315,7 +316,7 @@
           // Enter held down copies once.
           e.preventDefault();
           if (e.repeat) return;
-          files.send(pane, selected.has(entry.name) ? [...pane.selected] : [entry.name]);
+          files.drops.send(pane, selected.has(entry.name) ? [...pane.selected] : [entry.name]);
         }
         return;
       case 'Backspace':
@@ -325,13 +326,13 @@
       case 'F2':
         if (entry) {
           e.preventDefault();
-          void files.rename(pane, entry);
+          void rename(pane, entry);
         }
         return;
       case 'Delete':
         if (pane.selected.length) {
           e.preventDefault();
-          void files.remove(pane, [...pane.selected]);
+          void remove(pane, [...pane.selected]);
         }
         return;
       case 'F5':
@@ -369,7 +370,7 @@
   $effect(() => {
     void rows.length;
     void parent;
-    if (pane.current !== null || band || files.drag || !listEl || document.activeElement !== listEl) return;
+    if (pane.current !== null || band || files.drops.drag || !listEl || document.activeElement !== listEl) return;
     onListFocus();
   });
 
@@ -378,11 +379,11 @@
     files.focused = pane.key;
     // A press on the empty part takes the selection away: the focus that follows keeps it so.
     if (band) return;
-    if (pane.current === null && rows.length && !files.drag) {
+    if (pane.current === null && rows.length && !files.drops.drag) {
       pane.current = rows[0].name;
       pane.anchor = rows[0].name;
       if (!pane.selected.length) pane.selected = [rows[0].name];
-    } else if (pane.current === null && parent !== null && !files.drag) {
+    } else if (pane.current === null && parent !== null && !files.drops.drag) {
       // A folder with only its parent row starts on it: the ring shows where the keyboard is (9.24).
       pane.current = UP;
     }
@@ -534,13 +535,13 @@
       if (other.key === pane.key || !files.place(other)) continue;
       const same = files.samePlace(pane, other);
       const dragged = { paneKey: pane.key, names };
-      const refusal = files.refusal(dragged, other, other.path);
+      const refusal = files.drops.refusal(dragged, other, other.path);
       out.push({
         label: `${same ? 'Move' : 'Copy'} to ${files.label(other)} · ${other.path}`,
         icon: same ? 'folder' : 'copy',
         disabled: !!refusal,
         hint: refusal || undefined,
-        run: () => void files.drop(dragged, other, other.path),
+        run: () => void files.drops.drop(dragged, other, other.path),
       });
     }
     return out;
@@ -548,7 +549,7 @@
 
   /** The tooltip of a row: its name, and, opened in another program, what that means (9.24). */
   function rowTitle(entry: Entry): string {
-    const watch = files.watchOf(pane, entry.name);
+    const watch = files.opened.watchOf(pane, entry.name);
     if (!watch) return entry.name;
     return watch.pending
       ? `${entry.name} · Changed in another program, not sent to ${watch.label} yet.`
@@ -566,26 +567,26 @@
     const send = sendItems(names);
     // A file opens in another program, from this machine for now (guidelines, 9.24, "Opening a file").
     const why = single ? undefined : 'Select one file to open it.';
-    const watched = single ? files.watchOf(pane, entry.name) : undefined;
+    const watched = single ? files.opened.watchOf(pane, entry.name) : undefined;
     const opening = entry.dir
       ? []
       : [
-          { label: 'Open', icon: 'file' as const, disabled: !!why, hint: why, run: () => void files.openFile(pane, entry) },
-          { label: 'Open with…', disabled: !!why, hint: why, run: () => void files.openWith(pane, entry) },
-          ...(watched ? [{ label: 'Stop watching', icon: 'stop' as const, run: () => void files.stopWatching(watched) }] : []),
+          { label: 'Open', icon: 'file' as const, disabled: !!why, hint: why, run: () => void files.opened.open(pane, entry) },
+          { label: 'Open with…', disabled: !!why, hint: why, run: () => void files.opened.openWith(pane, entry) },
+          ...(watched ? [{ label: 'Stop watching', icon: 'stop' as const, run: () => void files.opened.stop(watched) }] : []),
           { separator: true } as const,
         ];
     menu.open(e, [
       ...(single && entry.dir ? [{ label: 'Open', icon: 'folder' as const, run: () => files.open(pane, entry) }, { separator: true } as const] : []),
       ...opening,
       ...(send.length ? [...send, { separator: true } as const] : []),
-      { label: 'Rename…', icon: 'pencil', keys: 'F2', disabled: !single, hint: single ? undefined : 'Select one item to rename it.', run: () => void files.rename(pane, entry) },
-      { label: 'New folder…', icon: 'folder-plus', run: () => void files.mkdir(pane) },
-      { label: 'New file…', icon: 'file-plus', run: () => void files.touch(pane) },
-      { label: 'Copy path', icon: 'copy', disabled: !single, run: () => void files.copyPath(pane, entry) },
+      { label: 'Rename…', icon: 'pencil', keys: 'F2', disabled: !single, hint: single ? undefined : 'Select one item to rename it.', run: () => void rename(pane, entry) },
+      { label: 'New folder…', icon: 'folder-plus', run: () => void newFolder(pane) },
+      { label: 'New file…', icon: 'file-plus', run: () => void newFile(pane) },
+      { label: 'Copy path', icon: 'copy', disabled: !single, run: () => void copyPath(pane, entry) },
       terminalItem(entry),
       { separator: true },
-      { label: names.length === 1 ? 'Delete…' : `Delete ${names.length} items…`, icon: 'trash', keys: 'Delete', danger: true, run: () => void files.remove(pane, names) },
+      { label: names.length === 1 ? 'Delete…' : `Delete ${names.length} items…`, icon: 'trash', keys: 'Delete', danger: true, run: () => void remove(pane, names) },
     ]);
   }
 
@@ -601,8 +602,8 @@
     if (e.target instanceof Element && e.target.closest('.row:not(.up)')) return;
     if (!ready || !pane.location) return;
     menu.open(e, [
-      { label: 'New folder…', icon: 'folder-plus', run: () => void files.mkdir(pane) },
-      { label: 'New file…', icon: 'file-plus', run: () => void files.touch(pane) },
+      { label: 'New folder…', icon: 'folder-plus', run: () => void newFolder(pane) },
+      { label: 'New file…', icon: 'file-plus', run: () => void newFile(pane) },
       { label: 'Refresh', icon: 'refresh', keys: 'F5', run: () => void files.refresh(pane) },
       terminalItem(),
       { label: pane.hidden ? 'Hide hidden files' : 'Show hidden files', icon: 'eye', run: () => toggleHidden() },
@@ -628,13 +629,13 @@
   // A drag that ends anywhere, canceled with Escape or dropped elsewhere, ends in the source pane
   // only: the other panes let go of where it would have landed.
   $effect(() => {
-    if (!files.drag) over = null;
+    if (!files.drops.drag) over = null;
   });
 
   function dragStart(e: DragEvent, entry: Entry) {
     if (!selected.has(entry.name)) selectOnly(entry.name);
     takeKeyboard();
-    files.drag = { paneKey: pane.key, names: [...pane.selected] };
+    files.drops.drag = { paneKey: pane.key, names: [...pane.selected] };
     if (e.dataTransfer) {
       e.dataTransfer.effectAllowed = 'copyMove';
       e.dataTransfer.setData('text/plain', pane.selected.map((n) => joinPath(pane.path, n)).join('\n'));
@@ -642,26 +643,26 @@
   }
 
   function dragEnd() {
-    files.drag = null;
+    files.drops.drag = null;
     over = null;
   }
 
   /** Where the pointer of a drag aims in this pane: a folder row, or the folder the pane shows.
    *  The drag is one of rows of a pane, or one of files of the system (guidelines, 9.24). */
   function aim(e: DragEvent, dropping = false) {
-    const dragged = files.drag ?? files.fromSystem(e, dropping);
+    const dragged = files.drops.drag ?? files.drops.fromSystem(e, dropping);
     if (!dragged || !pane.location) return null;
     const row = e.target instanceof Element ? e.target.closest<HTMLElement>('.row') : null;
     // The parent row receives the drop into the parent folder (guidelines, 9.24).
     if (row?.classList.contains('up') && parent !== null) {
-      return { dragged, dest: parent, into: UP, named: nameOf(parent) || parent, refusal: files.refusal(dragged, pane, parent), copy: e.ctrlKey };
+      return { dragged, dest: parent, into: UP, named: nameOf(parent) || parent, refusal: files.drops.refusal(dragged, pane, parent), copy: e.ctrlKey };
     }
     const entry = row ? rows[Number(row.dataset.index)] : undefined;
     // A folder row receives the drop into it, unless it is one of the rows dragged.
     const intoRow = entry?.dir && !(dragged.paneKey === pane.key && dragged.names.includes(entry.name));
     const dest = intoRow && entry ? joinPath(pane.path, entry.name) : pane.path;
     const into = intoRow && entry ? entry.name : null;
-    return { dragged, dest, into, named: into, refusal: files.refusal(dragged, pane, dest), copy: e.ctrlKey };
+    return { dragged, dest, into, named: into, refusal: files.drops.refusal(dragged, pane, dest), copy: e.ctrlKey };
   }
 
   function dragOver(e: DragEvent) {
@@ -690,7 +691,7 @@
    *  WebKitGTK does not always say so. The page hears no pointer while a drag lasts, so the first
    *  move after it lets go of where it would have landed. */
   function endOutsideDrag() {
-    if (over && !files.drag) over = null;
+    if (over && !files.drops.drag) over = null;
   }
 
   /** The drop aims where the pointer is now, whatever the last `dragover` said. */
@@ -701,19 +702,19 @@
     // The keyboard follows the files, into the pane that receives them; while the drag lasts, the
     // focus it gives selects no first row (9.24).
     if (aimed && !aimed.refusal) {
-      files.drag = aimed.dragged;
+      files.drops.drag = aimed.dragged;
       takeKeyboard();
     }
-    files.drag = null;
+    files.drops.drag = null;
     if (!aimed || aimed.refusal) return;
     // From the system: its paths are read now, while the drop lasts, and the files always copied.
-    if (aimed.dragged.paneKey === SYSTEM) void files.upload(droppedPaths(e), pane, aimed.dest);
-    else void files.drop(aimed.dragged, pane, aimed.dest, e.ctrlKey);
+    if (aimed.dragged.paneKey === SYSTEM) void files.drops.upload(droppedPaths(e), pane, aimed.dest);
+    else void files.drops.drop(aimed.dragged, pane, aimed.dest, e.ctrlKey);
   }
 
-  const dragging = $derived(files.drag?.paneKey === pane.key ? new Set(files.drag.names) : null);
+  const dragging = $derived(files.drops.drag?.paneKey === pane.key ? new Set(files.drops.drag.names) : null);
   const footDrop = $derived(
-    over ? (over.refusal || files.verb(over.dragged, pane, over.named, over.copy)) : '',
+    over ? (over.refusal || files.drops.verb(over.dragged, pane, over.named, over.copy)) : '',
   );
 
   // Said through the regions kept in the page, which a reader notices when they are filled
@@ -725,7 +726,7 @@
   let wasOpening: string[] = [];
   $effect(() => {
     const prefix = `${pane.key}:`;
-    const now = files.opening.filter((k) => k.startsWith(prefix));
+    const now = files.opened.opening.filter((k) => k.startsWith(prefix));
     for (const k of now) if (!wasOpening.includes(k)) announcer.say(`Opening ${k.slice(prefix.length).split(/[\\/]/).pop()}…`);
     wasOpening = now;
   });
@@ -873,10 +874,10 @@
       <button class="icon-btn toggle" type="button" aria-label="Show hidden files" title="Show hidden files" aria-pressed={pane.hidden} disabled={!ready} onclick={toggleHidden}>
         <Icon name="eye" size={16} />
       </button>
-      <button class="icon-btn" type="button" aria-label="New folder…" title="New folder…" disabled={!ready} onclick={() => void files.mkdir(pane)}>
+      <button class="icon-btn" type="button" aria-label="New folder…" title="New folder…" disabled={!ready} onclick={() => void newFolder(pane)}>
         <Icon name="folder-plus" size={16} />
       </button>
-      <button class="icon-btn" type="button" aria-label="New file…" title="New file…" disabled={!ready} onclick={() => void files.touch(pane)}>
+      <button class="icon-btn" type="button" aria-label="New file…" title="New file…" disabled={!ready} onclick={() => void newFile(pane)}>
         <Icon name="file-plus" size={16} />
       </button>
     </div>
@@ -955,7 +956,7 @@
           {/if}
           {#each rows as entry, i (entry.name)}
             {@const picked = selected.has(entry.name)}
-            {@const watch = files.watchOf(pane, entry.name)}
+            {@const watch = files.opened.watchOf(pane, entry.name)}
             <!-- The list keeps the focus and points to its current row (guidelines, 9.6). -->
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             <!-- svelte-ignore a11y_interactive_supports_focus -->
@@ -972,21 +973,21 @@
               title={rowTitle(entry)}
               draggable="true"
               onclick={(e) => click(e, entry)}
-              ondblclick={() => (entry.dir ? files.open(pane, entry) : files.send(pane, [entry.name]))}
+              ondblclick={() => (entry.dir ? files.open(pane, entry) : files.drops.send(pane, [entry.name]))}
               oncontextmenu={(e) => rowMenu(e, entry)}
               ondragstart={(e) => dragStart(e, entry)}
               ondragend={dragEnd}
             >
               <!-- Downloaded to be opened: the waiting ring in place of its icon (guidelines, 8 and 9.24). -->
               <span class="kind" class:dir={entry.dir} aria-hidden="true">
-                {#if files.opening.includes(`${pane.key}:${joinPath(pane.path, entry.name)}`)}<span class="spinner"></span>{:else}{#if entry.dir}<Icon name="folder" size={16} />{:else}<FileIcon name={entry.name} />{/if}{/if}
+                {#if files.opened.opening.includes(`${pane.key}:${joinPath(pane.path, entry.name)}`)}<span class="spinner"></span>{:else}{#if entry.dir}<Icon name="folder" size={16} />{:else}<FileIcon name={entry.name} />{/if}{/if}
               </span>
               <span class="fname">
                 <span class="label-text">{entry.name}</span>
                 {#if entry.kind === 'link'}<span class="link">link</span>{/if}
                 <!-- Downloaded, or opened in another program: a word, never a ring or a color alone
                      (guidelines, 8 and 9.24). -->
-                {#if files.opening.includes(`${pane.key}:${joinPath(pane.path, entry.name)}`)}
+                {#if files.opened.opening.includes(`${pane.key}:${joinPath(pane.path, entry.name)}`)}
                   <span class="link">opening…</span>
                 {:else if watch}
                   <span class="link" class:unsent={watch.pending}>{watch.pending ? 'not sent' : 'open'}</span>

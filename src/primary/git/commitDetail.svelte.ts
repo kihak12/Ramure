@@ -2,10 +2,10 @@
 
 import { tick } from 'svelte';
 import { ramure } from '../app/ports';
+import { errorText } from '../ui/errors';
 import type { Repo } from './repo.svelte';
 import type { CommitDetail } from '../../domain/git/model/types';
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export class SelectedDetail {
   data = $state.raw<CommitDetail | null>(null);

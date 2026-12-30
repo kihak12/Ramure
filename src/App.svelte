@@ -41,8 +41,8 @@
     remote: ssh.remote,
     tunnels: ssh.tunnelsRunning,
     carrying: ssh.carrying(),
-    transfers: files.running,
-    unsent: files.unsent,
+    transfers: files.card.running,
+    unsent: files.opened.unsent,
     editors: workspace.unsavedChoices,
     repos: workspace.openRepos,
   });
@@ -54,7 +54,7 @@
       try {
         if (!(await mayQuit(underWay()))) return false;
         await closeEditorWindows(workspace.tabs.map((tab) => tab.repo));
-        await files.cleanCopies();
+        await files.opened.clean();
       } catch {
         /* let it close */
       }
@@ -198,7 +198,7 @@
   // Files dragged from the system go to the pane of a host only (guidelines, 9.24): anywhere else,
   // they are refused, and the page never opens a dropped file in place of the window.
   function refuseFiles(e: DragEvent) {
-    if (e.type === 'drop') files.outside = null;
+    if (e.type === 'drop') files.drops.outside = null;
     if (e.defaultPrevented || !fromSystem(e)) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
@@ -207,7 +207,7 @@
   /** A drag that leaves the window: the paths of the next one are not these. */
   function leaveWindow(e: DragEvent) {
     const out = e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight;
-    if (e.relatedTarget === null && out) files.outside = null;
+    if (e.relatedTarget === null && out) files.drops.outside = null;
   }
 </script>
 

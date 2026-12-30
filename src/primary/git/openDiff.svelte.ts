@@ -3,6 +3,7 @@
 
 import { tick } from 'svelte';
 import { focusSoon, usable as visibleOne } from '../ui/focus';
+import { errorText } from '../ui/errors';
 import { besideList, placeOf, rowAt } from './fileLists';
 import type { Repo } from './repo.svelte';
 import type { Diff, FileChange } from '../../domain/git/model/types';
@@ -19,7 +20,6 @@ export interface OpenFile {
 /** What opened a diff: the row, its list and its place in it, and the view of the repository. */
 type Opener = { element: HTMLElement; list: HTMLElement | null; at: number; view: Element | null; panel: Element | null };
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export class OpenDiff {
   file = $state<OpenFile | null>(null);

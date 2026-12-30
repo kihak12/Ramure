@@ -13,6 +13,7 @@ import { OpenDiff } from './openDiff.svelte';
 import { Rewording } from './rewording.svelte';
 import { toasts } from '../ui/toasts.svelte';
 import { ports, ramure } from '../app/ports';
+import { errorText } from '../ui/errors';
 import { revealDetail } from './layout.svelte';
 import { prefs } from '../settings/prefs.svelte';
 import type { Settings } from '../../domain/settings/model/settings';
@@ -54,7 +55,6 @@ export const OPERATION: Record<Operation, string> = {
   revert: 'Revert',
 };
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The last actions, as the components follow them. */
 class Steps implements UndoHistory {

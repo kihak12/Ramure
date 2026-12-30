@@ -5,12 +5,12 @@ import { ramure } from '../app/ports';
 import { announcer } from '../ui/announce.svelte';
 import { focusWithRing } from '../ui/focus';
 import { toasts } from '../ui/toasts.svelte';
+import { errorText } from '../ui/errors';
 import { revealDetail } from './layout.svelte';
 import type { Repo } from './repo.svelte';
 import { rewordCheck, type RewordCheck } from '../../domain/git/model/history';
 import type { CommitRow, Reworded } from '../../domain/git/model/types';
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
 
 export class Rewording {

@@ -6,9 +6,9 @@ import { openInWindow } from './editorWindow.svelte';
 import { placeOf } from './fileLists';
 import type { Repo } from './repo.svelte';
 import { toasts } from '../ui/toasts.svelte';
+import { errorText } from '../ui/errors';
 import type { ConflictFile, FileChange, Status } from '../../domain/git/model/types';
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export class ConflictEditing {
   /** File open in the conflict editor. */
