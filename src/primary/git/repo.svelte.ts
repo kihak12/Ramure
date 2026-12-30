@@ -357,7 +357,8 @@ export class Repo implements OpenRepository {
     return this.#mutate(async () => {
       const status = await this.git((git) => git.applyLines(text, lines, staged));
       // Staged: no longer to be said as left out of the commit, before the diff is read again (9.14).
-      this.diff.pick([]);
+      // Lines picked meanwhile in the diff of another file are not those.
+      if (this.diff.data === data) this.diff.pick([]);
       return status;
     });
   }
