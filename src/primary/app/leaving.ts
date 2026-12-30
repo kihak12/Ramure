@@ -20,7 +20,8 @@ export interface UnderWay {
   transfers: number;
   /** One line for each file opened in another program whose changes were not sent (9.24). */
   unsent: string[];
-  /** The files whose choices are not saved in the window of the conflict editor (9.26). */
+  /** The files whose choices are not saved in the conflict editor, in its window or in the main one
+   *  (9.26). */
   editors: string[];
   repos: OpenRepo[];
 }
@@ -67,8 +68,8 @@ function transfersStopped(n: number): string {
     : `${n} transfers are running. They will be stopped; the files already copied stay.`;
 }
 
-/** The line of the choices not saved in the window of the conflict editor, which closes with the main
- *  one (guidelines, 9.26, "Its ends"); empty when there are none. */
+/** The line of the choices not saved in the conflict editor, whose own window closes with the main one
+ *  (guidelines, 9.26, "Its ends"); empty when there are none. */
 function choicesLost(editors: string[]): string {
   return editors.length ? `The choices not saved in the conflict editor will be lost for good: ${editors.join(', ')}.` : '';
 }
@@ -90,8 +91,8 @@ export async function mayQuit({ terminals, carrying, transfers, editors, unsent 
 
 /**
  * What installing an update would lose, one line each (guidelines, 9.23): the restart closes SSH
- * sessions and their tunnels, with the connections they carry, local terminals, the window of the
- * conflict editor, and what a repository tab does not keep.
+ * sessions and their tunnels, with the connections they carry, local terminals, the conflict
+ * editor, and what a repository tab does not keep.
  */
 async function restartLosses({ terminals, remote, tunnels, carrying, transfers, editors, unsent, repos }: UnderWay): Promise<string[]> {
   const sessions = remote === 1 ? '1 SSH session will be closed' : `${remote} SSH sessions will be closed`;

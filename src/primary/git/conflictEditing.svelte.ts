@@ -15,6 +15,8 @@ export class ConflictEditing {
   /** The window of the conflict editor, while it is open: the file it has, and whether choices
    *  are not saved there (guidelines, 9.26, "Its own window"). */
   window = $state.raw<{ label: string; file: string | null; modified: boolean } | null>(null);
+  /** Whether choices are not saved in the editor of the main window, on `file`: the editor says it. */
+  modified = $state(false);
   /** The editor went to its window during this operation: the next files open there too. */
   preferWindow = false;
   /** What the editor carries back from its window, read once as it opens in the main window. */
@@ -29,6 +31,13 @@ export class ConflictEditing {
 
   constructor(repo: Repo) {
     this.#repo = repo;
+  }
+
+  /** The file whose choices are not saved, wherever the editor is; null when nothing would be lost
+   *  (guidelines, 9.26, "Its ends"). */
+  get unsaved(): string | null {
+    if (this.window) return this.window.modified ? this.window.file : null;
+    return this.modified ? (this.file?.path ?? null) : null;
   }
 
   /** The file open in the editor may have been resolved or discarded in the meantime. */

@@ -1731,8 +1731,8 @@ own, under its graph (9.20).
   "Quit". The text agrees with the number of terminals:
   "Programs are running in 2 terminals. They will be stopped and their output lost." It also says
   what else would stop or stay, each on a line of its own (9.10): the connections open through
-  the tunnels of SSH sessions (below, "Tunnels"), a transfer of the Files module, the choices of a
-  conflict editor in its window (9.26), a change not sent of a file opened elsewhere, whose copy
+  the tunnels of SSH sessions (below, "Tunnels"), a transfer of the Files module, the choices not
+  saved in a conflict editor (9.26), a change not sent of a file opened elsewhere, whose copy
   stays (9.24).
 - On Windows, the application cannot tell whether a program runs. The tab of one terminal, which
   the user is looking at, closes without a question; closing the window, or the tab of a
@@ -2950,7 +2950,7 @@ next start does not bring back.
     open. Whatever runs in them will be stopped and its output lost.";
   - "2 transfers are running. They will be stopped; the files already copied stay." (9.24);
   - "The choices not saved in the conflict editor will be lost for good: price.txt.", with the
-    words of "Quit Ramure?", for an editor in its own window (9.26, "Its ends");
+    words of "Quit Ramure?", wherever the editor is (9.26, "Its ends");
   - "Changes to nginx.conf were not sent to staging. Your copy stays at …", one line per file
     (9.24);
   - "The commit message in workshop will be lost.";
@@ -3566,9 +3566,10 @@ files of the same operation open there too, until the operation ends.
   nowhere. "Abort…" says it then: "The choices not saved in the conflict editor are lost too."
   Closing the main window closes the editor's, after the question of the quit, which names its
   choices not saved and says they are lost for good; "Restart and install…" says it the same way
-  (9.23). When the window cannot open, the editor stays in the main window, and the notification
-  says so with the reason. Closed, the window gives the keyboard to the row of its file, otherwise
-  the first row of the changes, otherwise the graph.
+  (9.23). Both name the choices of an editor in the main window too, which may be out of sight,
+  under another tab, another module or the settings. When the window cannot open, the editor stays
+  in the main window, and the notification says so with the reason. Closed, the window gives the
+  keyboard to the row of its file, otherwise the first row of the changes, otherwise the graph.
 
 **The header**, one line: the merge icon in `--warn`, the path of the file in the code font, and
 under it what is left, then what git did on its own: "2 conflicts to decide · 4 changes merged by
