@@ -1,0 +1,24 @@
+// The log of a session: the name of its file, its first line, and the line that marks a resumed
+// connection (guidelines, 9.15, "The log of a session").
+
+const two = (n: number) => String(n).padStart(2, '0');
+/** `11:05 PM`, the American time (guidelines, section 12), built by hand: `Intl` puts a narrow
+ *  no-break space before AM and PM, which the interface does not write. */
+const time = (d: Date) => `${d.getHours() % 12 || 12}:${two(d.getMinutes())} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
+
+/** `test-server_2026-11-11_23-05-12.log`: a character that a file name cannot hold becomes
+ *  "_". The seconds tell apart two tabs of the same host. */
+export function fileName(name: string, d: Date): string {
+  const safe = name.trim().replace(/[^\p{L}\p{N}._-]+/gu, '_').replace(/^[._]+/, '') || 'session';
+  const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}_${two(d.getHours())}-${two(d.getMinutes())}-${two(d.getSeconds())}`;
+  return `${safe}_${stamp}.log`;
+}
+
+/** "Log of test-server, started Nov 11, 2026 at 11:05 PM"; `title` says of what. */
+export function header(title: string, d: Date): string {
+  const day = d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+  return `${title}, started ${day} at ${time(d)}`;
+}
+
+/** The line that marks a lost connection coming back, in the same file. */
+export const resumed = (d: Date) => `— connection lost, resumed at ${time(d)} —`;

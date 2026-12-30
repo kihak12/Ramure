@@ -14,7 +14,8 @@
   import { announcer } from '../ui/announce.svelte';
   import ProgressBar from '../ui/ProgressBar.svelte';
   import { count } from '../../domain/hosts/model/types';
-  import { files, type Transfer } from './files.svelte';
+  import { files } from './files.svelte';
+  import type { Transfer } from '../../domain/files/model/transfer';
   import { sizeOf } from '../../domain/files/model/types';
   import { speed, spokenPace, spokenSpeed, timeLeft, took } from '../../domain/files/model/speed';
 

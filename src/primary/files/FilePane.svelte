@@ -10,7 +10,8 @@
   import { count } from '../../domain/hosts/model/types';
   import ConnectPanel from './ConnectPanel.svelte';
   import LocationPicker from './LocationPicker.svelte';
-  import { files, MAX_PANES, SYSTEM, visible, type Dragged, type Pane, type SortBy } from './files.svelte';
+  import { files } from './files.svelte';
+  import { MAX_PANES, SYSTEM, visible, type Dragged, type Pane, type SortBy } from '../../domain/files/model/pane';
   import { droppedPaths } from './drop';
   import { joinPath, nameOf, parentPath, segments, size, type Entry } from '../../domain/files/model/types';
   import { fullDate, shortDate } from './dates';
@@ -134,7 +135,7 @@
     e.preventDefault();
     const wanted = typed.trim();
     if (!wanted) return;
-    const failed = await files.list(pane, wanted, undefined, undefined, true);
+    const failed = await files.list(pane, wanted, { keep: true });
     if (failed) {
       pathError = failed;
       return;

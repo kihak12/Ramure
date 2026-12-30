@@ -2,27 +2,9 @@
 // stops the shells, and with them a development server or a long build (guidelines, sections
 // 9.15 and 9.20).
 
-import { ports } from '../app/ports';
+import { ramure } from '../app/ports';
 import { dialogs } from '../ui/dialogs.svelte';
 import type { Session } from './ssh.svelte';
-
-/**
- * What runs in `sessions`. `programs`: the terminals where a program runs, other than the shell.
- * `unknown`: those whose shell runs with no way to know more (on Windows).
- */
-async function running(sessions: Session[]) {
-  const open = sessions.flatMap((s) => (s.kind === 'local' && s.localId !== undefined ? [s.localId] : []));
-  if (!open.length) return { programs: 0, unknown: 0 };
-  try {
-    const busy = await ports.sessions.busy(open);
-    return { programs: busy.filter((b) => b === true).length, unknown: busy.filter((b) => b === null).length };
-  } catch {
-    // The core does not answer: there is no way to know. As on Windows, the repository and the
-    // window then ask, and the tab of a single terminal, which the user is looking at, closes
-    // without a question.
-    return { programs: 0, unknown: open.length };
-  }
-}
 
 const LOST = 'and its output lost';
 
@@ -68,9 +50,10 @@ export function mayCloseTab(session: Session, connections: number): Promise<bool
   return session.kind === 'local' ? mayCloseTerminal(session) : mayEndSession(session, connections, 'close');
 }
 
-/** Closing the tab of a local terminal: ask only when a program is known to run in it. */
+/** Closing the tab of a local terminal: ask only when a program is known to run in it. Without a way
+ *  to know, it closes: the user is looking at it. */
 export async function mayCloseTerminal(session: Session): Promise<boolean> {
-  const { programs } = await running([session]);
+  const { programs } = await ramure.terminals.running([session]);
   if (!programs) return true;
   return dialogs.confirm({
     title: 'Close this terminal?',
@@ -85,7 +68,7 @@ export async function mayCloseTerminal(session: Session): Promise<boolean> {
  * program runs in them, and also when there is no way to know and a shell is open.
  */
 export async function mayCloseRepo(name: string, sessions: Session[]): Promise<boolean> {
-  const { programs, unknown } = await running(sessions);
+  const { programs, unknown } = await ramure.terminals.running(sessions);
   if (!programs && !unknown) return true;
   return dialogs.confirm({
     title: `Close repository ${name}?`,
@@ -114,7 +97,7 @@ export async function mayQuit(
   unsent: string[] = [],
   carrying: Carrying[] = [],
 ): Promise<boolean> {
-  const { programs, unknown } = await running(sessions);
+  const { programs, unknown } = await ramure.terminals.running(sessions);
   const cut = carriedCut(carrying);
   if (!programs && !unknown && !transfers && !editors.length && !unsent.length && !cut) return true;
   const terminals = programs
@@ -167,7 +150,7 @@ export async function restartLosses(
   // With the words of "Quit Ramure?" (9.15, "Tunnels").
   const cut = carriedCut(carrying);
   if (cut) lines.push(cut);
-  const { programs, unknown } = await running(sessions);
+  const { programs, unknown } = await ramure.terminals.running(sessions);
   if (programs) {
     lines.push(
       programs === 1

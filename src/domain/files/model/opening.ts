@@ -38,3 +38,11 @@ export function matchFor(name: string): { match: string; label: string } {
   const ext = extensionOf(name);
   return ext ? { match: ext, label: `Always open ${ext} files with it` } : { match: name, label: `Always open files named ${name} with it` };
 }
+
+/** The exceptions once "Always open … with it" is chosen. "conf" and ".conf" are the same: it is
+ *  replaced where it stands, keeping its rank. */
+export function withException(rules: readonly OpenWith[], match: string, program: string): OpenWith[] {
+  const key = (m: string) => normalMatch(m).replace(/^\./, '');
+  const at = rules.findIndex((rule) => key(rule.match) === key(match));
+  return at < 0 ? [...rules, { match, program }] : rules.map((rule, i) => (i === at ? { match: rule.match, program } : rule));
+}

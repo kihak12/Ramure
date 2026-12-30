@@ -5,7 +5,8 @@
   import Icon from '../ui/Icon.svelte';
   import { focusWithRing } from '../ui/focus';
   import { keyringAvailable, NO_KEYRING } from '../hosts/secrets';
-  import { files, type Pane } from './files.svelte';
+  import { files } from './files.svelte';
+  import type { Pane } from '../../domain/files/model/pane';
   import { announcer } from '../ui/announce.svelte';
   import { date } from '../ui/dates';
   import { certificateReason } from '../hosts/certificate';

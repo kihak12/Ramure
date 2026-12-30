@@ -144,6 +144,14 @@ export function numbered(name: string, isDir: boolean, n = 1): string {
   return `${stem} (${n})${ext}`;
 }
 
+/** The first name that "Keep both" can give, `taken` being those already used. */
+export function freeName(name: string, isDir: boolean, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  let n = 1;
+  while (used.has(numbered(name, isDir, n))) n++;
+  return numbered(name, isDir, n);
+}
+
 /** The sentence of an error of the core. */
 export function fsMessage(e: unknown): string {
   if (e && typeof e === 'object' && 'kind' in e) {

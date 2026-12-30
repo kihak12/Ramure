@@ -15,7 +15,8 @@
   import { toasts } from '../ui/toasts.svelte';
   import { keyringAvailable, NO_KEYRING } from '../hosts/secrets';
   import { explain } from '../../domain/sessions/model/reasons';
-  import { newJournal, resumed, shown } from './journal';
+  import { newJournal, shown } from './journal';
+  import { resumed } from '../../domain/sessions/model/log';
   import { addressOf, tunnelLabel } from '../../domain/hosts/model/types';
   import type { Auth, Connected, JournalOpen, SshError } from '../../domain/sessions/model/types';
   import { firstCommands } from '../../domain/sessions/model/cd';
@@ -343,7 +344,7 @@
     if (session.journalStopped) return null;
     const previous = session.journal;
     // A lost connection that comes back goes on in its file, after a resume line.
-    if (previous?.resumable) return { path: previous.path, header: previous.header, note: previous.opened ? resumed() : null };
+    if (previous?.resumable) return { path: previous.path, header: previous.header, note: previous.opened ? resumed(new Date()) : null };
     // A new session: the header no longer speaks of the log of the previous one.
     session.journal = null;
     // Otherwise, it is a new session: a new file, for a host that records each one.

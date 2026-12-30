@@ -7,7 +7,8 @@
   import { ssh } from '../sessions/ssh.svelte';
   import { hostAddress, hostTexts, type Host } from '../../domain/hosts/model/types';
   import { matches, needleOf } from '../ui/match';
-  import { files, type Pane } from './files.svelte';
+  import { files } from './files.svelte';
+  import type { Pane } from '../../domain/files/model/pane';
 
   let { pane }: { pane: Pane } = $props();
 

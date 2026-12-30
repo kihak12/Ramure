@@ -374,9 +374,10 @@ cd src-tauri && cargo test
 npm test
 ```
 
-`npm test` runs the tests of the interface's own logic, such as the order of the lines kept from
-a conflict; Node reads the TypeScript files as they are. It also compares what the interface asks of
-the core with the commands and the events listed in `src-tauri/frozen/interface.txt`.
+`npm test` runs the tests of the interface's own logic, such as the order of the lines kept from a
+conflict, or what an undo takes back, on a git and on servers that are in memory; Node reads the
+TypeScript files as they are. It also compares what the interface asks of the core with the commands
+and the events listed in `src-tauri/frozen/interface.txt`.
 
 Every pull request runs these three commands on Windows and Ubuntu, in the workflow
 `.github/workflows/checks.yml`.
