@@ -7,7 +7,8 @@
   import { time } from '../ui/dates';
   import { focusBack } from '../ui/focus';
   import { toasts } from '../ui/toasts.svelte';
-  import { ssh, type Session, type TunnelRuntime } from './ssh.svelte';
+  import { ssh, type Session } from './ssh.svelte';
+  import type { TunnelRuntime } from '../../domain/sessions/model/tunnels';
   import TunnelForm from '../hosts/TunnelForm.svelte';
   import { count, tunnelAddress, tunnelLabel, tunnelSummary, tunnelTitle, type Tunnel } from '../../domain/hosts/model/types';
 

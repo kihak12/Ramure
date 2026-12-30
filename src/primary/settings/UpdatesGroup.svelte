@@ -9,6 +9,7 @@
   import { prefs, savePrefs } from './prefs.svelte';
   import { workspace } from '../git/workspace.svelte';
   import { mayRestart, restartLosses } from '../sessions/guard';
+  import { runningOf } from '../../domain/sessions/model/tunnels';
   import { files } from '../files/files.svelte';
   import { ssh } from '../sessions/ssh.svelte';
   import Switch from '../ui/Switch.svelte';
@@ -91,10 +92,7 @@
   async function restart() {
     if (!found || !info) return;
     const sessions = [...ssh.sessions, ...workspace.tabs.flatMap((tab) => tab.repo.terminals.sessions)];
-    const live = ['starting', 'listening', 'waiting'];
-    const tunnels = ssh.sessions
-      .filter((session) => session.kind === 'ssh')
-      .reduce((n, session) => n + ssh.tunnelsOf(session).filter((row) => live.includes(row.state.state)).length, 0);
+    const tunnels = runningOf(ssh.sessions.flatMap((session) => ssh.tunnelsOf(session))).length;
     const repos = workspace.tabs
       .filter((tab) => tab.repo.path)
       .map((tab) => ({ name: workspace.title(tab), message: tab.repo.message.trim() !== '', busy: tab.repo.busy !== '' }));

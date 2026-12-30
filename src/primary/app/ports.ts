@@ -7,6 +7,7 @@ import type { FilesCore } from '../../domain/files/ports/secondary';
 import type { AskRepository, ChangeRepository, RewriteHistory, UndoActions } from '../../domain/git/ports/primary';
 import type { GitCore } from '../../domain/git/ports/secondary';
 import type { HostsCore } from '../../domain/hosts/ports/secondary';
+import type { RunLocalTerminals, RunTunnels } from '../../domain/sessions/ports/primary';
 import type { SessionsCore } from '../../domain/sessions/ports/secondary';
 import type { SettingsStorage } from '../../domain/settings/ports/secondary';
 
@@ -20,6 +21,8 @@ export interface Ramure {
   folders: BrowseFiles;
   transfers: TransferFiles;
   copies: OpenFiles;
+  tunnels: RunTunnels;
+  terminals: RunLocalTerminals;
 }
 
 /** What is outside the window: the secondary ports. A screen asks them for what no rule is about: to

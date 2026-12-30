@@ -9,6 +9,8 @@ import { Asking } from './domain/git/use_cases/asking';
 import { Changes } from './domain/git/use_cases/changes';
 import { Rewriting } from './domain/git/use_cases/rewriting';
 import { Undoing } from './domain/git/use_cases/undoing';
+import { LocalTerminals } from './domain/sessions/use_cases/localTerminals';
+import { Tunnels } from './domain/sessions/use_cases/tunnels';
 import { connect } from './primary/app/ports';
 import { storage } from './secondary/storage/settings';
 import { clock, ids } from './secondary/system/system';
@@ -31,6 +33,8 @@ connect(
     folders: new Folders(files),
     transfers: new Transfers(files, clock, ids),
     copies: new OpenedFiles(files, desktop, clock, ids),
+    tunnels: new Tunnels(sessions, ids),
+    terminals: new LocalTerminals(sessions),
   },
   { git, hosts, sessions, files, desktop, picker, window: appWindow, diff, storage },
 );
