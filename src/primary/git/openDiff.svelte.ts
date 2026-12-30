@@ -76,7 +76,10 @@ export class OpenDiff {
     this.error = '';
     try {
       const data = await fetch();
-      if (token === this.#token) this.data = data;
+      // Read again and the same, as after another file was staged: the diff stays the one shown, with
+      // its lines picked and its keyboard cursor (guidelines, 9.14).
+      const same = data.text === this.data?.text && data.truncated === this.data.truncated;
+      if (token === this.#token && !same) this.data = data;
     } catch (e) {
       if (token === this.#token) {
         this.data = null;
