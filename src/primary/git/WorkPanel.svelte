@@ -66,6 +66,7 @@
   });
   // The hint is that of the lines picked: the button that stages them goes beside it, and nowhere else.
   const pickedHint = $derived(!busy && !conflicts.length && !!picked && !status.staged.length && !repo.amend);
+  // The sentences under the message describe it and "Commit", which Tab does not reach while disabled (9.14).
   const describedBy = $derived([leftOut && `${uid}-left-out`, blocker && `${uid}-blocker`].filter(Boolean).join(' ') || undefined);
 
   /** The commit message of this tab, if it can be reached. */
@@ -261,7 +262,7 @@
       </p>
     {/if}
     <label class="label" for="{uid}-message">Commit message</label>
-    <MessageField id="{uid}-message" bind:value={repo.message} onkeydown={onKey} disabled={busy}>
+    <MessageField id="{uid}-message" bind:value={repo.message} describedby={describedBy} onkeydown={onKey} disabled={busy}>
       {#snippet notes()}
         {#snippet stage()}
           <button class="btn ghost small" type="button" onclick={() => void stagePicked()}>Stage {lines(picked)}</button>
