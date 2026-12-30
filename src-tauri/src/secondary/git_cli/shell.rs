@@ -126,7 +126,7 @@ mod tests {
     #[cfg(unix)]
     mod unix {
         use super::super::*;
-        use std::os::unix::fs::PermissionsExt;
+        use crate::secondary::script::write_script;
         use std::path::PathBuf;
         use std::time::Instant;
 
@@ -135,8 +135,7 @@ mod tests {
             let dir = std::env::temp_dir().join(format!("ramure-shell-{name}-{}", std::process::id()));
             std::fs::create_dir_all(&dir).unwrap();
             let path = dir.join("shell");
-            std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            write_script(&path, body);
             path
         }
 

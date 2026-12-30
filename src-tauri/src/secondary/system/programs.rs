@@ -197,15 +197,15 @@ mod tests {
     #[test]
     fn the_folder_takes_its_place_among_the_arguments() {
         use std::fs;
-        use std::os::unix::fs::PermissionsExt;
 
         use ramure_domain::desktop::model::ide::{FOLDER, with_folder};
+
+        use crate::secondary::script::write_script;
 
         let dir = std::env::temp_dir().join(format!("ramure-start-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let (out, script) = (dir.join("args"), dir.join("ide.sh"));
-        fs::write(&script, format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n", out.display())).unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        write_script(&script, &format!("printf '%s\\n' \"$@\" > '{}'", out.display()));
         let command = [script.display().to_string(), "--new-window".into(), FOLDER.into(), "@@".into()];
         let (program, arguments) = with_folder(&command, "/some folder").unwrap();
         System.start(program, &arguments).unwrap();

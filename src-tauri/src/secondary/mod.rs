@@ -11,6 +11,8 @@ pub mod memory;
 pub mod openssh;
 pub mod pty;
 pub mod russh;
+#[cfg(all(test, unix))]
+pub mod script;
 pub mod sqlite;
 pub mod system;
 pub mod updater;
