@@ -26,6 +26,8 @@
 
   /** `active`: this tab is the one being looked at. */
   let { repo, active = true }: { repo: Repo; active?: boolean } = $props();
+  // Hidden tabs stay mounted: the ids belong to each view.
+  const uid = $props.id();
 
   const current = $derived(repo.current);
   // The editor moves to its own window with its choices, and comes back with them (9.26).
@@ -274,7 +276,7 @@
             <div class="pane">
               {#if current?.wip}
                 {#if repo.status}
-                  <WorkPanel {repo} />
+                  <WorkPanel {repo} {uid} />
                 {:else}
                   <p class="muted">Reading the state of the repository…</p>
                 {/if}
