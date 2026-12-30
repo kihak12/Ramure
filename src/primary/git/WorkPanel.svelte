@@ -8,6 +8,7 @@
   import { focusCenter } from './fileLists';
   import ChangesView from './ChangesView.svelte';
   import MessageField from './MessageField.svelte';
+  import { stageAll, unstageAll } from './stageAll';
   import type { Repo } from './repo.svelte';
   import type { FileChange } from '../../domain/git/model/types';
   import { motion } from '../ui/motion';
@@ -64,12 +65,15 @@
   const pickedHint = $derived(!busy && !conflicts.length && !!picked && !status.staged.length && !repo.amend);
   const describedBy = $derived([leftOut && 'commit-left-out', blocker && 'commit-blocker'].filter(Boolean).join(' ') || undefined);
 
+  /** The commit message that can be reached: the panel of another tab has one too. */
+  const messageField = () => usable('#commit-message');
+
   /** "Stage N lines" of the commit box: the lines picked in the diff, as its own button does; the
    *  button gone, the keyboard goes to the message, the next step (9.14). */
   async function stagePicked() {
     await repo.applyLines(repo.diff.picked);
     await tick();
-    focusBack(document.getElementById('commit-message'));
+    focusBack(messageField());
   }
   // Ctrl + Enter while committing is not possible: the reason is brought forward, until it changes.
   let nudged = $state(false);
@@ -116,13 +120,15 @@
   const leave = () => focusCenter(repo.terminals);
 
   /** Commits; the keyboard, dropped while the field and the button were disabled, goes back to
-   *  the message, or to the graph when the panel gave way to the new commit (guidelines, 11). */
+   *  the message; when the panel gave way to the new commit, to the graph, or to the terminal that
+   *  holds the center in its place (guidelines, 11). */
   async function commit() {
     await repo.commit();
     await tick();
     if (!focusLost()) return;
-    const field = document.getElementById('commit-message');
-    focusBack(field && !field.closest('[inert]') ? field : usable('[role="listbox"][aria-label="Commit history"]'));
+    const field = messageField();
+    if (field) focusBack(field);
+    else leave();
   }
 </script>
 
@@ -157,7 +163,7 @@
       <span class="label">Unstaged · {unstaged.length.toLocaleString('en-US')}</span>
       <!-- Lists or trees, for every list of changed files (guidelines, 9.6). -->
       <span class="view"><ChangesView /></span>
-      <button class="btn small" type="button" disabled={busy || !unstaged.length} onclick={() => void repo.stage(unstaged)}>
+      <button class="btn small" type="button" disabled={busy || !unstaged.length} onclick={() => void stageAll(repo, unstaged)}>
         Stage all
       </button>
     </header>
@@ -202,7 +208,7 @@
   <section>
     <header>
       <span class="label">Staged · {status.staged.length.toLocaleString('en-US')}</span>
-      <button class="btn small" type="button" disabled={busy || !status.staged.length} onclick={() => void repo.unstage(status.staged)}>
+      <button class="btn small" type="button" disabled={busy || !status.staged.length} onclick={() => void unstageAll(repo, status.staged)}>
         Unstage all
       </button>
     </header>

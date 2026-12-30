@@ -1167,7 +1167,10 @@ Sidebar, file lists, graph, palette results, lists inside a dialog.
   graph, or to the terminal while the graph is hidden (9.17, 11). The diff of a stash that lies
   over the graph closes then, and gives the keyboard to the row of its stash (9.14). This holds
   for the keys and for the buttons of a row, in conflict too, with the mouse as from the keyboard,
-  the ring coming only after a key.
+  the ring coming only after a key. "Stage all" and "Unstage all" empty their list too, and their
+  button is then disabled: the keyboard of the button, or of a row that left, goes the same way,
+  first to the list that received the files, whether "Stage all" came from its button, its
+  shortcut or the palette.
 - The current row carries the inner ring on the whole row, its buttons included, never cut by the
   list that scrolls. A button whose action has a key is for the mouse, out of the tab order, its
   tooltip saying the key ("Stage (Space)"). The others, those of the files in conflict, follow the
@@ -4493,15 +4496,17 @@ eye; during a scroll, the lanes that do not fit yet are cut as above.
   toolbar while git works, gets it back once enabled, if nothing else took it meanwhile. A
   control that goes, with what it did, gives the keyboard to the one that takes its place: after
   "Stage hunk", the "Stage hunk" of the next hunk, or the lines of the diff after the last; after
-  "Continue", "Skip" or "Abort…" that end an operation, the graph, the banner keeping it while
-  the operation stops again;
-  after "Show working changes", the first list of the changes; after a commit, the message, or
-  the graph when nothing is left; after an action on a file of the changes, in conflict or not,
-  its list, else the next one, else the previous one, else the graph, or the terminal while the
-  graph is hidden (9.6); after a closed tab, the tab shown in its place; after the editor of a
-  conflict closes, its file, or the next one in conflict once it is resolved, else the file just
-  resolved, now staged, else the first row of the changes, else the graph, or the terminal while
-  the graph is hidden (9.17, 9.26).
+  "Continue", "Skip" or "Abort…" that end an operation, the graph, the banner keeping it while the
+  operation stops again; after "Show working changes", the first list of the changes; after a
+  commit, the message, or, when nothing is left, the graph, or the terminal while the graph is
+  hidden (9.17); after an action on a file of the changes, in conflict or not, its list, else the
+  next one, else the previous one, else the graph, or the terminal while the graph is hidden
+  (9.6); after "Stage all" or "Unstage all", the current row of the list that received the files,
+  else that of the files in conflict, else the graph, or the terminal while the graph is hidden
+  (9.6); after a closed tab, the tab shown in its place; after the editor of a conflict closes,
+  its file, or the next one in conflict once it is resolved, else the file just resolved, now
+  staged, else the first row of the changes, else the graph, or the terminal while the graph is
+  hidden (9.17, 9.26).
   The graph that has the keyboard with its ring and loses its selected row, the working changes
   once none is left for instance, selects its first row. A target disabled while git works, the
   message field, gets the keyboard once enabled. The ring comes with it after a key, not
