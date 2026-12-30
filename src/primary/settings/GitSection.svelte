@@ -1,8 +1,17 @@
+<script module lang="ts">
+  /** What the settings ask of the open repositories. */
+  export interface OpenRepositories {
+    /** The history of one of them is being read. */
+    readonly reading: boolean;
+    /** Reads them all again. */
+    readAgain(): void;
+  }
+</script>
+
 <script lang="ts">
   import { prefs, savePrefs } from './prefs.svelte';
   import { AUTO_FETCH, DEFAULTS, type ChangesView, type DiffMode, type GraphStyle, type Settings } from '../../domain/settings/model/settings';
   import type { PullMode } from '../../domain/git/model/types';
-  import { workspace } from '../git/workspace.svelte';
   import Choice from '../ui/Choice.svelte';
   import Select from '../ui/Select.svelte';
   import DiffPreview from './DiffPreview.svelte';
@@ -10,6 +19,9 @@
   import SectionHeader from './SectionHeader.svelte';
   import SettingRow from './SettingRow.svelte';
   import IdeGroup from './IdeGroup.svelte';
+
+  /** The open repositories, which this page does not know (docs/architecture.md). */
+  let { repositories }: { repositories: OpenRepositories } = $props();
 
   const FIELDS = ['autoFetch', 'pullMode', 'graphStyle', 'limit', 'diffMode', 'changesView'] as const satisfies readonly (keyof Settings)[];
   // An IDE hidden from the tab row differs from the defaults too; a program added by hand does not (9.18).
@@ -55,13 +67,11 @@
   }
 
   // The number of commits loaded changes what each open repository has read: they are all read again.
-  const reloading = $derived(workspace.tabs.some((tab) => tab.repo.loading));
+  const reloading = $derived(repositories.reading);
   function setLimit(limit: number) {
     if (limit === prefs.limit) return;
     savePrefs({ limit });
-    for (const tab of workspace.tabs) {
-      if (tab.repo.result) void tab.repo.load(tab.repo.result.repo, false);
-    }
+    repositories.readAgain();
   }
 
   type GitSettings = Pick<Settings, (typeof FIELDS)[number]>;

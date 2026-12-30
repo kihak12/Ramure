@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { gitCommands } from './primary/git/commands';
   import { workspace } from './primary/git/workspace.svelte';
-  import { mayQuit } from './primary/sessions/guard';
+  import { mayQuit, type UnderWay } from './primary/app/leaving';
   import { sshCommands } from './primary/sessions/commands';
   import { ssh } from './primary/sessions/ssh.svelte';
   import GitWorkspace from './primary/git/GitWorkspace.svelte';
@@ -28,22 +28,33 @@
   import SettingsPage from './primary/settings/SettingsPage.svelte';
   import { settingsPage } from './primary/app/settingsPage.svelte';
   import { prefs } from './primary/settings/prefs.svelte';
+  import type { Host } from './domain/hosts/model/types';
   import type { Module } from './domain/settings/model/settings';
   import { updates } from './primary/app/updates.svelte';
   import { keepFocusInDialogs, keepFocusThroughDisabling, remember, rescue } from './primary/ui/focus';
   import { closeEditorWindows, listenEditorWindows } from './primary/git/editorWindow.svelte';
   import { ides } from './primary/settings/ide.svelte';
 
+  /** What is under way in the modules, and would stop with Ramure. */
+  const underWay = (): UnderWay => ({
+    terminals: [...ssh.sessions, ...workspace.terminals],
+    remote: ssh.remote,
+    tunnels: ssh.tunnelsRunning,
+    carrying: ssh.carrying(),
+    transfers: files.card.running,
+    unsent: files.opened.unsent,
+    editors: workspace.unsavedChoices,
+    repos: workspace.openRepos,
+  });
+
   // Closing the window stops every local terminal: if a program runs in one, ask first.
   // An error must never prevent quitting: when in doubt, the window closes.
   onMount(() => {
     const stop = ports.window.onClosing(async () => {
       try {
-        const locals = [...ssh.sessions, ...workspace.tabs.flatMap((tab) => tab.repo.terminals.sessions)];
-        const editors = workspace.tabs.flatMap((tab) => (tab.repo.editorWindow?.modified && tab.repo.editorWindow.file ? [tab.repo.editorWindow.file] : []));
-        if (!(await mayQuit(locals, files.running, editors, files.unsent, ssh.carrying()))) return false;
+        if (!(await mayQuit(underWay()))) return false;
         await closeEditorWindows(workspace.tabs.map((tab) => tab.repo));
-        await files.cleanCopies();
+        await files.opened.clean();
       } catch {
         /* let it close */
       }
@@ -63,7 +74,7 @@
 
   // Updates (guidelines, 9.23): what this copy is, then the automatic check.
   onMount(() => {
-    void updates.start(() => prefs.updateCheck);
+    void updates.start(() => prefs.updateCheck, underWay);
     return () => updates.stop();
   });
 
@@ -91,6 +102,14 @@
   const toggleSettings = () => settingsPage.toggle('general');
 
   const show = (module: Module) => modules.show(module);
+
+  // A module never imports one that its folder may not use (docs/architecture.md): what it asks of it
+  // is given here, where all of them are known.
+  /** "Browse files" on a host of the book: the Files module, with this host in a pane (guidelines, 9.24). */
+  function browse(host: Host) {
+    show('files');
+    files.browse(host);
+  }
   /** The tooltip of a button of the rail: its name, then its shortcut (guidelines, 9.1). */
   const tip = (name: string, id: string) => (keys.binding(id) ? `${name} (${display(keys.binding(id))})` : name);
 
@@ -179,7 +198,7 @@
   // Files dragged from the system go to the pane of a host only (guidelines, 9.24): anywhere else,
   // they are refused, and the page never opens a dropped file in place of the window.
   function refuseFiles(e: DragEvent) {
-    if (e.type === 'drop') files.outside = null;
+    if (e.type === 'drop') files.drops.outside = null;
     if (e.defaultPrevented || !fromSystem(e)) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
@@ -188,7 +207,7 @@
   /** A drag that leaves the window: the paths of the next one are not these. */
   function leaveWindow(e: DragEvent) {
     const out = e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight;
-    if (e.relatedTarget === null && out) files.outside = null;
+    if (e.relatedTarget === null && out) files.drops.outside = null;
   }
 </script>
 
@@ -228,7 +247,7 @@
   <!-- The views stay mounted: an SSH session survives a visit to the graph or to the settings. -->
   <main>
     <section class="pane" class:hidden={shown !== 'git'} inert={shown !== 'git'} bind:this={sections.git} use:remember><GitWorkspace active={shown === 'git'} /></section>
-    <section class="pane" class:hidden={shown !== 'ssh'} inert={shown !== 'ssh'} bind:this={sections.ssh} use:remember><SshWorkspace active={shown === 'ssh'} /></section>
+    <section class="pane" class:hidden={shown !== 'ssh'} inert={shown !== 'ssh'} bind:this={sections.ssh} use:remember><SshWorkspace active={shown === 'ssh'} {browse} /></section>
     <section class="pane" class:hidden={shown !== 'files'} inert={shown !== 'files'} aria-label="Files" bind:this={sections.files} use:remember
       ><FilesWorkspace /></section
     >
@@ -236,7 +255,7 @@
       ><CompareWorkspace /></section
     >
     <section class="pane" class:hidden={shown !== 'settings'} inert={shown !== 'settings'} aria-label="Settings" bind:this={sections.settings} use:remember
-      ><SettingsPage /></section
+      ><SettingsPage repositories={workspace} /></section
     >
   </main>
 </div>

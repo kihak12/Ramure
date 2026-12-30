@@ -28,7 +28,7 @@
   const shortDate = (ms: number) => dateTime(ms);
   const numFmt = new Intl.NumberFormat('en-US');
 
-  const detail = $derived(repo.detail);
+  const detail = $derived(repo.detail.data);
   const body = $derived(detail ? detail.message.split('\n').slice(1).join('\n').trim() : '');
   // The description joined to the width of the panel, its trailers set apart (guidelines, 9.27).
   const view = $derived(readMessage(body));
@@ -92,8 +92,8 @@
   });
 
   // --- Rewording (guidelines, 9.25) ---------------------------------------------------------
-  const check = $derived(repo.rewordCheck(commit));
-  const draft = $derived(repo.reword?.sha === commit.sha ? repo.reword : null);
+  const check = $derived(repo.rewording.check(commit));
+  const draft = $derived(repo.rewording.draft?.sha === commit.sha ? repo.rewording.draft : null);
   const editing = $derived(!!draft);
   const saving = $derived(repo.busy === 'reword');
   const staged = $derived(repo.status?.staged.length ?? 0);
@@ -102,7 +102,7 @@
   // The whole message, once the detail of the commit is read: the draft starts from it.
   $effect(() => {
     // The detail of this commit, not that of the one looked at before.
-    if (!draft || draft.text !== null || !detail || repo.detailFor !== repo.currentKey) return;
+    if (!draft || draft.text !== null || !detail || repo.detail.of !== repo.currentKey) return;
     draft.text = detail.message;
     draft.original = detail.message;
   });
@@ -110,9 +110,9 @@
   // Each request to reword gives the keyboard to the field, the caret at the end of the first
   // line, where a typo most often is; a draft taken up again too (guidelines, 9.25).
   $effect(() => {
-    const ask = repo.rewordAsk;
-    if (ask === repo.rewordServed || draft?.text == null) return;
-    repo.rewordServed = ask;
+    const ask = repo.rewording.asked;
+    if (ask === repo.rewording.served || draft?.text == null) return;
+    repo.rewording.served = ask;
     void tick().then(() => {
       if (!field) return;
       const end = field.value.split('\n')[0].length;
@@ -125,10 +125,10 @@
   // a warning with its icon (the repository announces it). It goes with the commit: the panel is
   // mounted again for each commit (`{#key}` in RepoView), so the next one starts with none
   // (guidelines, 9.1 and 9.25).
-  let refused = untrack(() => repo.rewordRefused);
+  let refused = untrack(() => repo.rewording.refused);
   let tried = $state(false);
   $effect(() => {
-    const count = repo.rewordRefused;
+    const count = repo.rewording.refused;
     if (count <= refused) return;
     refused = count;
     tried = true;
@@ -146,10 +146,10 @@
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      repo.cancelReword();
+      repo.rewording.cancel();
     } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      if (!unsaved) void repo.saveReword();
+      if (!unsaved) void repo.rewording.save();
     }
   }
 
@@ -197,7 +197,7 @@
         disabled={!!check.reason || repo.locked}
         title={check.reason || 'Give this commit a new message (F2 in the graph)'}
         aria-describedby={check.reason && !repo.locked ? `${uid}-why` : undefined}
-        onclick={() => repo.startReword()}>Reword</button
+        onclick={() => repo.rewording.start()}>Reword</button
       >
       <!-- Why it is disabled, for a screen reader: the panel does not say it at rest (9.25). -->
       {#if check.reason && !repo.locked}<span id="{uid}-why" hidden>{check.reason}</span>{/if}
@@ -240,14 +240,14 @@
           {/snippet}
           {#snippet actions()}
             <span class="buttons">
-              <button class="btn small" type="button" disabled={saving} onclick={() => repo.cancelReword()}>Cancel</button>
+              <button class="btn small" type="button" disabled={saving} onclick={() => repo.rewording.cancel()}>Cancel</button>
               <button
                 class="btn primary small"
                 type="button"
                 disabled={!!unsaved || saving}
                 title={unsaved || 'Ctrl + Enter'}
                 aria-describedby={check.pushed || check.replayed || (check.head && staged) ? 'reword-notes' : undefined}
-                onclick={() => void repo.saveReword()}
+                onclick={() => void repo.rewording.save()}
               >
                 {saving ? 'Saving…' : 'Save message'}
               </button>
@@ -307,8 +307,8 @@
 
   <hr />
   <div class="zone">
-    {#if repo.detailError}
-      <p class="err" role="alert">{repo.detailError}</p>
+    {#if repo.detail.error}
+      <p class="err" role="alert">{repo.detail.error}</p>
     {:else if detail}
       <div class="files-head">
         <span class="heading">Changed files · {numFmt.format(detail.files.length)}</span>
@@ -329,8 +329,8 @@
             <FileList
               files={detail.files}
               tree={prefs.changesView === 'tree'}
-              active={repo.openFile?.key.startsWith('c:') ? repo.openFile.key.slice(2) : null}
-              onopen={(f) => repo.openCommitDiff(f)}
+              active={repo.diff.file?.key.startsWith('c:') ? repo.diff.file.key.slice(2) : null}
+              onopen={(f) => repo.diff.openCommit(f)}
             />
           {/key}
         </div>

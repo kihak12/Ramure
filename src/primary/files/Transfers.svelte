@@ -34,7 +34,7 @@
   // A copy that starts is said: its row comes already filled, and its first state would not be
   // read; its later states are, in the region of its row (guidelines, 11).
   $effect(() => {
-    for (const t of files.transfers) {
+    for (const t of files.card.rows) {
       if (started.has(t.id)) continue;
       started.add(t.id);
       if (running(t)) announcer.say(`Copying ${t.title}…`);
@@ -91,17 +91,17 @@
   function retry(t: Transfer) {
     // The changes of a watched file are sent again in the same row: nothing to wait for.
     if (t.watch === undefined) {
-      retrying = { before: new Set(files.transfers.filter((o) => o.id !== t.id).map((o) => String(o.id))) };
+      retrying = { before: new Set(files.card.rows.filter((o) => o.id !== t.id).map((o) => String(o.id))) };
       // The copy started again lasts until it ends; one that is over with no row came to nothing
       // (it could not start, every name was skipped): the keyboard goes on as after a row that goes.
-      void files.retry(t).finally(() => {
+      void files.card.retry(t).finally(() => {
         if (!retrying) return;
         retrying = null;
         giveBack();
       });
       return;
     }
-    void files.retry(t);
+    void files.card.retry(t);
   }
 
   $effect(() => {
@@ -124,7 +124,7 @@
 
   /** The bar takes the color of the result once it has ended (guidelines, 9.24). */
   const TONE = { waiting: 'warn', counting: 'accent', copying: 'accent', done: 'ok', incomplete: 'warn', failed: 'bad', canceled: 'muted' } as const;
-  const finished = $derived(files.transfers.some((t) => !running(t) && t.state !== 'waiting'));
+  const finished = $derived(files.card.rows.some((t) => !running(t) && t.state !== 'waiting'));
 
   const percent = (t: Transfer) =>
     t.state === 'counting' || t.state === 'waiting' ? null : t.progress.bytesTotal ? Math.min(100, (t.progress.bytesDone / t.progress.bytesTotal) * 100) : t.state === 'done' ? 100 : 0;
@@ -169,11 +169,11 @@
 
 <section class="transfers" aria-label="Transfers" bind:this={cardEl} onfocusin={noteFocus} onfocusout={leaving}>
   <header>
-    <span class="label count">Transfers · {files.transfers.length}</span>
-    <button class="btn ghost small" type="button" disabled={!finished} onclick={() => files.clearFinished()}>Clear finished</button>
+    <span class="label count">Transfers · {files.card.rows.length}</span>
+    <button class="btn ghost small" type="button" disabled={!finished} onclick={() => files.card.clearFinished()}>Clear finished</button>
   </header>
   <ul>
-    {#each files.transfers as t (t.id)}
+    {#each files.card.rows as t (t.id)}
       {@const more = details(t)}
       <!-- A result to act on sits on a tinted box (guidelines, 9.24). -->
       <li data-transfer={t.id} class:warn={t.state === 'incomplete' || t.state === 'waiting'} class:bad={t.state === 'failed'}>
@@ -198,7 +198,7 @@
             <span class="bar"></span>
             <!-- Not in the cell of the amounts, which clips: the ring of the button stays whole (11). -->
             <span class="send"
-              ><button class="btn small" type="button" data-send={t.id} aria-label="Send changes of {t.title}" onclick={() => void files.sendChanges(t)}
+              ><button class="btn small" type="button" data-send={t.id} aria-label="Send changes of {t.title}" onclick={() => void files.opened.send(t)}
                 >Send changes</button
               ></span
             >
@@ -224,11 +224,11 @@
             {/if}
           {/if}
           {#if t.state === 'waiting'}
-            <button class="icon-btn" type="button" aria-label="Stop watching {t.title}" title="Stop watching" onclick={() => void files.stopWatchingOf(t)}>
+            <button class="icon-btn" type="button" aria-label="Stop watching {t.title}" title="Stop watching" onclick={() => void files.opened.stopOf(t)}>
               <Icon name="stop" size={14} />
             </button>
           {:else if running(t)}
-            <button class="icon-btn" type="button" aria-label="Cancel transfer of {t.title}" title="Cancel transfer" onclick={() => files.cancel(t)}>
+            <button class="icon-btn" type="button" aria-label="Cancel transfer of {t.title}" title="Cancel transfer" onclick={() => files.card.cancel(t)}>
               <Icon name="stop" size={14} />
             </button>
           {:else if t.state === 'failed'}
@@ -236,7 +236,7 @@
               <Icon name="refresh" size={14} />
             </button>
           {:else}
-            <button class="icon-btn" type="button" aria-label="Remove transfer of {t.title}" title="Remove" onclick={() => files.dismiss(t)}>
+            <button class="icon-btn" type="button" aria-label="Remove transfer of {t.title}" title="Remove" onclick={() => files.card.dismiss(t)}>
               <Icon name="x" size={14} />
             </button>
           {/if}

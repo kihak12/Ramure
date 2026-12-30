@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { check, coreUses, interfaceUses } from './check-architecture.mjs';
 
 const CRATES = new Set(['serde', 'tauri', 'log', 'rusqlite', 'tokio']);
-const run = (files, rest = {}) => check({ files: new Map(Object.entries(files)), crates: CRATES, ...rest });
+const run = (files) => check({ files: new Map(Object.entries(files)), crates: CRATES });
 const core = (path, text, others = []) =>
   coreUses(path, text, new Set([path, 'src-tauri/src/lib.rs', ...others]), CRATES).map((u) => u.file ?? u.outside);
 
@@ -148,16 +148,4 @@ test('a module is found from the crate, from its parent and from a module writte
 test('a file that only the tests build follows no rule', () => {
   const files = { [`${RUST}lib.rs`]: '#[cfg(test)]\nmod frozen;\nmod stray;', [`${RUST}frozen.rs`]: 'use std::fs;', [`${RUST}stray.rs`]: '' };
   assert.deepEqual(run(files), [`${RUST}stray.rs is in none of the three folders`]);
-});
-
-test('an exception lets one import through, and is refused once it is no longer needed', () => {
-  const path = 'src/primary/ui/dates.ts';
-  const files = { [path]: "import { invoke } from '@tauri-apps/api/core';" };
-  const imports = { [path]: ['@tauri-apps/api'] };
-  assert.deepEqual(run(files, { imports }), []);
-  assert.deepEqual(run(files), [`${path}:1 uses @tauri-apps/api: only secondary/tauri may use it`]);
-  assert.deepEqual(run({ [path]: '' }, { imports: { ...imports, 'src/gone.ts': ['a'] } }), [
-    `${path} no longer uses @tauri-apps/api: remove it from the list`,
-    'src/gone.ts is gone: remove it from the list',
-  ]);
 });

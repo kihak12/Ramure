@@ -1,26 +1,11 @@
-// State of the SSH module: host book, keys, and open terminals, remote or local.
+// State of the SSH module: the open terminals, remote or local, and the tunnels of the sessions.
 
-import { tick } from 'svelte';
-import { ports, ramure } from '../app/ports';
-import { dialogs } from '../ui/dialogs.svelte';
+import { ramure } from '../app/ports';
 import { toasts } from '../ui/toasts.svelte';
-import type { Carrying } from './guard';
-import { secretsHeld } from '../hosts/secrets';
-import { lastOfAccount, passwordOf } from '../../domain/hosts/model/account';
-import { addressOf, listenOf, type Host, type ImportSource, type KeyInfo, type Tunnel } from '../../domain/hosts/model/types';
+import { book } from '../hosts/book.svelte';
+import { addressOf, listenOf, type Host, type Tunnel } from '../../domain/hosts/model/types';
 import { freeTitle, type OpenSession, type OpenSessions, type TunnelTalk } from '../../domain/sessions/model/session';
-import { connectionsOf, noTunnels, pausedSentence, tunnelsOf, type SessionTunnel } from '../../domain/sessions/model/tunnels';
-import { focusWithRing } from '../ui/focus';
-
-/** PuTTY keeps its sessions in the registry on Windows, in files on Linux. */
-const onWindows = typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent);
-
-/** The file picker of each source: its title and the kind of file. */
-const PICKER: Record<ImportSource, { title: string; name: string; extensions: string[] }> = {
-  ramure: { title: 'Choose a file of hosts', name: 'Hosts of Ramure', extensions: ['json'] },
-  filezilla: { title: 'Choose a FileZilla export', name: 'FileZilla export', extensions: ['xml'] },
-  putty: { title: 'Choose an export of the sessions of PuTTY', name: 'Registry export', extensions: ['reg'] },
-};
+import { connectionsOf, noTunnels, pausedSentence, runningOf, tunnelsOf, type Carrying, type SessionTunnel } from '../../domain/sessions/model/tunnels';
 
 export interface Session extends OpenSession {
   /** Id of the tab (not the same as that of the connection on the Rust side). */
@@ -93,154 +78,26 @@ export function localSession(cwd: string, siblings: Session[]): Session {
   };
 }
 
-const message = (e: unknown) => (typeof e === 'string' ? e : e instanceof Error ? e.message : String(e));
-
 class Ssh implements OpenSessions {
-  hosts = $state.raw<Host[]>([]);
-  keys = $state.raw<KeyInfo[]>([]);
-  /** User of the machine, offered when a host does not give one. */
-  defaultUser = $state('');
-  loaded = $state(false);
-
   sessions = $state<Session[]>([]);
   activeKey = $state(0);
 
-  /** Host being edited; the form opens when there is one. */
-  editing = $state.raw<Host | null>(null);
-  /** The pane of the Files module whose "Add host…" opened the form: "Save and connect" opens the
-   *  host there (guidelines, 9.24). Null: the form was opened from the book. */
-  editingFor = $state<number | null>(null);
-  showKeys = $state(false);
-  /** The dialog that exports to ~/.ssh/config: for the whole book, for one host (its id), or closed. */
-  exporting = $state<'all' | string | null>(null);
-  /** The file of hosts whose import is previewed (guidelines, 9.15). */
-  importing = $state<{ source: ImportSource; path: string } | null>(null);
-  /** The hosts written to a file of Ramure: all, or one host by its id. */
-  exportingFile = $state<'all' | string | null>(null);
-
   active = $derived(this.sessions.find((s) => s.key === this.activeKey) ?? null);
-  groups = $derived([...new Set(this.hosts.map((h) => h.group).filter(Boolean))]);
 
-  async load() {
-    this.#followTunnels();
-    try {
-      this.hosts = await ports.hosts.list();
-    } catch (e) {
-      toasts.err('The hosts could not be loaded', message(e));
-    }
-    try {
-      this.defaultUser = await ports.hosts.defaultUser();
-    } catch {
-      /* the user will be typed in the form */
-    }
-    await this.loadKeys();
-    this.loaded = true;
-  }
-
-  async loadKeys() {
-    try {
-      this.keys = await ports.hosts.keys();
-    } catch {
-      this.keys = [];
-    }
-  }
-
-  /** The saved host, or what kept it from being saved: the form says it itself, since a
-   *  notification would stay under its veil (guidelines, 9.11). */
-  async save(host: Host): Promise<Host | string> {
-    try {
-      const saved = await ports.hosts.save(host);
-      this.hosts = await ports.hosts.list();
-      ramure.tunnels.followHost(this, saved);
-      return saved;
-    } catch (e) {
-      return `The host could not be saved: ${message(e)}`;
-    }
-  }
-
-  /** True if the host was deleted. `failed`: who to tell the failure to, instead of a notification. */
-  async remove(host: Host, failed?: (text: string) => void): Promise<boolean> {
-    try {
-      await ports.hosts.delete(host.id);
-      this.hosts = this.hosts.filter((h) => h.id !== host.id);
-      toasts.ok('Host deleted', host.alias);
-      return true;
-    } catch (e) {
-      if (failed) failed(`The host could not be deleted: ${message(e)}`);
-      else toasts.err('The host could not be deleted', message(e));
-      return false;
-    }
-  }
-
-  /**
-   * Asks for confirmation, then deletes the host: from the right-click on its row, or from the
-   * form itself. True if it was deleted.
-   */
-  async removeAsked(host: Host, failed?: (text: string) => void): Promise<boolean> {
-    // The password kept for this account goes with its last host: the confirmation says so.
-    const goes = host.auth === 'password' && lastOfAccount(host, this.hosts, this.defaultUser);
-    const [kept] = goes ? await secretsHeld([passwordOf(host, this.defaultUser)]) : [false];
-    const confirmed = await dialogs.confirm({
-      title: `Delete ${host.alias}?`,
-      body: `${
-        kept
-          ? 'The host is deleted, and the password the system keyring keeps for this account is forgotten: neither can be recovered.'
-          : 'The host is deleted and cannot be recovered.'
-      } ${host.protocol === 'ftp' ? 'The server and its files are left untouched.' : 'The server, its keys and ~/.ssh/config are left untouched.'}`,
-      confirmLabel: 'Delete',
-      danger: true,
-    });
-    return confirmed && (await this.remove(host, failed));
-  }
-
-  /**
-   * After a deletion, the row of the host is gone, and with it what had the focus: it goes to the
-   * filter of the book, which is always there, even with no hosts (guidelines, section 9.21). To be
-   * called once the dialogs are closed: as it closes, a dialog gives the focus back to what had it
-   * before.
-   */
-  /** The filter of the book takes the keyboard; `ring`: from a key, with its ring (guidelines, 11). */
-  async focusBook(ring = false) {
-    await tick();
-    const filter = document.querySelector<HTMLElement>('.book input[type="search"]');
-    if (ring) focusWithRing(filter);
-    else filter?.focus();
-  }
-
-  /** "From a Ramure file…", "From FileZilla…", "From PuTTY…": the file picker, then the preview of the import. */
-  async pickImport(source: ImportSource) {
-    let path: string | null;
-    const picker = PICKER[source];
-    try {
-      // On Linux, PuTTY keeps a file per session in ~/.putty/sessions: the folder is chosen.
-      const folder = source === 'putty' && !onWindows;
-      const home = folder ? await ports.desktop.homeFolder().catch(() => '') : '';
-      path = folder
-        ? await ports.picker.folder({ title: 'Choose the folder of the sessions of PuTTY', startIn: home ? `${home}/.putty/sessions` : undefined })
-        : await ports.picker.file({ title: picker.title, kind: { name: picker.name, extensions: picker.extensions } });
-    } catch (e) {
-      toasts.err('The file picker could not open', message(e));
-      return;
-    }
-    if (path) this.importing = { source, path };
-  }
-
-  async importConfig() {
-    try {
-      const report = await ports.hosts.importConfig();
-      this.hosts = await ports.hosts.list();
-      const added = report.added ? `${report.added} host${report.added === 1 ? '' : 's'} imported` : 'No new hosts';
-      toasts.ok(added, report.skipped ? `${report.skipped} already listed.` : '');
-    } catch (e) {
-      toasts.err('~/.ssh/config could not be imported', message(e));
-    }
+  #started = false;
+  /** From now on, the sessions follow their tunnels in the core, and their host in the book. */
+  start() {
+    if (this.#started) return;
+    this.#started = true;
+    ramure.tunnels.follow(this);
+    book.follow((saved) => ramure.tunnels.followHost(this, saved));
   }
 
   /** Opens a terminal on `host` in a new tab; in the folder `cwd` of the host, if it is given. */
   open(host: Host, cwd = '') {
     // An FTP host has no terminal (guidelines, 9.21).
     if (host.protocol === 'ftp') return;
-    const user = host.user || this.defaultUser;
+    const user = host.user || book.defaultUser;
     const session: Session = {
       key: nextKey++,
       kind: 'ssh',
@@ -274,7 +131,7 @@ class Ssh implements OpenSessions {
 
   /** The host of a session as the book has it now: its tunnels follow what the form saves. */
   hostOf(session: OpenSession): Host | null {
-    return this.hosts.find((h) => h.id === session.host.id) ?? null;
+    return book.find(session.host.id);
   }
 
   /** The tunnels of a session: those of its host, then its own, each with its state. */
@@ -285,6 +142,16 @@ class Ssh implements OpenSessions {
   /** The connections open through the tunnels of a session: closing it asks first (9.15). */
   openConnections(session: Session): number {
     return connectionsOf(this.tunnelsOf(session));
+  }
+
+  /** The sessions on a host that are not over. */
+  get remote(): number {
+    return this.sessions.filter((s) => s.kind === 'ssh' && s.status !== 'closed').length;
+  }
+
+  /** The tunnels that run, whatever their session. */
+  get tunnelsRunning(): number {
+    return runningOf(this.sessions.flatMap((session) => this.tunnelsOf(session))).length;
   }
 
   /** The sessions whose tunnels carry open connections: quitting says them, once for all. */
@@ -334,11 +201,9 @@ class Ssh implements OpenSessions {
     return ramure.tunnels.change(this, session, tunnel, keep);
   }
 
-  #following = false;
-  #followTunnels() {
-    if (this.#following) return;
-    this.#following = true;
-    ramure.tunnels.follow(this);
+  /** "Keep on the host": the save of the host form. */
+  save(host: Host): Promise<Host | string> {
+    return book.save(host);
   }
 
   /** The error notification of each tunnel that could not start, by group and tunnel: it goes away

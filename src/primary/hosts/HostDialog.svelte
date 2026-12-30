@@ -4,9 +4,7 @@
   import Icon from '../ui/Icon.svelte';
   import Select from '../ui/Select.svelte';
   import Choice from '../ui/Choice.svelte';
-  import { ssh } from '../sessions/ssh.svelte';
-  import { files } from '../files/files.svelte';
-  import { modules } from '../app/modules.svelte';
+  import { book } from './book.svelte';
   import type { FtpError, Unverified } from '../../domain/files/model/types';
   import { certificateReason } from './certificate';
   import { closeDialog, focusWithRing } from '../ui/focus';
@@ -42,7 +40,7 @@
   /** The host could not be saved or deleted: said in the last line of the form. */
   let failure = $state('');
 
-  const editing = $derived(ssh.editing);
+  const editing = $derived(book.editing);
   /** An FTP host: no terminal, a form of its own (guidelines, 9.21). */
   const ftp = $derived(form?.protocol === 'ftp');
   /** The user of an FTP host is required, but for an anonymous one: there is no account of this
@@ -122,8 +120,7 @@
   // Closing the form drops a test in progress: its result will show nowhere.
   const close = () => {
     forget();
-    ssh.editing = null;
-    ssh.editingFor = null;
+    book.editing = null;
   };
 
   /** The host as the form has it, tags included. */
@@ -137,11 +134,11 @@
   async function removeHost() {
     if (!editing?.id) return;
     // The host as it is saved: its account says which password goes with it.
-    const stored = ssh.hosts.find((h) => h.id === editing.id) ?? editing;
+    const stored = book.hosts.find((h) => h.id === editing.id) ?? editing;
     failure = '';
-    if (await ssh.removeAsked(stored, (text) => (failure = text))) {
+    if (await book.removeAsked(stored, (text) => (failure = text))) {
       close();
-      await ssh.focusBook();
+      await book.focusBook();
     }
     // Canceled: the confirmation closes, the keyboard comes back to the button that opened it, with the ring.
     else focusWithRing(removeButton);
@@ -155,21 +152,13 @@
     const host = current();
     if (!host) return;
     failure = '';
-    const pane = ssh.editingFor === null ? undefined : files.pane(ssh.editingFor);
-    const saved = await ssh.save(host);
+    const saved = await book.save(host);
     if (typeof saved === 'string') {
       failure = saved;
       return;
     }
     close();
-    if (!connect) return;
-    // Added from a pane of the Files module: it opens there. An FTP host opens in the Files
-    // module, which is where it is used; an SSH host, in a terminal (guidelines, 9.21 and 9.24).
-    if (pane) void files.choose(pane, { kind: 'host', hostId: saved.id });
-    else if (saved.protocol === 'ftp') {
-      modules.show('files');
-      files.browse(saved);
-    } else ssh.open(saved);
+    if (connect) book.connect(saved);
   }
 
   /** Chooses the private key in the file picker of the system, opened in `~/.ssh`. */
@@ -259,7 +248,7 @@
       const port = Number(form.port) || usualPort('ftp', form.encryption);
       return user && host ? { kind: 'ftpPassword', user, host, port, tls: form.encryption !== 'none' } : null;
     }
-    const user = form.user.trim() || ssh.defaultUser;
+    const user = form.user.trim() || book.defaultUser;
     return user && host ? { kind: 'password', user, host, port: Number(form.port) || 22 } : null;
   });
   const passphraseRef = $derived.by((): SecretRef | null => {
@@ -462,7 +451,7 @@
     secret = '';
     if (host.protocol === 'ftp') return startFtpTest(host);
     if (host.proxyJump) return;
-    const user = host.user || ssh.defaultUser;
+    const user = host.user || book.defaultUser;
     if (!user) {
       test = { step: 'fail', message: 'Enter a user: the account of this machine could not be read.' };
       return;
@@ -626,7 +615,7 @@
           <label class="full">
             <span class="label">User</span>
             <!-- An FTP account has no example to take from this machine (9.21). -->
-            <input class="field mono" type="text" placeholder={ftp ? 'user' : ssh.defaultUser || 'user'} spellcheck="false" autocomplete="off" bind:value={form.user} />
+            <input class="field mono" type="text" placeholder={ftp ? 'user' : book.defaultUser || 'user'} spellcheck="false" autocomplete="off" bind:value={form.user} />
           </label>
         {/if}
 
@@ -681,7 +670,7 @@
               <button class="btn" type="button" onclick={() => void browseKey()}><Icon name="folder" size={14} /> Browse…</button>
             </div>
             <datalist id="host-keys">
-              {#each ssh.keys as key (key.path)}<option value={key.path}>{key.algorithm}{key.comment ? ` · ${key.comment}` : ''}</option>{/each}
+              {#each book.keys as key (key.path)}<option value={key.path}>{key.algorithm}{key.comment ? ` · ${key.comment}` : ''}</option>{/each}
             </datalist>
             {#if keyError}
               <small class="bad" role="alert">{keyError}</small>
@@ -775,7 +764,7 @@
           <span class="label">Group</span>
           <input class="field" type="text" list="host-groups" placeholder="Production" autocomplete="off" bind:value={form.group} />
           <datalist id="host-groups">
-            {#each ssh.groups as group (group)}<option value={group}></option>{/each}
+            {#each book.groups as group (group)}<option value={group}></option>{/each}
           </datalist>
         </label>
         <label class="half">

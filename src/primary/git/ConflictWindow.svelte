@@ -21,7 +21,7 @@
   const { window } = ports;
   const { label } = window;
   const repo = new Repo();
-  repo.holdConflictFile = true;
+  repo.editor.hold = true;
 
   let editor = $state<ReturnType<typeof ConflictEditor>>();
   /** What the editor carries from the main window, for the file it opens. */
@@ -40,12 +40,12 @@
 
   /** The main window is told which file is open, and whether its choices are not saved. */
   function report() {
-    void window.tell('main', EVENT.state, { label, path: repo.conflictFile?.path ?? null, modified });
+    void window.tell('main', EVENT.state, { label, path: repo.editor.file?.path ?? null, modified });
   }
 
   /** Opens `file`, with what was not saved of it when it comes from the main window (9.26, "One editor"). */
   async function openFile(file: FileChange, snapshot: EditorSnapshot | null) {
-    const open = repo.conflictFile;
+    const open = repo.editor.file;
     if (open && open.path === file.path && !snapshot) {
       await window.bringForward();
       return;
@@ -63,13 +63,13 @@
     restore = snapshot;
     modified = !!snapshot;
     orphaned = false;
-    repo.conflictFile = file;
+    repo.editor.file = file;
     report();
   }
 
   /** Back to the main window, with the choices: a move, nothing is asked. */
   async function back() {
-    const file = repo.conflictFile;
+    const file = repo.editor.file;
     if (!file) return close();
     leaving = true;
     await window.tell('main', EVENT.back, { label, file, snapshot: editor?.snapshot() ?? null });
@@ -79,7 +79,7 @@
   /** Closes the window, once nothing is to be lost: the main window takes the keyboard back. */
   async function close() {
     leaving = true;
-    await window.tell('main', EVENT.closed, { label, path: repo.conflictFile?.path ?? lastPath });
+    await window.tell('main', EVENT.closed, { label, path: repo.editor.file?.path ?? lastPath });
     await window.close();
   }
 
@@ -114,7 +114,7 @@
         if (!sure) return false;
       }
       leaving = true;
-      await window.tell('main', EVENT.closed, { label, path: repo.conflictFile?.path ?? lastPath });
+      await window.tell('main', EVENT.closed, { label, path: repo.editor.file?.path ?? lastPath });
       return true;
     });
     const trap = keepFocusInDialogs();
@@ -157,7 +157,7 @@
   // Saved, the editor goes on to the file in its place; the operation over, the window closes
   // (9.26, "Saved, it goes on").
   $effect(() => {
-    const open = repo.conflictFile;
+    const open = repo.editor.file;
     const list = repo.conflicts.map((file) => file.path);
     const operation = repo.status?.operation;
     untrack(() => {
@@ -173,7 +173,7 @@
       // not saved, the strip keeps them; otherwise the next file opens.
       if (open && !list.includes(open.path)) {
         if (modified) orphaned = true;
-        else repo.conflictFile = null;
+        else repo.editor.file = null;
         return;
       }
       if (open) {
@@ -192,7 +192,7 @@
       const next = repo.conflicts[Math.min(at, repo.conflicts.length - 1)];
       restore = null;
       modified = false;
-      repo.conflictFile = next;
+      repo.editor.file = next;
       report();
     });
   });
@@ -252,11 +252,11 @@
     <section class="list" aria-label="Files in conflict" data-conflict-files>
       <header><span class="label">In conflict{loaded ? ` · ${repo.conflicts.length.toLocaleString('en-US')}` : ''}</span></header>
       <div class="rows">
-        <FileList files={repo.conflicts} active={repo.conflictFile?.path ?? null} disabled={repo.locked} onopen={(file) => void openFile(file, null)} />
+        <FileList files={repo.conflicts} active={repo.editor.file?.path ?? null} disabled={repo.locked} onopen={(file) => void openFile(file, null)} />
       </div>
     </section>
     <div class="editor">
-      {#if repo.conflictFile}
+      {#if repo.editor.file}
         <!-- First in the order of the keyboard, as on the screen: the editor under it waits. -->
         {#if orphaned}
           <div class="orphaned" role="alert">
@@ -268,7 +268,7 @@
           <ConflictEditor
             bind:this={editor}
             {repo}
-            file={repo.conflictFile}
+            file={repo.editor.file}
             place="window"
             {restore}
             onmove={() => void back()}

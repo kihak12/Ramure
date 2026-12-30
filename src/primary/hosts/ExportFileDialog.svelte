@@ -5,7 +5,7 @@
   import { closeDialog, focusWithRing } from '../ui/focus';
   import { veil } from '../ui/veil';
   import { toasts } from '../ui/toasts.svelte';
-  import { ssh } from '../sessions/ssh.svelte';
+  import { book } from './book.svelte';
   import { hostAddress, hostTexts, type Host } from '../../domain/hosts/model/types';
   import { matches, needleOf } from '../ui/match';
   // Writing hosts of the book into a file of Ramure, to hand to someone: never a secret
@@ -20,9 +20,9 @@
   /** The export was tried with nothing checked: the reason turns into a warning (guidelines, 9.1). */
   let tried = $state(false);
 
-  const hosts = $derived(ssh.hosts);
+  const hosts = $derived(book.hosts);
   const needle = $derived(needleOf(filter));
-  const shown = $derived(needle ? hosts.filter((h) => matches(needle, ...hostTexts(h, ssh.defaultUser))) : hosts);
+  const shown = $derived(needle ? hosts.filter((h) => matches(needle, ...hostTexts(h, book.defaultUser))) : hosts);
   /** The hosts shown, under the headers of their groups, in the order of the book. */
   const groups = $derived.by(() => {
     const out: { name: string; hosts: Host[] }[] = [];
@@ -42,16 +42,16 @@
 
   $effect(() => {
     if (!element) return;
-    if (ssh.exportingFile !== null && !element.open) {
+    if (book.exportingFile !== null && !element.open) {
       void start();
       element.showModal();
-    } else if (ssh.exportingFile === null && element.open) {
+    } else if (book.exportingFile === null && element.open) {
       closeDialog(element);
     }
   });
 
   async function start() {
-    const one = ssh.exportingFile === 'all' ? null : ssh.exportingFile;
+    const one = book.exportingFile === 'all' ? null : book.exportingFile;
     // All the hosts at first; opened from the menu of a host, that host only.
     checked = Object.fromEntries(hosts.map((h) => [h.id, one === null || h.id === one]));
     filter = '';
@@ -61,7 +61,7 @@
     focusWithRing(element?.querySelector<HTMLElement>('input[type="search"], .list input[type="checkbox"], footer .btn:last-child'));
   }
 
-  const close = () => (ssh.exportingFile = null);
+  const close = () => (book.exportingFile = null);
 
   function checkAll(value: boolean) {
     for (const host of shown) checked[host.id] = value;
@@ -172,7 +172,7 @@
                   <input type="checkbox" bind:checked={checked[host.id]} />
                   <span class="text">
                     <b>{host.alias}</b>
-                    <small class="mono">{hostAddress(host, ssh.defaultUser)}</small>
+                    <small class="mono">{hostAddress(host, book.defaultUser)}</small>
                   </span>
                 </label>
               </li>

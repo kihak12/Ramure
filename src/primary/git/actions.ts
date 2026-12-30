@@ -341,7 +341,7 @@ export async function abortOperation(repo: Repo) {
   const confirmed = await dialogs.confirm({
     title: `Abort ${what}?`,
     body: `The repository goes back to its state before the ${what} (git ${operation} --abort).`,
-    warning: repo.editorWindow?.modified
+    warning: repo.editor.window?.modified
       ? 'The conflicts already resolved will be lost for good. The choices not saved in the conflict editor are lost too.'
       : 'The conflicts already resolved will be lost for good.',
     confirmLabel: `Abort ${what}`,
@@ -429,7 +429,7 @@ export function commitMenu(repo: Repo, commit: CommitRow): MenuItem[] {
   const isHead = commit.sha === repo.head?.sha;
   const merge = commit.parents.length > 1;
   const name = `commit ${short(commit.sha)}`;
-  const reword = repo.rewordCheck(commit);
+  const reword = repo.rewording.check(commit);
   return [
     { label: 'Create branch here…', icon: 'branch', run: () => void createBranch(repo, commit.sha, name) },
     { label: 'Create tag here…', icon: 'tag', run: () => void createTag(repo, commit.sha) },
@@ -440,7 +440,7 @@ export function commitMenu(repo: Repo, commit: CommitRow): MenuItem[] {
       keys: 'F2',
       disabled: !!reword.reason || repo.locked,
       hint: reword.reason || 'Give this commit a new message, in the detail panel',
-      run: () => repo.startReword(commit),
+      run: () => repo.rewording.start(commit),
     },
     { separator: true },
     {
@@ -579,7 +579,7 @@ function commitMenuForSha(repo: Repo, sha: string): MenuItem[] {
 
 export function stashMenu(repo: Repo, stash: Stash): MenuItem[] {
   return [
-    { label: 'Show contents', icon: 'eye', run: () => repo.openStashDiff(stash.index, stash.message) },
+    { label: 'Show contents', icon: 'eye', run: () => repo.diff.openStash(stash.index, stash.message) },
     { separator: true },
     { label: 'Pop stash', icon: 'pop', run: () => void repo.refOp({ op: 'stash-pop', index: stash.index }, 'Stash popped', 'Could not pop stash') },
     { label: 'Apply stash', icon: 'stash', run: () => void repo.refOp({ op: 'stash-apply', index: stash.index }, 'Stash applied', 'Could not apply stash') },

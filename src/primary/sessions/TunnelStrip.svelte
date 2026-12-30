@@ -7,6 +7,7 @@
   import { time } from '../ui/dates';
   import { focusBack } from '../ui/focus';
   import { toasts } from '../ui/toasts.svelte';
+  import { book } from '../hosts/book.svelte';
   import { ssh, type Session } from './ssh.svelte';
   import type { TunnelRuntime } from '../../domain/sessions/model/tunnels';
   import TunnelForm from '../hosts/TunnelForm.svelte';
@@ -90,7 +91,7 @@
 
   /** "Edit host…": the form of the host, where its tunnels are defined. */
   function editHost() {
-    if (host) ssh.editing = host;
+    if (host) book.edit(host);
   }
 </script>
 

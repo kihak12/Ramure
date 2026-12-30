@@ -237,7 +237,7 @@
     placed = false;
     // Read once per file: the history read again (a commit, a fetch) must not read the file again
     // and lose the choices made (guidelines, 9.26).
-    untrack(() => repo.readConflict(target))
+    untrack(() => repo.editor.read(target))
       .then((loaded) => {
         if (target !== file) return;
         const parsed = parseConflicts(splitLines(loaded.merged ?? '', lineBreak(loaded.merged)));
@@ -645,7 +645,7 @@
       if (!sure) return;
     }
     if (onclose) onclose();
-    else repo.conflictFile = null;
+    else repo.editor.file = null;
   }
 
   // The other window, or the main one, is told whether choices are not saved (9.26, "Its ends").
@@ -668,7 +668,7 @@
 
   const canSave = $derived(editable && markersLeft === 0 && !repo.locked);
   const save = () => {
-    if (canSave) void repo.saveConflict(file, result?.getText() ?? text);
+    if (canSave) void repo.editor.save(file, result?.getText() ?? text);
   };
 
   /** The keys of the editor, wherever the focus is in it (guidelines, 9.26). */

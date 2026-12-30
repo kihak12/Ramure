@@ -7,11 +7,6 @@
   import { tick } from 'svelte';
   import { focusBack } from '../ui/focus';
   import { prefs, savePrefs } from './prefs.svelte';
-  import { workspace } from '../git/workspace.svelte';
-  import { mayRestart, restartLosses } from '../sessions/guard';
-  import { runningOf } from '../../domain/sessions/model/tunnels';
-  import { files } from '../files/files.svelte';
-  import { ssh } from '../sessions/ssh.svelte';
   import Switch from '../ui/Switch.svelte';
   import { ago as since, date } from '../ui/dates';
   import Icon from '../ui/Icon.svelte';
@@ -90,17 +85,8 @@
 
   /** "Restart and install…": always asks, and says what the restart would close. */
   async function restart() {
-    if (!found || !info) return;
-    const sessions = [...ssh.sessions, ...workspace.tabs.flatMap((tab) => tab.repo.terminals.sessions)];
-    const tunnels = runningOf(ssh.sessions.flatMap((session) => ssh.tunnelsOf(session))).length;
-    const repos = workspace.tabs
-      .filter((tab) => tab.repo.path)
-      .map((tab) => ({ name: workspace.title(tab), message: tab.repo.message.trim() !== '', busy: tab.repo.busy !== '' }));
-    if (await mayRestart(found.version, info.installer, await restartLosses(sessions, tunnels, repos, files.running, files.unsent, ssh.carrying()))) {
-      void updates.install().then(follow);
-    } else {
-      await follow();
-    }
+    if (await updates.mayInstall()) void updates.install().then(follow);
+    else await follow();
   }
 
   let checkButton = $state<HTMLButtonElement>();

@@ -14,7 +14,7 @@
       <FilePane {pane} />
     {/each}
   </div>
-  {#if files.transfers.length}<Transfers />{/if}
+  {#if files.card.rows.length}<Transfers />{/if}
 </div>
 
 <style>

@@ -1,6 +1,7 @@
 // In-app updates (guidelines, section 9.23): what the core knows of a newer version, and the two
 // steps of its install. The settings show this state; the rail shows that a version waits.
 
+import { mayRestart, type UnderWay } from './leaving';
 import { ports } from './ports';
 import type { Available, UpdateFailure, UpdateInfo } from '../../domain/desktop/model/types';
 
@@ -38,10 +39,13 @@ class Updates {
   waiting = $derived(this.found !== null);
 
   #timer: number | undefined;
+  /** What a restart would stop, in every module. */
+  #underWay: (() => UnderWay) | null = null;
 
   /** At startup: what this copy is, then the automatic check, at once and once a day, while `wanted`
-   *  says so. */
-  async start(wanted: () => boolean) {
+   *  says so. `underWay`: what a restart would stop, asked before an install. */
+  async start(wanted: () => boolean, underWay: () => UnderWay) {
+    this.#underWay = underWay;
     try {
       this.info = await ports.desktop.updateInfo();
     } catch {
@@ -105,6 +109,12 @@ class Updates {
   async cancel() {
     if (this.phase !== 'downloading') return;
     await ports.desktop.cancelUpdate().catch(() => {});
+  }
+
+  /** "Restart and install…": always asks, and says what the restart would lose. */
+  async mayInstall(): Promise<boolean> {
+    if (!this.found || !this.info || !this.#underWay) return false;
+    return mayRestart(this.found.version, this.info.installer, this.#underWay());
   }
 
   /** Installs and restarts. Comes back only on a failure: the download is kept. */

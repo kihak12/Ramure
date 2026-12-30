@@ -1,21 +1,24 @@
-// State of an open repository and every operation that can be applied to it.
-// The components read this state and call these methods; none of them asks git itself.
+// An open repository: its history, its changes, and every operation that can be applied to it. The
+// components read this state and call these methods; none of them asks git itself.
+//
+// What the tab shows beside them has a store of its own: the open diff, the detail of the selected
+// commit, its rewording, the conflict editor and the terminals.
 
 import { tick } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
-import type { EditorSnapshot } from './conflictWindow';
-import { openInWindow, operationEnded } from './editorWindow.svelte';
-import { focusBack, focusSoon, usable as visibleOne } from '../ui/focus';
-import { besideList, placeOf, rowAt } from './fileLists';
-import { focusWithRing } from '../ui/focus';
+import { SelectedDetail } from './commitDetail.svelte';
+import { ConflictEditing } from './conflictEditing.svelte';
+import { operationEnded } from './editorWindow.svelte';
+import { OpenDiff } from './openDiff.svelte';
+import { Rewording } from './rewording.svelte';
 import { toasts } from '../ui/toasts.svelte';
 import { ports, ramure } from '../app/ports';
-import { announcer } from '../ui/announce.svelte';
+import { errorText } from '../ui/errors';
 import { revealDetail } from './layout.svelte';
 import { prefs } from '../settings/prefs.svelte';
 import type { Settings } from '../../domain/settings/model/settings';
 import { RepoTerminals } from './terminals.svelte';
-import { bySha, outdated, placeAgain, reachable, rewordCheck, type RewordCheck } from '../../domain/git/model/history';
+import { bySha, outdated, placeAgain, reachable } from '../../domain/git/model/history';
 import { record, type OpenRepository } from '../../domain/git/model/repository';
 import { clear, type Entry, type UndoHistory } from '../../domain/git/model/undo';
 import type { Travel } from '../../domain/git/ports/primary';
@@ -23,10 +26,6 @@ import type { Repository } from '../../domain/git/ports/secondary';
 import type {
   Audit,
   CommandLog,
-  CommitDetail,
-  CommitRow,
-  ConflictFile,
-  Diff,
   DeletedBranch,
   Done,
   FileChange,
@@ -37,20 +36,10 @@ import type {
   RebasePlan,
   RefOp,
   Refs,
-  Reworded,
   Status,
   SyncAction,
   TodoItem,
 } from '../../domain/git/model/types';
-
-export interface OpenFile {
-  /** `u:path`, `s:path` (working directory), `c:path` (commit) or `stash:n`. */
-  key: string;
-  title: string;
-  subtitle: string;
-  /** Selectable lines, to stage or unstage part of the file. */
-  selectable: 'stage' | 'unstage' | null;
-}
 
 const SYNC: Record<SyncAction, { done: string; failed: string }> = {
   fetch: { done: 'Fetch complete', failed: 'Fetch failed' },
@@ -66,11 +55,6 @@ export const OPERATION: Record<Operation, string> = {
   revert: 'Revert',
 };
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
-
-/** What opened a diff: the row, its list and its place in it, and the view of the repository. */
-type Opener = { element: HTMLElement; list: HTMLElement | null; at: number; view: Element | null; panel: Element | null };
 
 /** The last actions, as the components follow them. */
 class Steps implements UndoHistory {
@@ -109,52 +93,18 @@ export class Repo implements OpenRepository {
   #travelToast = 0;
   /** Smoothness of the last scroll of the graph, measured by the graph. */
   frames = $state<{ avg: number; worst: number } | null>(null);
-  /** The timings of the files of the selected commit: git, then the whole wait until they are
-   *  shown (guidelines, 9.13). */
-  detailPerf = $state<{ git: number; shown: number } | null>(null);
+  /** What the tab shows beside the graph and the changes: each part has its store. */
+  readonly diff = new OpenDiff(this);
+  readonly detail = new SelectedDetail(this);
+  readonly rewording = new Rewording(this);
+  readonly editor = new ConflictEditing(this);
 
   message = $state('');
   amend = $state(false);
-  detail = $state.raw<CommitDetail | null>(null);
-  /** The commit `detail` belongs to (`currentKey` when it was read). */
-  detailFor = $state('');
-  detailError = $state('');
-  openFile = $state<OpenFile | null>(null);
-  diff = $state.raw<Diff | null>(null);
-  /** The lines picked in the open diff of the working tree, not staged yet: the commit box says
-   *  so, and can stage them (guidelines, 9.14). */
-  picked = $state.raw<number[]>([]);
-  diffLoading = $state(false);
-  diffError = $state('');
-  /** File open in the conflict editor. */
-  conflictFile = $state.raw<FileChange | null>(null);
-  /** The window of the conflict editor, while it is open: the file it has, and whether choices
-   *  are not saved there (guidelines, 9.26, "Its own window"). */
-  editorWindow = $state.raw<{ label: string; file: string | null; modified: boolean } | null>(null);
-  /** The editor went to its window during this operation: the next files open there too. */
-  preferWindow = false;
-  /** What the editor carries back from its window, read once as it opens in the main window. */
-  restoreEditor: EditorSnapshot | null = null;
-  /** In the window of the editor, the page decides what follows a file that left the conflicts:
-   *  the next file, or the strip that keeps its choices (guidelines, 9.26, "Its ends"). */
-  holdConflictFile = false;
-  /** Moves the editor open in the main window to its window: set by the view while it is open. */
-  moveEditor: (() => void) | null = null;
   /** The dialog that cleans up the branches is open (guidelines, 9.30). */
   cleaning = $state(false);
   /** Plan of an interactive rebase being prepared; the dialog opens when it exists. */
   rebasePlan = $state.raw<RebasePlan | null>(null);
-  /** The message being reworded in the detail panel (guidelines, 9.25), kept as a draft while
-   *  another commit is looked at. `text` is null until the whole message is known. */
-  reword = $state<{ sha: string; text: string | null; original: string } | null>(null);
-  /** Where the focus goes back when the rewording ends: the row of the graph, or the button. */
-  #rewordFrom: HTMLElement | null = null;
-  /** Counts the requests to reword: each one gives the keyboard to the field, a draft kept too. */
-  rewordAsk = $state(0);
-  /** The last request that the field has answered by taking the keyboard. */
-  rewordServed = 0;
-  /** Counts the requests to reword a commit that cannot be: its reason is brought forward. */
-  rewordRefused = $state(0);
   /** The folded folders of the lists of the changes, kept for the tab, as a tree (guidelines, 9.6). */
   folded = { unstaged: new SvelteSet<string>(), staged: new SvelteSet<string>() };
   /** Local terminals opened in the folder of the repository, under the graph (guidelines, section 9.20). */
@@ -200,8 +150,6 @@ export class Repo implements OpenRepository {
 
   // Current commit when the history was last loaded; `undefined` while it is unknown.
   #logHead: string | null | undefined;
-  #diffToken = 0;
-  #detailTimer = 0;
 
   // --- Calls to git -----------------------------------------------------------------------
 
@@ -250,14 +198,13 @@ export class Repo implements OpenRepository {
         this.lastFetch = null;
         // Another repository in this tab: the history was that of the one before.
         clear(this.steps);
-        this.closeDiff();
-        this.conflictFile = null;
+        this.diff.close();
+        this.editor.file = null;
       }
       this.result = data;
       // The history read: it shows the repository, it does not change it (9.13).
       this.record(data.commands, true);
-      // A draft of a commit that is no longer there goes with it.
-      if (this.reword && !data.commits.some((c) => c.sha === this.reword?.sha)) this.reword = null;
+      this.rewording.follow(data.commits);
       this.selected = placeAgain(previous, data.commits);
       if (!keep) {
         this.resetScroll();
@@ -295,9 +242,7 @@ export class Repo implements OpenRepository {
     this.status = next;
     // The operation is over: its window closes, or warns of the choices it holds (9.26).
     if (ended) operationEnded(this);
-    // The file open in the conflict editor may have been resolved or discarded in the meantime.
-    const editing = this.conflictFile?.path;
-    if (editing && !this.holdConflictFile && !next.unstaged.some((f) => f.kind === 'conflict' && f.path === editing)) this.conflictFile = null;
+    this.editor.follow(next);
     if (fromLoad || this.#logHead === undefined) {
       this.#logHead = next.head;
       return;
@@ -362,7 +307,7 @@ export class Repo implements OpenRepository {
       const status = await change();
       if (!status) return false;
       this.applyStatus(status);
-      this.#syncOpenDiff();
+      this.diff.follow();
       return true;
     } catch (e) {
       toasts.err('Operation failed', errorText(e));
@@ -391,66 +336,18 @@ export class Repo implements OpenRepository {
     });
   }
 
-  /** The lines picked in the open diff: only those to stage concern the commit. */
-  pick(lines: number[]) {
-    const next = this.openFile?.selectable === 'stage' ? lines : [];
-    if (next.length || this.picked.length) this.picked = next;
-  }
-
   /** Stages or unstages the lines picked in the open diff. */
   applyLines(lines: number[]) {
-    if (!this.diff || !this.openFile?.selectable) return Promise.resolve();
-    const { text } = this.diff;
-    const staged = this.openFile.selectable === 'unstage';
+    const { data, file } = this.diff;
+    if (!data || !file?.selectable) return Promise.resolve();
+    const { text } = data;
+    const staged = file.selectable === 'unstage';
     return this.#mutate(() => this.git((git) => git.applyLines(text, lines, staged)));
   }
 
   /** Resolves a conflict by keeping one side. */
   resolve(file: FileChange, side: 'ours' | 'theirs') {
     return this.#mutate(() => this.git((git) => git.resolve(file.path, side)));
-  }
-
-  /**
-   * The row that opened the conflict editor, and its list: closing the editor gives one of them
-   * the keyboard back (guidelines, 9.26).
-   */
-  conflictOpener: { element: HTMLElement; list: HTMLElement | null; at: number } | null = null;
-
-  /** Opens a conflicted file in the three-way editor. */
-  openConflict(file: FileChange) {
-    // The editor is in its window, or went there during this operation: the file opens there.
-    if (this.editorWindow || this.preferWindow) {
-      void openInWindow(this, file, null);
-      return;
-    }
-    const focused = typeof document === 'undefined' ? null : document.activeElement;
-    const list = focused instanceof HTMLElement ? focused.closest<HTMLElement>('ul.files') : null;
-    const at = list ? placeOf(focused) : -1;
-    this.conflictOpener = focused instanceof HTMLElement && focused !== document.body ? { element: focused, list, at } : null;
-    this.closeDiff();
-    this.conflictFile = file;
-  }
-
-  /** Versions of a conflicted file: base, both sides, and the file with its markers. */
-  readConflict(file: FileChange): Promise<ConflictFile> {
-    return this.git((git) => git.conflict(file.path), true);
-  }
-
-  /** Writes the result of the resolution and marks the file as resolved. */
-  async saveConflict(file: FileChange, content: string) {
-    if (!this.result || this.busy) return false;
-    this.busy = 'index';
-    try {
-      this.applyStatus(await this.git((git) => git.writeConflict(file.path, content)));
-      this.conflictFile = null;
-      toasts.ok('Conflict resolved', file.path);
-      return true;
-    } catch (e) {
-      toasts.err('Could not save file', errorText(e));
-      return false;
-    } finally {
-      this.busy = '';
-    }
   }
 
   async toggleAmend(on: boolean) {
@@ -471,7 +368,7 @@ export class Repo implements OpenRepository {
       toasts.ok(this.amend ? 'Last commit amended' : 'Commit created');
       this.message = '';
       this.amend = false;
-      this.closeDiff();
+      this.diff.close();
     } catch (e) {
       toasts.err('Commit failed', errorText(e));
     } finally {
@@ -646,88 +543,6 @@ export class Repo implements OpenRepository {
     return this.#task('rebase', 'Interactive rebase failed', () => ramure.rewriting.rebase(this, base, todo), 'History rewritten');
   }
 
-  // --- Rewording a commit (guidelines, 9.25) ------------------------------------------------
-
-  /** What rewording `commit` would do, or why it cannot be done: said before any click. */
-  rewordCheck(commit: CommitRow): RewordCheck {
-    return rewordCheck(commit, this);
-  }
-
-  /** Opens the rewording of `commit`, the selected one by default, in the detail panel, which
-   *  comes back if it was hidden. True if it opened. */
-  startReword(of?: CommitRow) {
-    if (of && of.sha !== this.current?.sha) {
-      const index = this.commits.findIndex((c) => c.sha === of.sha);
-      if (index < 0) return false;
-      this.selected = index;
-      this.reveal(index);
-    }
-    const commit = this.current;
-    revealDetail();
-    if (!commit || this.locked) return false;
-    const refusal = this.rewordCheck(commit).reason;
-    if (refusal) {
-      this.rewordRefused++;
-      // Said each time, the detail panel shown or not (guidelines, 9.25 and 11).
-      announcer.say(refusal);
-      return false;
-    }
-    const from = document.activeElement;
-    this.#rewordFrom = from instanceof HTMLElement && from !== document.body ? from : null;
-    // The draft of this commit, if one was left: it is taken up again.
-    if (this.reword?.sha !== commit.sha) this.reword = { sha: commit.sha, text: null, original: '' };
-    this.rewordAsk++;
-    return true;
-  }
-
-  /** The focus goes back to where the rewording started. */
-  #rewordBack() {
-    const from = this.#rewordFrom;
-    this.#rewordFrom = null;
-    void tick().then(() => {
-      // "Reword" gives way to the form while it is open: the button of the panel shown now takes
-      // the focus back. Otherwise the graph does.
-      const view = document.querySelector('section.view:not(.hidden)');
-      const button = from?.classList.contains('reword-open') ? view?.querySelector<HTMLElement>('button.reword-open') : null;
-      const graph = view?.querySelector<HTMLElement>('[aria-label="Commit history"]');
-      focusWithRing(from?.isConnected ? from : (button ?? graph));
-    });
-  }
-
-  /** "Cancel" or Escape: the draft is dropped, as in a dialog. */
-  cancelReword() {
-    this.reword = null;
-    this.#rewordBack();
-  }
-
-  /** "Save message": the commit gets its new message, and stays selected under its new SHA. */
-  async saveReword() {
-    const draft = this.reword;
-    if (!this.result || this.busy || !draft || draft.text === null || !draft.text.trim()) return;
-    this.busy = 'reword';
-    let done: Reworded | null = null;
-    try {
-      done = await ramure.rewriting.reword(this, draft.sha, draft.text);
-    } catch (e) {
-      toasts.err('The commit could not be reworded', errorText(e));
-    } finally {
-      this.busy = '';
-    }
-    if (!done) {
-      // A rebase that stopped leaves its banner: the history is read again.
-      await this.reload();
-      return;
-    }
-    this.reword = null;
-    const detail = [`New SHA ${done.sha.slice(0, 7)}.`];
-    if (done.replayed) detail.push(`${plural(done.replayed, 'later commit')} ${done.replayed === 1 ? 'was' : 'were'} replayed.`);
-    if (done.pushed) detail.push('Force push to update the remote.');
-    toasts.ok('Commit reworded', detail.join(' '));
-    await this.reload();
-    this.selectSha(done.sha);
-    this.#rewordBack();
-  }
-
   /**
    * Starts the automatic fetch (guidelines, 9.13 and 9.18) and returns the function that stops it:
    * every few minutes while the repository is open; at once when it is opened, or when the window
@@ -755,172 +570,5 @@ export class Repo implements OpenRepository {
   async #fetchIfStale() {
     if (!this.#free) return;
     if ((await ramure.changes.fetchIsDue(this, this.settings.autoFetch)) && this.#free) void this.sync('fetch', true);
-  }
-
-  // --- Diff -------------------------------------------------------------------------------
-
-  /**
-   * The element that opened the diff, a file row most of the time, and the list it is in: closing
-   * the diff gives one of them the keyboard back (guidelines, 9.14).
-   */
-  #opener: Opener | null = null;
-
-  async #showDiff(file: OpenFile, fetch: () => Promise<Diff>) {
-    const token = ++this.#diffToken;
-    const focused = typeof document === 'undefined' ? null : document.activeElement;
-    // A diff opened from another diff keeps its opener; one opened with no focus has none.
-    if (focused instanceof HTMLElement && focused !== document.body && !focused.closest('.diff')) {
-      const list = focused.closest<HTMLElement>('ul.files, [role="listbox"], [role="tree"]');
-      this.#opener = {
-        element: focused,
-        list,
-        at: placeOf(focused),
-        view: focused.closest('[data-repo-view]'),
-        panel: focused.closest('[data-file-lists]'),
-      };
-    } else if (!focused || focused === document.body) {
-      this.#opener = null;
-    }
-    if (this.openFile?.key !== file.key) {
-      this.diff = null;
-      this.picked = [];
-    }
-    this.openFile = file;
-    // The diff opens on the card of the graph: asking for it brings the card back if it was hidden.
-    this.terminals.setGraph(true);
-    this.diffLoading = true;
-    this.diffError = '';
-    try {
-      const data = await fetch();
-      if (token === this.#diffToken) this.diff = data;
-    } catch (e) {
-      if (token === this.#diffToken) {
-        this.diff = null;
-        this.diffError = errorText(e);
-      }
-    } finally {
-      if (token === this.#diffToken) this.diffLoading = false;
-    }
-  }
-
-  closeDiff() {
-    const open = !!this.openFile;
-    const opener = this.#opener;
-    this.#opener = null;
-    this.#diffToken++;
-    this.openFile = null;
-    this.diff = null;
-    this.picked = [];
-    this.diffError = '';
-    this.diffLoading = false;
-    if (open && typeof document !== 'undefined') void tick().then(() => this.#giveKeyboardBack(opener));
-  }
-
-  /**
-   * However the diff closed (Escape, "Close", or by itself when its file left its list), the
-   * keyboard it took away goes back: to the row that opened the diff, otherwise to the current
-   * row of its list, otherwise to the list of the graph that takes its place (guidelines, 9.14).
-   */
-  #giveKeyboardBack(opener: Opener | null) {
-    // Still in the diff that leaves (its animation keeps it on the page for a moment), on the body
-    // after a click, or gone with its file: the keyboard is lost. Elsewhere, it was taken: it stays.
-    const now = document.activeElement;
-    const leaving = !!now?.closest('.diff') && !this.openFile;
-    if (now && now !== document.body && now.isConnected && !leaving) return;
-    if (!opener) return;
-    const view = opener.view;
-    const usable = (el: Element | null | undefined): el is HTMLElement =>
-      el instanceof HTMLElement && el.isConnected && el !== document.body && !el.closest('[inert], [hidden]');
-    // The row gone with its file: the row that takes its place in the list; the list left empty,
-    // the next list of the changes, as for a key in the list (9.6).
-    const instead = rowAt(opener.list, opener.at);
-    const emptied = opener.list && !opener.list.isConnected && opener.panel ? besideList(opener.panel, Number(opener.list.dataset.order ?? 0)) : null;
-    const target = [opener.element, instead, opener.list?.querySelector('[tabindex="0"]'), emptied, view?.querySelector('.center [role="listbox"]')].find(usable);
-    // Nothing found where it was: the graph, which is always there (11).
-    focusSoon(target ?? visibleOne('[role="listbox"][aria-label="Commit history"]'));
-  }
-
-  openWorkDiff(file: FileChange, staged: boolean) {
-    // Partial staging only holds for a modified text file.
-    const partial = file.kind === 'modified';
-    void this.#showDiff(
-      {
-        key: `${staged ? 's' : 'u'}:${file.path}`,
-        title: file.path,
-        subtitle: `${staged ? 'Staged' : 'Unstaged'}${file.oldPath ? ` · renamed from ${file.oldPath}` : ''}`,
-        selectable: partial ? (staged ? 'unstage' : 'stage') : null,
-      },
-      () => this.git((git) => git.fileDiff(file, staged), true),
-    );
-  }
-
-  openCommitDiff(file: FileChange) {
-    const commit = this.current;
-    if (!commit || commit.wip) return;
-    void this.#showDiff(
-      {
-        key: `c:${file.path}`,
-        title: file.path,
-        subtitle: `${commit.sha.slice(0, 7)} · ${commit.subject}${file.oldPath ? ` · renamed from ${file.oldPath}` : ''}`,
-        selectable: null,
-      },
-      () => this.git((git) => git.commitDiff(commit.sha, commit.parents[0] ?? null, file), true),
-    );
-  }
-
-  openStashDiff(index: number, message: string) {
-    void this.#showDiff(
-      { key: `stash:${index}`, title: `Stash ${index}`, subtitle: message, selectable: null },
-      () => this.git((git) => git.stashDiff(index), true),
-    );
-  }
-
-  /** After a change to the index: the open diff follows its file, or closes if the file left its list. */
-  #syncOpenDiff() {
-    const key = this.openFile?.key;
-    if (!key || !this.status || !(key.startsWith('u:') || key.startsWith('s:'))) return;
-    const staged = key.startsWith('s:');
-    const path = key.slice(2);
-    const file = (staged ? this.status.staged : this.status.unstaged).find((f) => f.path === path);
-    if (file) this.openWorkDiff(file, staged);
-    else this.closeDiff();
-  }
-
-  // --- Detail of the selected commit -----------------------------------------------------
-
-  /**
-   * To call when the selection changes. The loading waits for a short pause, so as not to run
-   * git for every row passed over from the keyboard.
-   */
-  loadDetail() {
-    window.clearTimeout(this.#detailTimer);
-    this.closeDiff();
-    this.detail = null;
-    this.detailFor = '';
-    this.detailError = '';
-    this.detailPerf = null;
-    const commit = this.current;
-    if (!commit || commit.wip || !this.result) return;
-    const key = this.currentKey;
-    this.#detailTimer = window.setTimeout(async () => {
-      try {
-        const start = performance.now();
-        const reply = await ramure.repository.ask(this, (git) => git.commitDetail(commit.sha, commit.parents[0] ?? null), true);
-        // Another commit was selected meanwhile: its files are the ones to show.
-        if (key !== this.currentKey) return;
-        this.detail = reply.data;
-        this.detailFor = key;
-        const git = reply.commands.reduce((sum, c) => sum + c.ms, 0);
-        await tick();
-        // Two frames later, the files are really on screen.
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            if (key === this.currentKey) this.detailPerf = { git, shown: performance.now() - start };
-          }),
-        );
-      } catch (e) {
-        if (key === this.currentKey) this.detailError = errorText(e);
-      }
-    }, 120);
   }
 }

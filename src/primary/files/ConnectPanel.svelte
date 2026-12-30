@@ -5,6 +5,7 @@
   import Icon from '../ui/Icon.svelte';
   import { focusWithRing } from '../ui/focus';
   import { keyringAvailable, NO_KEYRING } from '../hosts/secrets';
+  import { trustChanged } from './actions';
   import { files } from './files.svelte';
   import type { Pane } from '../../domain/files/model/pane';
   import { announcer } from '../ui/announce.svelte';
@@ -121,7 +122,7 @@
       <div class="row">
         {#if phase.changed}
           <button class="btn primary" type="button" onclick={() => files.unchoose(pane)}>Choose another location</button>
-          <button class="btn ghost bad" type="button" onclick={() => void files.trustChanged(pane)}>Trust the new certificate…</button>
+          <button class="btn ghost bad" type="button" onclick={() => void trustChanged(pane)}>Trust the new certificate…</button>
         {:else}
           <button class="btn primary" type="button" onclick={() => phase.step === 'certificate' && void files.connect(pane, { accept: phase.cert.fingerprint, remember: true })}>
             Trust and remember

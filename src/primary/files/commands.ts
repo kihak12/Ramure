@@ -2,6 +2,7 @@
 
 import type { Command } from '../app/palette.svelte';
 import { MAX_PANES } from '../../domain/files/model/pane';
+import { newFile, newFolder } from './actions';
 import { files } from './files.svelte';
 
 export function filesCommands(): Command[] {
@@ -65,7 +66,7 @@ export function filesCommands(): Command[] {
       keywords: 'create directory mkdir',
       disabled: !ready,
       hint: ready ? undefined : 'the pane is not connected',
-      run: () => pane && void files.mkdir(pane),
+      run: () => pane && void newFolder(pane),
     },
     {
       id: 'files-touch',
@@ -75,7 +76,7 @@ export function filesCommands(): Command[] {
       keywords: 'create empty touch',
       disabled: !ready,
       hint: ready ? undefined : 'the pane is not connected',
-      run: () => pane && void files.touch(pane),
+      run: () => pane && void newFile(pane),
     },
     {
       id: 'files-terminal',
@@ -92,9 +93,9 @@ export function filesCommands(): Command[] {
       group: 'Files',
       icon: 'x',
       title: 'Clear finished transfers',
-      disabled: !files.transfers.some((t) => t.state !== 'counting' && t.state !== 'copying'),
-      hint: files.transfers.some((t) => t.state !== 'counting' && t.state !== 'copying') ? undefined : 'no finished transfer',
-      run: () => files.clearFinished(),
+      disabled: !files.card.rows.some((t) => t.state !== 'counting' && t.state !== 'copying'),
+      hint: files.card.rows.some((t) => t.state !== 'counting' && t.state !== 'copying') ? undefined : 'no finished transfer',
+      run: () => files.card.clearFinished(),
     },
   ];
 }

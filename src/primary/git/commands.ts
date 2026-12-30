@@ -37,9 +37,9 @@ export function gitCommands(): Command[] {
     }
     // The conflict editor, in its own window or back (guidelines, 9.26, "Its own window"): one
     // shortcut does both, under one id.
-    if (repo.conflictFile) {
-      add({ id: 'conflict-window', group: 'View', icon: 'window', title: 'Open conflict editor in a window', keywords: 'detach separate second screen', run: () => repo.moveEditor?.() });
-    } else if (repo.editorWindow) {
+    if (repo.editor.file) {
+      add({ id: 'conflict-window', group: 'View', icon: 'window', title: 'Open conflict editor in a window', keywords: 'detach separate second screen', run: () => repo.editor.move?.() });
+    } else if (repo.editor.window) {
       add({ id: 'conflict-window', group: 'View', icon: 'window', title: 'Bring conflict editor back to main window', keywords: 'attach return', run: () => recallEditor(repo) });
       add({ id: 'conflict-window-show', group: 'View', icon: 'window', title: 'Show conflict editor window', keywords: 'focus bring forward', run: () => void showEditorWindow(repo) });
     }
@@ -47,7 +47,7 @@ export function gitCommands(): Command[] {
     add({ id: 'pull', group: 'Actions', icon: 'pull', title: 'Pull', keywords: 'remote update', hint: why([!status?.upstream, 'no remote branch'], [!idle, BUSY]) ?? status?.upstream ?? undefined, disabled: !idle || !status?.upstream, run: () => void repo.sync('pull') });
     add({ id: 'push', group: 'Actions', icon: 'push', title: status?.upstream || !branch ? 'Push' : 'Publish branch', keywords: 'push remote upload publish', hint: why([!branch, 'no branch: HEAD is detached'], [!idle, BUSY]) ?? (status?.ahead ? `${plural(status.ahead, 'commit')} to push` : undefined), disabled: !idle || !branch, run: () => void push(repo) });
     add({ id: 'push-force', group: 'Actions', icon: 'push', title: 'Force push…', keywords: 'push force lease', hint: why([!status?.upstream, 'no remote branch'], [!idle, BUSY]), disabled: !idle || !status?.upstream, run: () => void forcePush(repo) });
-    const reword = repo.current && !repo.current.wip ? repo.rewordCheck(repo.current) : null;
+    const reword = repo.current && !repo.current.wip ? repo.rewording.check(repo.current) : null;
     add({
       id: 'reword',
       group: 'Actions',
@@ -57,7 +57,7 @@ export function gitCommands(): Command[] {
       disabled: !idle || !reword || !!reword.reason,
       hint: why([!reword, 'select a commit'], [!!reword?.reason, 'cannot be reworded here'], [!idle, BUSY]),
       detail: reword?.reason || undefined,
-      run: () => repo.startReword(),
+      run: () => repo.rewording.start(),
     });
     add({ id: 'branch', group: 'Actions', icon: 'branch', title: 'Create branch…', keywords: 'new branch', hint: why([!repo.head, 'no commit yet'], [!idle, BUSY]), disabled: !idle || !repo.head, run: () => repo.head && void createBranch(repo, repo.head.sha, branch ?? 'HEAD') });
     add({ id: 'clean-branches', group: 'Actions', icon: 'trash', title: 'Clean up branches…', keywords: 'delete prune merged gone stale old branches tidy', hint: cleanUpBlocked(repo), disabled: !!cleanUpBlocked(repo), run: () => cleanUpBranches(repo) });
@@ -75,8 +75,8 @@ export function gitCommands(): Command[] {
       icon: 'step-back',
       title: lastDone ? `Undo ${lastDone.label}` : 'Undo',
       keywords: 'undo back revert take back',
-      hint: why([!lastDone, 'nothing to undo'], [!!repo.conflictFile, EDITOR], [!idle, BUSY]),
-      disabled: !lastDone || !!repo.conflictFile || !idle,
+      hint: why([!lastDone, 'nothing to undo'], [!!repo.editor.file, EDITOR], [!idle, BUSY]),
+      disabled: !lastDone || !!repo.editor.file || !idle,
       run: () => void repo.undo(),
     });
     add({
@@ -85,8 +85,8 @@ export function gitCommands(): Command[] {
       icon: 'step-forward',
       title: lastUndone ? `Redo ${lastUndone.label}` : 'Redo',
       keywords: 'redo again',
-      hint: why([!lastUndone, 'nothing to redo'], [!!repo.conflictFile, EDITOR], [!idle, BUSY]),
-      disabled: !lastUndone || !!repo.conflictFile || !idle,
+      hint: why([!lastUndone, 'nothing to redo'], [!!repo.editor.file, EDITOR], [!idle, BUSY]),
+      disabled: !lastUndone || !!repo.editor.file || !idle,
       run: () => void repo.redo(),
     });
     // The title says what the command will do: it follows the state of the card.
@@ -105,8 +105,8 @@ export function gitCommands(): Command[] {
       title: terminals.shown ? 'Hide terminal' : 'Show terminal',
       keywords: 'console shell command line panel',
       // The editor of a conflict covers the view, terminal included: nothing opens under it.
-      disabled: !!repo.conflictFile,
-      hint: why([!!repo.conflictFile, EDITOR]),
+      disabled: !!repo.editor.file,
+      hint: why([!!repo.editor.file, EDITOR]),
       run: () => terminals.toggle(repo.path),
       key: () => terminals.key(repo.path, !!document.activeElement?.closest('[data-terminals]')),
     });
@@ -117,11 +117,11 @@ export function gitCommands(): Command[] {
       title: terminals.alone ? 'Show commit graph' : 'Hide commit graph',
       keywords: 'terminal full height history',
       // The center is never empty: the graph only hides in front of the terminal.
-      hint: why([!!repo.conflictFile, EDITOR], [!terminals.shown, 'the terminal must be shown']),
-      disabled: !terminals.shown || !!repo.conflictFile,
+      hint: why([!!repo.editor.file, EDITOR], [!terminals.shown, 'the terminal must be shown']),
+      disabled: !terminals.shown || !!repo.editor.file,
       run: () => terminals.toggleGraph(),
     });
-    add({ id: 'terminal-repo', group: 'View', icon: 'laptop', title: 'New terminal in this repository', keywords: 'console shell command line', hint: why([!!repo.conflictFile, EDITOR]), disabled: !!repo.conflictFile, run: () => terminals.open(repo.path) });
+    add({ id: 'terminal-repo', group: 'View', icon: 'laptop', title: 'New terminal in this repository', keywords: 'console shell command line', hint: why([!!repo.editor.file, EDITOR]), disabled: !!repo.editor.file, run: () => terminals.open(repo.path) });
     add({ id: 'toggle-sides', group: 'View', icon: 'panels', title: layout.sidebarHidden && layout.detailHidden ? 'Show side panels' : 'Hide side panels', keywords: 'graph full width collapse', run: toggleSides });
   }
   add({ id: 'open', group: 'Actions', icon: 'folder', title: 'Open repository…', run: () => void workspace.pick() });

@@ -4,7 +4,7 @@
   import Icon from '../ui/Icon.svelte';
   import { modules } from '../app/modules.svelte';
   import { ports } from '../app/ports';
-  import { ssh } from '../sessions/ssh.svelte';
+  import { book } from '../hosts/book.svelte';
   import { hostAddress, hostTexts, type Host } from '../../domain/hosts/model/types';
   import { matches, needleOf } from '../ui/match';
   import { files } from './files.svelte';
@@ -16,7 +16,7 @@
   let home = $state('');
 
   const needle = $derived(needleOf(filter));
-  const shown = $derived(ssh.hosts.filter((h) => matches(needle, ...hostTexts(h, ssh.defaultUser))));
+  const shown = $derived(book.hosts.filter((h) => matches(needle, ...hostTexts(h, book.defaultUser))));
   // The hosts come sorted by group, as in the book: they are cut into sections.
   const sections = $derived.by(() => {
     const out: { group: string; hosts: Host[] }[] = [];
@@ -48,13 +48,13 @@
     rows[next].focus();
   }
 
-  const address = (host: Host) => hostAddress(host, ssh.defaultUser);
+  const address = (host: Host) => hostAddress(host, book.defaultUser);
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="picker" onkeydown={onKey}>
   <h3>Choose a location</h3>
-  {#if ssh.hosts.length}
+  {#if book.hosts.length}
     <label class="search">
       <Icon name="search" size={14} />
       <input type="search" placeholder="Filter by name, address, group, tag" aria-label="Filter locations" bind:value={filter} />
@@ -97,7 +97,7 @@
         {/each}
       </ul>
     {/each}
-    {#if !ssh.hosts.length && ssh.loaded}
+    {#if !book.hosts.length && book.loaded}
       <div class="none">
         <p>No hosts yet. Add one here, or import yours in the SSH module.</p>
         <button class="btn small" type="button" onclick={() => modules.show('ssh')}><Icon name="terminal" size={14} /> Show SSH terminal</button>

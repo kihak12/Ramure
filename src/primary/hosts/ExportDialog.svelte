@@ -5,7 +5,7 @@
   import { closeDialog, focusWithRing } from '../ui/focus';
   import { veil } from '../ui/veil';
   import { toasts } from '../ui/toasts.svelte';
-  import { ssh } from '../sessions/ssh.svelte';
+  import { book } from './book.svelte';
   import type { ExportRow, Exported } from '../../domain/hosts/model/types';
 
   // Writing hosts of the book into ~/.ssh/config, after showing what changes (guidelines, 9.15,
@@ -25,7 +25,7 @@
   /** The export comes from the keyboard: the focus will go to the "Undo" button of the notification (9.11). */
   let byKeyboard = false;
 
-  const single = $derived(ssh.exporting !== null && ssh.exporting !== 'all');
+  const single = $derived(book.exporting !== null && book.exporting !== 'all');
   const listed = $derived(rows.filter((row) => row.status !== 'current'));
   const upToDate = $derived(rows.filter((row) => row.status === 'current').length);
   const writable = $derived(rows.filter((row) => row.status === 'added' || row.status === 'modified'));
@@ -37,16 +37,16 @@
 
   $effect(() => {
     if (!element) return;
-    if (ssh.exporting !== null && !element.open) {
+    if (book.exporting !== null && !element.open) {
       void load();
       element.showModal();
-    } else if (ssh.exporting === null && element.open) {
+    } else if (book.exporting === null && element.open) {
       closeDialog(element);
     }
   });
 
   async function load() {
-    const asked = ssh.exporting;
+    const asked = book.exporting;
     if (asked === null) return;
     rows = [];
     checked = {};
@@ -71,7 +71,7 @@
     for (const row of writable) checked[row.id] = value;
   }
 
-  const close = () => (ssh.exporting = null);
+  const close = () => (book.exporting = null);
 
   $effect(() => {
     if (count) tried = false;
