@@ -540,9 +540,11 @@ impl Operations for Opened {
 }
 
 impl Conflicts for Opened {
-    fn in_conflict(&self, path: &str) -> Result<bool, String> {
-        self.log(format!("in_conflict {path}"));
-        Ok(self.conflict(path).is_some())
+    /// Each version is named by its content.
+    fn versions(&self, path: &str) -> Result<Option<String>, String> {
+        self.log(format!("versions {path}"));
+        let name = |version: &Option<Vec<u8>>| version.as_deref().map_or("-".into(), String::from_utf8_lossy).into_owned();
+        Ok(self.conflict(path).map(|file| [&file.base, &file.ours, &file.theirs].map(name).join(" ")))
     }
 
     fn version(&self, path: &str, version: Version) -> Option<Vec<u8>> {

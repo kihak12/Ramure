@@ -196,14 +196,16 @@
         "binary": false,
         "merged": "<<<<<<<\n",
         "ours": "2\n",
-        "theirs": "3\n"
+        "theirs": "3\n",
+        "versions": "aaa bbb ccc"
       },
       {
         "base": null,
         "binary": true,
         "merged": null,
         "ours": null,
-        "theirs": null
+        "theirs": null,
+        "versions": "aaa bbb ccc"
       }
     ]
   },
@@ -766,7 +768,8 @@
           {
             "kind": "conflict",
             "oldPath": null,
-            "path": "clash.rs"
+            "path": "clash.rs",
+            "versions": "aaa bbb ccc"
           },
           {
             "kind": "untracked",

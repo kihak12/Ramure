@@ -20,7 +20,7 @@ const at = (repo: string): Repository => ({
   commit: (message, amend) => invoke('git_commit', { repo, message, amend }),
 
   conflict: (path) => invoke('git_conflict_read', { repo, path }),
-  writeConflict: (path, content) => invoke('git_conflict_write', { repo, path, content }),
+  writeConflict: (path, content, versions) => invoke('git_conflict_write', { repo, path, content, versions }),
   resolve: (path, side) => invoke('git_resolve', { repo, path, side }),
 
   sync: (action, pullMode) => invoke('git_sync', { repo, action, pullMode }),

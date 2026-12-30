@@ -8,7 +8,7 @@ import { tick } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { SelectedDetail } from './commitDetail.svelte';
 import { ConflictEditing } from './conflictEditing.svelte';
-import { operationEnded } from './editorWindow.svelte';
+import { operationEnded, operationStepped } from './editorWindow.svelte';
 import { OpenDiff } from './openDiff.svelte';
 import { Rewording } from './rewording.svelte';
 import { toasts } from '../ui/toasts.svelte';
@@ -522,11 +522,16 @@ export class Repo implements OpenRepository {
     this.#travelToast = toasts.warn(`Can’t ${redo ? 'redo' : 'undo'} ${entry.label}`, said, action);
   }
 
-  /** Continues, skips or aborts the operation that stopped. */
-  async operate(action: 'continue' | 'skip' | 'abort') {
+  /** Continues, skips or aborts the operation that stopped. `lossAccepted`: the user gave up the
+   *  choices not saved in the conflict editor. */
+  async operate(action: 'continue' | 'skip' | 'abort', lossAccepted = false) {
     const name = this.status?.operation ? OPERATION[this.status.operation] : 'Operation';
     const done = action === 'abort' ? `${name} aborted` : `${name} complete`;
-    return this.#task(action, 'The operation could not proceed', () => ramure.changes.resume(this, action), done);
+    this.editor.lossAccepted = lossAccepted;
+    const ok = await this.#task(action, 'The operation could not proceed', () => ramure.changes.resume(this, action), done);
+    if (ok) operationStepped(this, lossAccepted);
+    else this.editor.lossAccepted = false;
+    return ok;
   }
 
   /** Prepares an interactive rebase from `sha` up to HEAD; the dialog takes over. */

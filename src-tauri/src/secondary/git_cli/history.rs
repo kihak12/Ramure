@@ -85,9 +85,9 @@ fn parse_name_status(raw: &[u8]) -> Vec<FileChange> {
         let Some(first) = entries.next() else { break };
         if matches!(code, b'R' | b'C') {
             let Some(new) = entries.next() else { break };
-            files.push(FileChange { path: utf8(new), old_path: Some(utf8(first)), kind: kind_of(code), lines: None });
+            files.push(FileChange { path: utf8(new), old_path: Some(utf8(first)), kind: kind_of(code), lines: None, versions: None });
         } else {
-            files.push(FileChange { path: utf8(first), old_path: None, kind: kind_of(code), lines: None });
+            files.push(FileChange { path: utf8(first), old_path: None, kind: kind_of(code), lines: None, versions: None });
         }
     }
     files

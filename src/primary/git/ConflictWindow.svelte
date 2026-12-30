@@ -6,7 +6,7 @@
   import ContextMenu from '../ui/ContextMenu.svelte';
   import Dialog from '../ui/Dialog.svelte';
   import { dialogs } from '../ui/dialogs.svelte';
-  import { focusWithRing, keepFocusInDialogs, keepFocusThroughDisabling } from '../ui/focus';
+  import { focusLost, focusWithRing, keepFocusInDialogs, keepFocusThroughDisabling } from '../ui/focus';
   import { comboOf, keys } from '../app/keys.svelte';
   import { ports } from '../app/ports';
   import Notifications from '../ui/Notifications.svelte';
@@ -43,6 +43,18 @@
     void window.tell('main', EVENT.state, { label, path: repo.editor.file?.path ?? null, modified });
   }
 
+  function keyboardToEditor() {
+    if (focusLost()) editor?.takeKeyboard();
+  }
+
+  /** Whether the file a question was about is still open, for the same conflict: otherwise its
+   *  answer does nothing (9.26, "Another conflict in the same file"). */
+  function stillAbout(open: FileChange | null): boolean {
+    if (repo.editor.file === open) return true;
+    void tick().then(keyboardToEditor);
+    return false;
+  }
+
   /** Opens `file`, with what was not saved of it when it comes from the main window (9.26, "One editor"). */
   async function openFile(file: FileChange, snapshot: EditorSnapshot | null) {
     const open = repo.editor.file;
@@ -58,7 +70,7 @@
         confirmLabel: 'Leave without saving',
         danger: true,
       });
-      if (!sure) return;
+      if (!stillAbout(open) || !sure) return;
     }
     restore = snapshot;
     modified = !!snapshot;
@@ -91,9 +103,12 @@
       window.hear<{ label: string }>(EVENT.recall, (said) => {
         if (said.label === label) void back();
       }),
-      // The status read again says the operation is over: the window closes, or keeps its strip.
-      window.hear<{ label: string }>(EVENT.ended, (said) => {
-        if (said.label === label) void repo.refreshStatus();
+      // The status read again says what follows: the operation over, the window closes or keeps its
+      // strip; another commit, its conflicts take the place of the last ones.
+      window.hear<{ label: string; lossAccepted: boolean }>(EVENT.step, (said) => {
+        if (said.label !== label) return;
+        repo.editor.lossAccepted = said.lossAccepted;
+        void repo.refreshStatus();
       }),
       window.hear<{ label: string }>(EVENT.quit, (said) => {
         if (said.label !== label) return;
@@ -105,13 +120,14 @@
     const closing = window.onClosing(async () => {
       if (leaving) return true;
       if (modified && !orphaned) {
+        const open = repo.editor.file;
         const sure = await dialogs.confirm({
           title: 'Close without saving?',
           body: 'The choices and corrections made in this editor will be lost for good. The file keeps its conflict markers.',
           confirmLabel: 'Close without saving',
           danger: true,
         });
-        if (!sure) return false;
+        if (!stillAbout(open) || !sure) return false;
       }
       leaving = true;
       await window.tell('main', EVENT.closed, { label, path: repo.editor.file?.path ?? lastPath });
@@ -177,6 +193,9 @@
         return;
       }
       if (open) {
+        // In conflict again: the strip goes, and the keyboard its "Close" had goes to the editor.
+        if (orphaned) void tick().then(keyboardToEditor);
+        orphaned = false;
         lastPath = open.path;
         lastList = list;
         return;
@@ -242,7 +261,8 @@
   const operation = $derived(repo.status?.operation ?? null);
 </script>
 
-<svelte:window onkeydowncapture={onKey} />
+<!-- Back in the window: a terminal may have moved the operation on, as in the main window. -->
+<svelte:window onkeydowncapture={onKey} onfocus={() => loaded && !repo.locked && void repo.refreshStatus()} />
 
 <div class="window">
   {#if repo.status}

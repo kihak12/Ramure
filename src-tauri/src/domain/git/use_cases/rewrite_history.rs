@@ -210,7 +210,7 @@ mod tests {
     #[test]
     fn a_rewording_is_refused_before_anything_changes() {
         let detached = || MemoryRepo { branch: None, detached: Some("ddd4".into()), ..shop() };
-        let modified = FileChange { path: "a.rs".into(), old_path: None, kind: "modified", lines: None };
+        let modified = FileChange { path: "a.rs".into(), old_path: None, kind: "modified", lines: None, versions: None };
         let changes = || MemoryRepo { status: Status { unstaged: vec![modified.clone()], ..Status::default() }, ..shop() };
         let rebasing = MemoryRepo { operation: Some(Operation::Rebase), ..shop() };
         let behind = MemoryRepo { locals: vec![branch("main", "bbb2")], ..shop() };

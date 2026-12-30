@@ -66,7 +66,13 @@ export async function closeEditorWindows(repos: Repo[]) {
 /** The operation is over in the main window: the window closes, or warns if choices are not saved. */
 export function operationEnded(repo: Repo) {
   repo.editor.preferWindow = false;
-  if (repo.editor.window) void ports.window.tell(repo.editor.window.label, EVENT.ended, { label: repo.editor.window.label });
+  operationStepped(repo, false);
+}
+
+/** The operation moved in the main window: the window of the editor reads the status again.
+ *  `lossAccepted`: the user gave up the choices not saved it holds. */
+export function operationStepped(repo: Repo, lossAccepted: boolean) {
+  if (repo.editor.window) void ports.window.tell(repo.editor.window.label, EVENT.step, { label: repo.editor.window.label, lossAccepted });
 }
 
 /** Gives the keyboard back to the main window, on the row of `path` in the changes of `repo`. */

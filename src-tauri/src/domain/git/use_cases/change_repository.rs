@@ -113,8 +113,8 @@ impl ChangeRepository for Changing {
         self.index(folder, |repo| resolve_conflicts::keep_side(repo, path, side))
     }
 
-    fn write_resolution(&self, folder: &str, path: &str, content: &str) -> Reply<Status> {
-        self.index(folder, |repo| resolve_conflicts::write(repo, path, content))
+    fn write_resolution(&self, folder: &str, path: &str, content: &str, versions: &str) -> Reply<Status> {
+        self.index(folder, |repo| resolve_conflicts::write(repo, path, content, versions))
     }
 }
 

@@ -57,6 +57,8 @@
     onmodified?: (modified: boolean) => void;
   } = $props();
 
+  /** What was carried from the other window and is used already: it opens one conflict, once. */
+  let used: EditorSnapshot | null = null;
   /** The result carried from the other window, read once by the result as it opens. */
   let resultRestore = $state.raw<ResultSnapshot | null>(null);
 
@@ -220,13 +222,14 @@
   $effect(() => {
     if ((!data && !error) || placed) return;
     placed = true;
-    void tick().then(() => {
-      const left = first === 'ours' ? oursView : theirsView;
-      if (left?.focus()) return;
-      if (result) return result.focus();
-      focusBack(sectionEl?.querySelector<HTMLElement>('header .btn'));
-    });
+    void tick().then(takeKeyboard);
   });
+  export function takeKeyboard() {
+    const left = first === 'ours' ? oursView : theirsView;
+    if (left?.focus()) return;
+    if (result) return result.focus();
+    focusBack(sectionEl?.querySelector<HTMLElement>('header [data-close]'));
+  }
 
   // Loading the versions of the file, and the conflicts as it opens.
   $effect(() => {
@@ -235,15 +238,18 @@
     error = '';
     // Another file in the same editor, in its window: it is an opening, the editor takes the keyboard.
     placed = false;
-    // Read once per file: the history read again (a commit, a fetch) must not read the file again
-    // and lose the choices made (guidelines, 9.26).
+    // Read once per conflict: the history read again (a commit, a fetch) must not read the file
+    // again and lose the choices made. Another commit that stops on it is another `file` (9.26).
     untrack(() => repo.editor.read(target))
       .then((loaded) => {
         if (target !== file) return;
         const parsed = parseConflicts(splitLines(loaded.merged ?? '', lineBreak(loaded.merged)));
         // Carried from the other window: the choices of this file, if the file is the same.
-        const carried = untrack(() => restore);
-        const kept = carried && carried.path === target.path && carried.picks.length === parsed.length ? carried : null;
+        const carried = untrack(() => (restore === used ? null : restore));
+        used = carried ?? used;
+        const same = carried?.versions === loaded.versions;
+        const kept = carried && carried.path === target.path && same && carried.picks.length === parsed.length ? carried : null;
+        if (carried?.modified && carried.path === target.path && !same) repo.editor.sayLost(target.path);
         blocks = parsed;
         picks = kept ? kept.picks : parsed.map(() => emptyPick());
         edited = kept ? kept.edited : parsed.map(() => false);
@@ -491,6 +497,14 @@
     return { text: lines.join(brk), empty: lines.length === 0 };
   }
 
+  /** Whether the conflict a question was about is still the one open. Another opened under it: the
+   *  answer does nothing (9.26), and what had the keyboard went with the conflict before. */
+  function stillAbout(asked: ConflictFile | null): boolean {
+    if (data === asked) return true;
+    void tick().then(() => focusLost() && takeKeyboard());
+    return false;
+  }
+
   /**
    * Applies new picks to some conflicts, as one choice to undo. A conflict typed in by hand asks
    * first: its lines give way to those kept, and Ctrl + Z brings them back.
@@ -499,13 +513,14 @@
     if (!result || !changes.length) return;
     const typed = changes.filter((c) => edited[c.block]);
     if (typed.length) {
+      const asked = data;
       const which = typed.length === 1 ? `conflict ${typed[0].block + 1}` : `${typed.length} conflicts`;
       const sure = await dialogs.confirm({
         title: 'Replace your edits?',
         body: `The lines typed in ${which} give way to the lines kept. Ctrl + Z brings them back.`,
         confirmLabel: 'Replace edits',
       });
-      if (!sure) return;
+      if (!stillAbout(asked) || !sure) return;
     }
     const before = changes.map((c) => ({ block: c.block, pick: picks[c.block], edited: edited[c.block], text: result!.regionText(c.block) }));
     const nextPicks = [...picks];
@@ -636,13 +651,14 @@
 
   async function close() {
     if (modified) {
+      const asked = data;
       const sure = await dialogs.confirm({
         title: 'Close without saving?',
         body: 'The choices and corrections made in this editor will be lost for good. The file keeps its conflict markers.',
         confirmLabel: 'Close without saving',
         danger: true,
       });
-      if (!sure) return;
+      if (!stillAbout(asked) || !sure) return;
     }
     if (onclose) onclose();
     else repo.editor.file = null;
@@ -663,12 +679,12 @@
 
   /** The editor as it is, to carry it to the other window. */
   export function snapshot(): EditorSnapshot {
-    return { path: file.path, picks, edited, undo, index, showBase, text, result: result?.snapshot() ?? null };
+    return { path: file.path, versions: data?.versions ?? '', modified, picks, edited, undo, index, showBase, text, result: result?.snapshot() ?? null };
   }
 
   const canSave = $derived(editable && markersLeft === 0 && !repo.locked);
   const save = () => {
-    if (canSave) void repo.editor.save(file, result?.getText() ?? text);
+    if (canSave && data) void repo.editor.save(file, result?.getText() ?? text, data.versions);
   };
 
   /** The keys of the editor, wherever the focus is in it (guidelines, 9.26). */
@@ -728,7 +744,7 @@
         {place === 'main' ? 'Open in window' : 'Return to main window'}
       </button>
     {/if}
-    <button class="btn small" type="button" onclick={close} title="Close (Escape)"><Icon name="x" size={14} /> Close</button>
+    <button class="btn small" type="button" data-close onclick={close} title="Close (Escape)"><Icon name="x" size={14} /> Close</button>
     <button
       class="btn primary small"
       type="button"

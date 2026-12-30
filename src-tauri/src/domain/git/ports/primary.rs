@@ -71,8 +71,9 @@ pub trait ChangeRepository: Send + Sync {
 
     /// Resolves a file in conflict by keeping a single side. `side`: `ours` or `theirs`.
     fn keep_side(&self, folder: &str, path: &str, side: &str) -> Reply<Status>;
-    /// Resolves a file in conflict with `content`.
-    fn write_resolution(&self, folder: &str, path: &str, content: &str) -> Reply<Status>;
+    /// Resolves a file in conflict with `content`, made from these `versions` of it: refused when the
+    /// file has others by now, another commit having stopped on it.
+    fn write_resolution(&self, folder: &str, path: &str, content: &str, versions: &str) -> Reply<Status>;
 }
 
 /// Rewriting the history of the current branch commit by commit.

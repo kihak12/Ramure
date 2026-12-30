@@ -92,7 +92,7 @@ class MemoryRepository implements Repository {
 
   // --- The conflicts
 
-  conflict: Repository['conflict'] = (path) => this.#git.answer('conflict', () => ({ base: '', ours: '', theirs: '', merged: '', binary: false }), path, true);
+  conflict: Repository['conflict'] = (path) => this.#git.answer('conflict', () => ({ base: '', ours: '', theirs: '', merged: '', binary: false, versions: '' }), path, true);
   writeConflict: Repository['writeConflict'] = (path) => this.#git.answer('resolve', () => this.#git.status(), path);
   resolve: Repository['resolve'] = (path, side) => this.#git.answer('resolve', () => this.#git.status(), `${path} ${side}`);
 
